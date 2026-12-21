@@ -1,0 +1,6 @@
+{
+  "name": "confess.",
+  "description": "Plateforme de confessions et d'histoires de vie anonymes en texte et en vocal. Ici, personne ne te juge. Tout le monde te comprend.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

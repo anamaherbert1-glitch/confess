@@ -1,0 +1,410 @@
+import React, { useState } from 'react';
+import {
+  Flag,
+  MessageCircle,
+  Mic,
+  Pause,
+  Play,
+  Send,
+  Share2,
+  UserRound,
+} from 'lucide-react';
+import { CATEGORY_MAP, LANGUAGE_META, ReactionType, Story } from '../types';
+import { formatDuration } from '../utils/audio';
+import { Waveform } from './Waveform';
+
+interface StoryCardProps {
+  story: Story;
+  isPlaying: boolean;
+  progress: number;
+  elapsed: number;
+  userReactions: Partial<Record<ReactionType, boolean>>;
+  isMeToo: boolean;
+  isReported: boolean;
+  defaultExpanded?: boolean;
+  hideInlineComments?: boolean;
+  onTogglePlay: (story: Story) => void;
+  onSeek: (story: Story, ratio: number) => void;
+  onReact: (storyId: string, type: ReactionType) => void;
+  onMeToo: (storyId: string) => void;
+  onAddComment: (storyId: string, text: string) => void;
+  onLoadComments?: (storyId: string) => void;
+  onReport: (storyId: string) => void;
+  onShare: (story: Story) => void;
+  onOpenDetail: (storyId: string) => void;
+  onMarkRead: (storyId: string) => void;
+}
+
+export const StoryCard: React.FC<StoryCardProps> = ({
+  story,
+  isPlaying,
+  progress,
+  elapsed,
+  userReactions,
+  isMeToo,
+  isReported,
+  defaultExpanded = false,
+  hideInlineComments = false,
+  onTogglePlay,
+  onSeek,
+  onReact,
+  onMeToo,
+  onAddComment,
+  onLoadComments,
+  onReport,
+  onShare,
+  onOpenDetail,
+  onMarkRead,
+}) => {
+  const [expanded, setExpanded] = useState(defaultExpanded);
+  const [showComments, setShowComments] = useState(defaultExpanded);
+  const [commentText, setCommentText] = useState('');
+  const [poppedKey, setPoppedKey] = useState<string | null>(null);
+
+  const cat = CATEGORY_MAP[story.category];
+  const langInfo = LANGUAGE_META[story.lang];
+  const isLong = story.text.length > 175;
+  const duration = story.audioDurationSec || 32;
+
+  const triggerPop = (key: string) => {
+    setPoppedKey(key);
+    window.setTimeout(() => setPoppedKey((prev) => (prev === key ? null : prev)), 380);
+  };
+
+  const handleReactClick = (type: ReactionType) => {
+    triggerPop(type);
+    onReact(story.id, type);
+  };
+
+  const handleMeTooClick = () => {
+    triggerPop('metoo');
+    onMeToo(story.id);
+  };
+
+  const handleExpandToggle = () => {
+    const next = !expanded;
+    setExpanded(next);
+    if (next) onMarkRead(story.id);
+  };
+
+  const handleCommentSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const clean = commentText.trim();
+    if (!clean) return;
+    onAddComment(story.id, clean);
+    setCommentText('');
+  };
+
+  const reactionButtons: Array<{ type: ReactionType; emoji: string; count: number; label: string }> = [
+    { type: 'love', emoji: '❤️', count: story.reactions.love, label: "J'aime" },
+    { type: 'laugh', emoji: '😂', count: story.reactions.laugh, label: 'Drôle' },
+    { type: 'sad', emoji: '😢', count: story.reactions.sad, label: 'Triste' },
+    { type: 'hug', emoji: '👥', count: story.reactions.hug, label: 'Soutien' },
+  ];
+
+  return (
+    <article
+      id={`story-${story.id}`}
+      dir={langInfo.dir === 'rtl' ? 'rtl' : 'ltr'}
+      className="animate-fade-up rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] dark:border-white/10 dark:bg-[#141018]"
+    >
+      {/* Top row: Category badge + timestamp • lang + share */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span
+            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] ${cat.badgeClasses} ${cat.darkBadgeClasses}`}
+          >
+            {cat.badgeText}
+          </span>
+          <span className="text-[12px] font-medium text-[#7A6C74] dark:text-zinc-400">
+            {story.createdAtLabel} • {story.lang}
+          </span>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onShare(story)}
+          aria-label="Partager l'histoire"
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8B7B84] transition-colors hover:bg-[#FFF0F6] hover:text-[#FF2E7A] dark:text-zinc-400 dark:hover:bg-white/10"
+        >
+          <Share2 className="h-3.5 w-3.5" />
+        </button>
+      </div>
+
+      {/* Author + Story Content */}
+      <div className="mt-3.5 flex items-start gap-3.5">
+        <div
+          style={{ background: story.avatarGradient }}
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-sm ring-2 ring-[#FFF5F9] dark:ring-white/10"
+          aria-hidden="true"
+        >
+          {story.isAnonymous ? (
+            <UserRound className="h-5 w-5" />
+          ) : (
+            <span className="font-display text-[15px] font-extrabold">
+              {story.author.slice(0, 1).toUpperCase()}
+            </span>
+          )}
+        </div>
+
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-baseline gap-x-2">
+            <span className="text-[13.5px] font-bold text-[#0A0A0A] dark:text-white">
+              {story.author}
+            </span>
+            {story.isUserCreated && (
+              <span className="text-[11px] font-semibold text-[#FF2E7A]">Ta confession</span>
+            )}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              onMarkRead(story.id);
+              onOpenDetail(story.id);
+            }}
+            className="mt-1 block text-left font-display text-[15.5px] font-bold leading-snug text-[#0A0A0A] transition-colors hover:text-[#FF2E7A] dark:text-zinc-100 dark:hover:text-[#FF6B9D]"
+          >
+            {story.title}
+          </button>
+
+          <p
+            className={`mt-1.5 text-[14.5px] leading-[1.6] text-[#2F282C] dark:text-zinc-300 ${
+              expanded ? '' : 'line-clamp-3'
+            }`}
+          >
+            {story.text}
+          </p>
+
+          {isLong && !defaultExpanded && (
+            <button
+              type="button"
+              onClick={handleExpandToggle}
+              className="mt-1.5 text-[13px] font-bold text-[#FF2E7A] hover:underline"
+            >
+              {expanded ? 'Réduire' : 'Lire la suite'}
+            </button>
+          )}
+
+          {(story.subCategory && story.subCategory !== story.detectedCategory ||
+            (story.emotion && story.emotion !== 'neutre') ||
+            (story.tags && story.tags.length > 0)) && (
+            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] font-medium text-[#7A6B73] dark:text-zinc-400">
+              {story.subCategory && story.subCategory !== story.detectedCategory && (
+                <span className="font-semibold text-[#5C5157] dark:text-zinc-300">
+                  {story.subCategory}
+                </span>
+              )}
+              {story.emotion && story.emotion !== 'neutre' && (
+                <span className="capitalize text-[#FF2E7A] dark:text-[#FF8BB4]">
+                  {story.emotion}
+                </span>
+              )}
+              {story.tags && story.tags.length > 0 && (
+                <span className="text-[#8B7B84] dark:text-zinc-500">
+                  {story.tags.map((t) => `#${t}`).join(' ')}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Optional Embedded Vocal Player */}
+      {story.isAudio && (
+        <div
+          dir="ltr"
+          className="mt-4 flex items-center gap-3 rounded-[16px] border border-[#F5E4EC] bg-[#FFF8FB] px-3 py-2.5 dark:border-white/10 dark:bg-[#1C1622]"
+        >
+          <button
+            type="button"
+            onClick={() => {
+              onMarkRead(story.id);
+              onTogglePlay(story);
+            }}
+            aria-label={isPlaying ? 'Pause' : 'Écouter le vocal'}
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95 ${
+              isPlaying
+                ? 'bg-pink-gradient text-white shadow-pink-btn'
+                : 'bg-[#0A0A0A] text-white dark:bg-[#FF2E7A]'
+            }`}
+          >
+            {isPlaying ? (
+              <Pause className="h-4 w-4 fill-current" />
+            ) : (
+              <Play className="ml-0.5 h-4 w-4 fill-current" />
+            )}
+          </button>
+
+          <div className="min-w-0 flex-1">
+            <Waveform
+              bars={story.waveform || []}
+              progress={progress}
+              isPlaying={isPlaying}
+              onSeek={(ratio) => onSeek(story, ratio)}
+              variant="light"
+              height={26}
+              maxBars={42}
+            />
+          </div>
+
+          <div className="flex shrink-0 items-center gap-1.5 text-[12px] font-semibold tabular-nums text-[#5D5158] dark:text-zinc-300">
+            <span>{isPlaying ? formatDuration(elapsed) : formatDuration(duration)}</span>
+            <Mic className="h-3.5 w-3.5 text-[#FF2E7A]" />
+          </div>
+        </div>
+      )}
+
+      {/* Reactions + Dominant Pink "Moi aussi" Button */}
+      <div
+        dir="ltr"
+        className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#F6EAF0] pt-3.5 dark:border-white/10"
+      >
+        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+          {reactionButtons.map((btn) => {
+            const active = !!userReactions[btn.type];
+            const popping = poppedKey === btn.type;
+            return (
+              <button
+                key={btn.type}
+                type="button"
+                onClick={() => handleReactClick(btn.type)}
+                aria-label={`${btn.label} (${btn.count})`}
+                className={`inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-colors ${
+                  active
+                    ? 'bg-[#FFE6F0] text-[#D8155E] ring-1 ring-[#FF2E7A]/40 dark:bg-[#3F1629] dark:text-[#FF8BB4]'
+                    : 'bg-[#FAF3F6] text-[#4E4449] hover:bg-[#FFEBF3] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
+                }`}
+              >
+                <span className={`text-[14px] leading-none ${popping ? 'animate-pop' : ''}`}>
+                  {btn.emoji}
+                </span>
+                <span>{btn.count}</span>
+              </button>
+            );
+          })}
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !showComments;
+              setShowComments(next);
+              if (next && onLoadComments) onLoadComments(story.id);
+            }}
+            aria-label="Commentaires"
+            className={`inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-colors ${
+              showComments
+                ? 'bg-[#0A0A0A] text-white dark:bg-white dark:text-[#0A0A0A]'
+                : 'bg-[#FAF3F6] text-[#4E4449] hover:bg-[#FFEBF3] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
+            }`}
+          >
+            <MessageCircle className="h-3.5 w-3.5" />
+            <span>{story.commentsCount ?? story.comments.length}</span>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleMeTooClick}
+          className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[12.5px] font-bold transition-all active:scale-95 ${
+            poppedKey === 'metoo' ? 'animate-pop' : ''
+          } ${
+            isMeToo
+              ? 'bg-pink-gradient text-white shadow-pink-btn'
+              : 'bg-pink-gradient text-white opacity-95 shadow-pink-btn hover:opacity-100 hover:scale-[1.02]'
+          }`}
+        >
+          <span>{isMeToo ? 'Moi aussi ✓' : 'Moi aussi'}</span>
+          <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums">
+            {story.meTooCount}
+          </span>
+        </button>
+      </div>
+
+      {/* Footer Meta */}
+      <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-[#8A7B83] dark:text-zinc-500">
+        <div className="flex items-center gap-2">
+          <span>• Lecture {story.readTimeMinutes} min</span>
+          <span aria-hidden="true">·</span>
+          <button
+            type="button"
+            onClick={() => onOpenDetail(story.id)}
+            className="hover:text-[#FF2E7A] hover:underline"
+          >
+            Ouvrir la page
+          </button>
+        </div>
+
+        <button
+          type="button"
+          disabled={isReported}
+          onClick={() => onReport(story.id)}
+          className="inline-flex items-center gap-1 hover:text-[#FF2E7A] disabled:opacity-50"
+        >
+          <Flag className="h-3 w-3" />
+          <span>{isReported ? 'Signalé' : 'Signaler'}</span>
+        </button>
+      </div>
+
+      {/* Inline Expandable Comments */}
+      {showComments && !hideInlineComments && (
+        <div
+          dir="ltr"
+          className="mt-3.5 space-y-2.5 border-t border-[#F4E6ED] pt-3.5 dark:border-white/10"
+        >
+          {story.comments.length === 0 ? (
+            <p className="text-[12.5px] text-[#7D6E76] dark:text-zinc-400">
+              Aucune réponse pour l&apos;instant. Envoie un mot bienveillant anonymement.
+            </p>
+          ) : (
+            <div className="space-y-2">
+              {story.comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="flex items-start gap-2.5 rounded-[14px] bg-[#FFF8FB] px-3 py-2.5 dark:bg-white/[0.04]"
+                >
+                  <span
+                    style={{ background: comment.avatarGradient }}
+                    className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-[10px] font-bold text-white"
+                  >
+                    {comment.author.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 text-[11.5px]">
+                      <span className="font-bold text-[#0A0A0A] dark:text-zinc-100">
+                        {comment.author}
+                      </span>
+                      <span className="text-[#8A7B83] dark:text-zinc-500">
+                        {comment.createdAtLabel}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[13px] leading-snug text-[#342C31] dark:text-zinc-300">
+                      {comment.text}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          <form onSubmit={handleCommentSubmit} className="flex items-center gap-2">
+            <input
+              type="text"
+              value={commentText}
+              onChange={(e) => setCommentText(e.target.value)}
+              placeholder="Répondre avec bienveillance (anonyme)..."
+              className="flex-1 rounded-full border border-[#ECD8E2] bg-white px-3.5 py-2 text-[13px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
+            />
+            <button
+              type="submit"
+              aria-label="Envoyer le commentaire"
+              className="bg-pink-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
+            >
+              <Send className="h-3.5 w-3.5" />
+            </button>
+          </form>
+        </div>
+      )}
+    </article>
+  );
+};

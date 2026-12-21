@@ -1,0 +1,127 @@
+{
+  "entities": {
+    "Story": {
+      "title": "Story",
+      "description": "A public anonymous or pseudonymous confession in text and/or audio.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "text": { "type": "string", "minLength": 0, "maxLength": 4999 },
+        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "category": {
+          "type": "string",
+          "enum": ["drole", "triste", "amour", "famille", "secrets", "nuit", "argent", "travail"]
+        },
+        "author": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isAnonymous": { "type": "boolean" },
+        "avatarGradient": { "type": "string", "maxLength": 160 },
+        "audioUrl": { "type": "string", "maxLength": 1200 },
+        "audioDurationSec": { "type": "number" },
+        "views": { "type": "number" },
+        "moiAussi": { "type": "number" },
+        "reactions": { "type": "object" },
+        "commentsCount": { "type": "number" },
+        "reportsCount": { "type": "number" },
+        "isHidden": { "type": "boolean" },
+        "detectedCategory": { "type": "string", "maxLength": 40 },
+        "subCategory": { "type": "string", "maxLength": 40 },
+        "emotion": { "type": "string", "maxLength": 40 },
+        "tags": {
+          "type": "array",
+          "maxItems": 3,
+          "items": { "type": "string", "maxLength": 40 }
+        },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "text",
+        "lang",
+        "category",
+        "author",
+        "authorId",
+        "isAnonymous",
+        "avatarGradient",
+        "audioUrl",
+        "audioDurationSec",
+        "views",
+        "moiAussi",
+        "reactions",
+        "commentsCount",
+        "reportsCount",
+        "isHidden",
+        "createdAt"
+      ]
+    },
+    "Comment": {
+      "title": "Comment",
+      "description": "A supportive anonymous or pseudonymous reply to a confession.",
+      "type": "object",
+      "properties": {
+        "author": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "avatarGradient": { "type": "string", "maxLength": 160 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "likes": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["author", "authorId", "avatarGradient", "text", "likes", "createdAt"]
+    },
+    "Reaction": {
+      "title": "Reaction",
+      "description": "Per-user marker enforcing 1 reaction or Moi aussi per user per story.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["love", "laugh", "sad", "hug", "moiAussi"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "type", "createdAt"]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Per-user moderation report against a story.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reason", "createdAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "User preferences (pseudo, avatar gradient) isolated to owner and admin.",
+      "type": "object",
+      "properties": {
+        "pseudo": { "type": "string", "maxLength": 32 },
+        "avatarGradient": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pseudo", "avatarGradient", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/stories/{storyId}": {
+      "schema": { "$ref": "#/entities/Story" },
+      "description": "Public confessions feed; hidden automatically at 5 reports or by admin."
+    },
+    "/stories/{storyId}/comments/{commentId}": {
+      "schema": { "$ref": "#/entities/Comment" },
+      "description": "Anonymous or pseudonymous comments under a story."
+    },
+    "/stories/{storyId}/reactions/{reactionDocId}": {
+      "schema": { "$ref": "#/entities/Reaction" },
+      "description": "Tracks one reaction per type per user ({uid}_{type})."
+    },
+    "/stories/{storyId}/reports/{userId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Tracks one report per user per story."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Owner-only profile preferences."
+    }
+  }
+}

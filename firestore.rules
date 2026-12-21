@@ -1,0 +1,275 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ────────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && request.auth.token.email == 'joih852@gmail.com'
+        && request.auth.token.email_verified == true;
+    }
+
+    function isValidLang(lang) {
+      return lang is string && lang in ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'];
+    }
+
+    function isValidCategory(cat) {
+      return cat is string && cat in ['drole', 'triste', 'amour', 'famille', 'secrets', 'nuit', 'argent', 'travail'];
+    }
+
+    function isValidReactionsMap(r) {
+      return r is map
+        && r.keys().hasAll(['love', 'laugh', 'sad', 'hug'])
+        && r.keys().hasOnly(['love', 'laugh', 'sad', 'hug'])
+        && r.love is number && r.love >= 0
+        && r.laugh is number && r.laugh >= 0
+        && r.sad is number && r.sad >= 0
+        && r.hug is number && r.hug >= 0;
+    }
+
+    function isValidStoryFields(data) {
+      return data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.text is string && data.text.size() >= 0 && data.text.size() < 5000
+        && isValidLang(data.lang)
+        && isValidCategory(data.category)
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 40
+        && data.authorId is string && isValidId(data.authorId)
+        && data.isAnonymous is bool
+        && data.avatarGradient is string && data.avatarGradient.size() <= 160
+        && data.audioUrl is string && data.audioUrl.size() <= 1200
+        && (data.audioUrl == '' || data.audioUrl.matches('^https://.*'))
+        && data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 180
+        && data.views is number && data.views >= 0
+        && data.moiAussi is number && data.moiAussi >= 0
+        && isValidReactionsMap(data.reactions)
+        && data.commentsCount is number && data.commentsCount >= 0
+        && data.reportsCount is number && data.reportsCount >= 0
+        && data.isHidden is bool
+        && (!('detectedCategory' in data) || (data.detectedCategory is string && data.detectedCategory.size() <= 40))
+        && (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 40))
+        && (!('emotion' in data) || (data.emotion is string && data.emotion.size() <= 40))
+        && (!('tags' in data) || (
+          data.tags is list
+          && data.tags.size() <= 3
+          && (data.tags.size() < 1 || (data.tags[0] is string && data.tags[0].size() <= 40))
+          && (data.tags.size() < 2 || (data.tags[1] is string && data.tags[1].size() <= 40))
+          && (data.tags.size() < 3 || (data.tags[2] is string && data.tags[2].size() <= 40))
+        ))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStoryCreate(data) {
+      return data.keys().hasAll([
+          'title', 'text', 'lang', 'category', 'author', 'authorId', 'isAnonymous',
+          'avatarGradient', 'audioUrl', 'audioDurationSec', 'views', 'moiAussi',
+          'reactions', 'commentsCount', 'reportsCount', 'isHidden', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'text', 'lang', 'category', 'author', 'authorId', 'isAnonymous',
+          'avatarGradient', 'audioUrl', 'audioDurationSec', 'views', 'moiAussi',
+          'reactions', 'commentsCount', 'reportsCount', 'isHidden', 'createdAt',
+          'detectedCategory', 'subCategory', 'emotion', 'tags'
+        ])
+        && isValidStoryFields(data)
+        && data.authorId == request.auth.uid
+        && data.createdAt == request.time
+        && data.views == 0
+        && data.moiAussi == 0
+        && data.reactions.love == 0
+        && data.reactions.laugh == 0
+        && data.reactions.sad == 0
+        && data.reactions.hug == 0
+        && data.commentsCount == 0
+        && data.reportsCount == 0
+        && data.isHidden == false;
+    }
+
+    function isSingleReactionDelta(storyId, rType) {
+      let reactionPath = /databases/$(database)/documents/stories/$(storyId)/reactions/$(request.auth.uid + '_' + rType);
+      let prevVal = existing().reactions[rType];
+      let nextVal = incoming().reactions[rType];
+      let otherUnchanged =
+        (rType == 'love' || incoming().reactions.love == existing().reactions.love) &&
+        (rType == 'laugh' || incoming().reactions.laugh == existing().reactions.laugh) &&
+        (rType == 'sad' || incoming().reactions.sad == existing().reactions.sad) &&
+        (rType == 'hug' || incoming().reactions.hug == existing().reactions.hug);
+
+      return otherUnchanged && (
+        (nextVal == prevVal + 1 && !exists(reactionPath) && existsAfter(reactionPath)) ||
+        (nextVal == prevVal - 1 && exists(reactionPath) && !existsAfter(reactionPath))
+      );
+    }
+
+    function isValidStoryUpdate(storyId) {
+      let immutableOk = incoming().authorId == existing().authorId
+        && incoming().createdAt == existing().createdAt;
+      let affected = incoming().diff(existing()).affectedKeys();
+
+      return isValidStoryFields(incoming()) && immutableOk && (
+        // Tier 1: Verified admin can moderate any mutable field
+        isAdmin() ||
+        // Actions on visible stories only
+        (existing().isHidden == false && (
+          // Tier 2: Owner can edit their own story text/title/category/lang
+          (isOwner(existing().authorId) && affected.hasOnly(['title', 'text', 'lang', 'category'])) ||
+          // Action: View counter (+1)
+          (isSignedIn() && affected.hasOnly(['views']) && incoming().views == existing().views + 1) ||
+          // Action: Moi aussi (+1 / -1) synced atomically with reaction subcollection
+          (isSignedIn() && affected.hasOnly(['moiAussi']) && (
+            (incoming().moiAussi == existing().moiAussi + 1
+              && !exists(/databases/$(database)/documents/stories/$(storyId)/reactions/$(request.auth.uid + '_moiAussi'))
+              && existsAfter(/databases/$(database)/documents/stories/$(storyId)/reactions/$(request.auth.uid + '_moiAussi'))) ||
+            (incoming().moiAussi == existing().moiAussi - 1
+              && exists(/databases/$(database)/documents/stories/$(storyId)/reactions/$(request.auth.uid + '_moiAussi'))
+              && !existsAfter(/databases/$(database)/documents/stories/$(storyId)/reactions/$(request.auth.uid + '_moiAussi')))
+          )) ||
+          // Action: Reaction (+1 / -1) synced atomically with reaction subcollection
+          (isSignedIn() && affected.hasOnly(['reactions']) && (
+            isSingleReactionDelta(storyId, 'love') ||
+            isSingleReactionDelta(storyId, 'laugh') ||
+            isSingleReactionDelta(storyId, 'sad') ||
+            isSingleReactionDelta(storyId, 'hug')
+          )) ||
+          // Action: Comment counter (+1)
+          (isSignedIn() && affected.hasOnly(['commentsCount']) && incoming().commentsCount == existing().commentsCount + 1) ||
+          // Action: Report counter (+1) synced atomically with report doc, auto-hide at 5
+          (isSignedIn()
+            && affected.hasOnly(['reportsCount', 'isHidden'])
+            && incoming().reportsCount == existing().reportsCount + 1
+            && !exists(/databases/$(database)/documents/stories/$(storyId)/reports/$(request.auth.uid))
+            && existsAfter(/databases/$(database)/documents/stories/$(storyId)/reports/$(request.auth.uid))
+            && incoming().isHidden == (existing().isHidden || incoming().reportsCount >= 5)
+          )
+        ))
+      );
+    }
+
+    function isValidCommentCreate(data) {
+      return data.keys().hasAll(['author', 'authorId', 'avatarGradient', 'text', 'likes', 'createdAt'])
+        && data.keys().hasOnly(['author', 'authorId', 'avatarGradient', 'text', 'likes', 'createdAt'])
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 40
+        && data.authorId == request.auth.uid && isValidId(data.authorId)
+        && data.avatarGradient is string && data.avatarGradient.size() <= 160
+        && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
+        && data.likes == 0
+        && data.createdAt == request.time;
+    }
+
+    function isValidReactionCreate(data, reactionDocId) {
+      return data.keys().hasAll(['userId', 'type', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'createdAt'])
+        && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.type in ['love', 'laugh', 'sad', 'hug', 'moiAussi']
+        && reactionDocId == request.auth.uid + '_' + data.type
+        && data.createdAt == request.time;
+    }
+
+    function isValidReportCreate(data, userId) {
+      return data.keys().hasAll(['userId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'reason', 'createdAt'])
+        && userId == request.auth.uid
+        && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.reason is string && data.reason.size() <= 240
+        && data.createdAt == request.time;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['pseudo', 'avatarGradient', 'updatedAt'])
+        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'updatedAt'])
+        && data.pseudo is string && data.pseudo.size() <= 32
+        && data.avatarGradient is string && data.avatarGradient.size() <= 160
+        && data.updatedAt == request.time;
+    }
+
+    // ─── Startup Connection Check ─────────────────────────────────────────
+    match /test/connection {
+      allow get: if true;
+    }
+
+    // ─── Stories Collection ───────────────────────────────────────────────
+    match /stories/{storyId} {
+      // Public read of non-hidden stories; owner/admin can read hidden
+      allow get: if isValidId(storyId) && (existing().isHidden == false || isOwner(existing().authorId) || isAdmin());
+      allow list: if existing().isHidden == false || isAdmin();
+
+      // Signed-in users (including Anonymous Auth) can publish valid stories
+      allow create: if isSignedIn() && isValidId(storyId) && isValidStoryCreate(incoming());
+
+      // Action-based update wrapped in full validation helper
+      allow update: if isValidId(storyId) && isValidStoryUpdate(storyId);
+
+      // Owner or Admin can delete
+      allow delete: if isValidId(storyId) && (isOwner(existing().authorId) || isAdmin());
+
+      // Comments subcollection
+      match /comments/{commentId} {
+        allow get: if isValidId(storyId) && isValidId(commentId)
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && (get(/databases/$(database)/documents/stories/$(storyId)).data.isHidden == false || isAdmin());
+        allow list: if isValidId(storyId)
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && (get(/databases/$(database)/documents/stories/$(storyId)).data.isHidden == false || isAdmin());
+        allow create: if isSignedIn() && isValidId(storyId) && isValidId(commentId)
+          && isValidCommentCreate(incoming())
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && get(/databases/$(database)/documents/stories/$(storyId)).data.isHidden == false;
+        allow delete: if isValidId(storyId) && isValidId(commentId)
+          && (isOwner(existing().authorId) || isAdmin());
+      }
+
+      // Reactions subcollection (1 per user per type)
+      match /reactions/{reactionDocId} {
+        allow get: if isValidId(storyId) && isValidId(reactionDocId)
+          && isSignedIn() && reactionDocId.matches('^' + request.auth.uid + '_.*$');
+        allow list: if isSignedIn() && existing().userId == request.auth.uid;
+        allow create: if isSignedIn() && isValidId(storyId) && isValidId(reactionDocId)
+          && isValidReactionCreate(incoming(), reactionDocId)
+          && exists(/databases/$(database)/documents/stories/$(storyId));
+        allow delete: if isSignedIn() && isValidId(storyId) && isValidId(reactionDocId)
+          && isOwner(existing().userId);
+      }
+
+      // Reports subcollection (1 per user per story; owner & admin readable only)
+      match /reports/{userId} {
+        allow get: if isValidId(storyId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isSignedIn() && isValidId(storyId) && isValidId(userId)
+          && isValidReportCreate(incoming(), userId)
+          && exists(/databases/$(database)/documents/stories/$(storyId));
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ─── Private User Profile Preferences ─────────────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow create, update: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming());
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+  }
+}

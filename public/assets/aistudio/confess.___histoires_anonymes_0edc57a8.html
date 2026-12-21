@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>confess. – histoires anonymes, à lire et à écouter</title>
+<meta name="claude:search" content="Site de confessions anonymes en texte et en vocal, en français, anglais, espagnol et portugais. Feed infini façon TikTok avec réactions « Moi aussi », lecteur vocal, tendances, communauté en direct. Fond rose et noir, mode nuit.">
+<meta name="description" content="Des histoires vraies, 100 % anonymes. Lis, écoute et confesse-toi sans jamais dire qui tu es.">
+<meta property="og:title" content="confess. – histoires anonymes">
+<meta property="og:description" content="Ici, personne ne te juge. Tout le monde te comprend.">
+<meta property="og:image" content="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='1200' height='630'%3E%3Crect width='1200' height='630' fill='%23FFF9FB'/%3E%3Ctext x='80' y='330' font-size='120' font-weight='900' font-family='sans-serif'%3Econfess.%3C/text%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 10 10'%3E%3Ctext y='8.5' font-size='9'%3E💬%3C/text%3E%3C/svg%3E">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"confess.","description":"Histoires anonymes à lire et à écouter","inLanguage":["fr","en","es","pt"],"potentialAction":{"@type":"SearchAction","target":"#recherche-{q}","query-input":"required name=q"}}</script>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#FFF9FB;--ink:#0A0A0A;--pk:#FF2E7A;--pk2:#FF6B9D;--card:#fff;--mut:#6b5f66;--ln:#f3dfe7;--sh:0 8px 28px rgba(255,46,122,.12);--g:linear-gradient(90deg,#FF2E7A,#FF6B9D);--bar:#0A0A0A;--barx:#fff}
+:root:not([data-theme=light]){}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#0A0A0A;--ink:#fff;--card:#17121a;--mut:#b7a9b2;--ln:#2c2230;--sh:0 8px 28px rgba(255,46,122,.2);--bar:#FF2E7A;--barx:#fff}}
+:root[data-theme=dark]{--bg:#0A0A0A;--ink:#fff;--card:#17121a;--mut:#b7a9b2;--ln:#2c2230;--sh:0 8px 28px rgba(255,46,122,.2);--bar:#FF2E7A;--barx:#fff}
+*{box-sizing:border-box;margin:0}
+html{scroll-behavior:smooth}
+body{font:500 15px/1.5 "Bricolage Grotesque",system-ui,sans-serif;background:var(--bg);color:var(--ink);padding-top:env(safe-area-inset-top,0px);padding-bottom:90px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--pk);outline-offset:2px}
+.pk{color:var(--pk)}
+header{position:sticky;top:0;z-index:30;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(14px);border-bottom:1px solid var(--ln)}
+.hd{max-width:1240px;margin:auto;display:flex;align-items:center;gap:14px;padding:10px 16px}
+.logo{display:flex;align-items:center;gap:8px;text-decoration:none;font-weight:800;font-size:24px;letter-spacing:-.04em}
+.logo i{width:34px;height:34px;border-radius:12px 12px 12px 3px;background:var(--ink);color:var(--bg);display:grid;place-items:center;font-style:normal;font-size:15px}
+.logo small{display:block;font-size:10px;font-weight:500;letter-spacing:0;color:var(--mut);margin-top:-6px}
+nav.top{display:none;gap:22px;margin:0 auto}
+nav.top a{text-decoration:none;font-weight:700;padding:6px 0;border-bottom:2px solid transparent}
+nav.top a.on{border-color:var(--pk)}
+.pill{border-radius:99px;padding:8px 16px;font-weight:700;background:var(--card);border:1px solid var(--ln)}
+.pill.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.langs{display:flex;background:var(--card);border:1px solid var(--ln);border-radius:99px;padding:3px;margin-left:auto}
+.langs button{padding:5px 10px;border-radius:99px;font-size:13px;font-weight:700}
+.langs button.on{background:var(--ink);color:var(--bg)}
+.btn{display:inline-flex;align-items:center;gap:8px;border-radius:99px;padding:12px 22px;font-weight:800}
+.btn.k{background:var(--ink);color:var(--bg)}
+.btn.p{background:var(--g);color:#fff;box-shadow:0 8px 20px rgba(255,46,122,.35)}
+.btn.w{background:var(--card);border:1px solid var(--ink)}
+.hd .write{display:none}
+.live{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:29;background:var(--card);border-radius:99px;padding:6px 16px;box-shadow:var(--sh);font-size:13px;font-weight:700;display:flex;gap:8px;align-items:center;white-space:nowrap}
+.dot{width:9px;height:9px;border-radius:50%;background:var(--pk);animation:pu 1.4s infinite}
+.dot.g{background:#22c55e}
+@keyframes pu{50%{box-shadow:0 0 0 7px rgba(255,46,122,0);transform:scale(1.2)}0%{box-shadow:0 0 0 0 rgba(255,46,122,.6)}}
+main{max-width:1240px;margin:auto;padding:56px 16px 0;display:grid;gap:22px}
+h1{font-size:clamp(38px,6vw,68px);line-height:1;letter-spacing:-.045em;font-weight:800}
+h2{font-size:26px;letter-spacing:-.03em;font-weight:800}
+.hero{display:grid;gap:22px}
+.hero p.sub{color:var(--mut);font-size:17px;max-width:520px;margin:14px 0 20px}
+.row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+.stats{display:flex;gap:18px;flex-wrap:wrap;margin:18px 0;font-weight:700}
+.stats span{color:var(--mut);font-weight:500}
+.av{width:38px;height:38px;border-radius:50%;background:linear-gradient(135deg,#FF2E7A,#8b5cf6);display:inline-grid;place-items:center;color:#fff;font-size:15px;flex:none}
+.stack .av{margin-left:-10px;border:2px solid var(--bg);width:30px;height:30px;font-size:12px}
+.stack .av:first-child{margin:0}
+.dark{background:#0A0A0A;color:#fff;border-radius:24px;padding:22px;box-shadow:0 20px 50px rgba(255,46,122,.3)}
+.dark blockquote{font-size:25px;font-weight:700;line-height:1.2;letter-spacing:-.02em;margin:16px 0}
+.badge{display:inline-flex;gap:6px;align-items:center;background:rgba(255,46,122,.2);color:#ff7aa8;border-radius:99px;padding:5px 12px;font-size:12px;font-weight:800}
+.pl{display:flex;align-items:center;gap:12px}
+.play{width:46px;height:46px;border-radius:50%;background:var(--g);color:#fff;flex:none;display:grid;place-items:center;font-size:16px}
+.wf{display:flex;align-items:center;gap:2px;height:36px;flex:1;min-width:0;overflow:hidden}
+.wf s{width:3px;border-radius:3px;background:var(--pk);opacity:.28;flex:none;transition:opacity .2s}
+.wf s.d{opacity:1}
+.play.on~.wf s.d:last-child{animation:wv .5s infinite alternate}
+@keyframes wv{to{transform:scaleY(1.5)}}
+.langb{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+.lb{background:var(--card);border-radius:20px;padding:14px;box-shadow:var(--sh);display:flex;align-items:center;gap:10px;text-align:left;border:2px solid transparent;transition:transform .15s}
+.lb:hover{transform:translateY(-3px)}
+.lb.on{border-color:var(--pk)}
+.lb b{display:block;font-weight:800}
+.lb small{color:var(--mut)}
+.lb em{margin-left:auto;font-style:normal;font-size:20px}
+.cats{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;align-items:center;padding:2px}
+.cats .pill{white-space:nowrap;flex:none}
+.cols{display:grid;gap:22px}
+.card{background:var(--card);border-radius:20px;padding:18px;box-shadow:var(--sh);margin-bottom:16px;animation:in .45s both}
+@keyframes in{from{opacity:0;transform:translateY(18px)}}
+.meta{display:flex;gap:10px;align-items:center;flex-wrap:wrap;color:var(--mut);font-size:13px}
+.tag{border-radius:99px;padding:3px 11px;font-size:11px;font-weight:800;letter-spacing:.04em;color:#fff}
+.t-amour{background:#FF2E7A}.t-drole{background:#f97316}.t-triste{background:#8b5cf6}.t-famille{background:#3b82f6}.t-secrets{background:#14b8a6}.t-nuit{background:#4f46e5}.t-argent{background:#16a34a}.t-travail{background:#64748b}
+.txt{margin:12px 0;font-size:17px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.txt.open{display:block}
+.more{color:var(--pk);font-weight:800;margin-bottom:10px}
+.rx{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:12px}
+.rx button.r{padding:6px 10px;border-radius:99px;background:var(--bg);font-weight:700}
+.rx button.r.on{background:rgba(255,46,122,.15);color:var(--pk)}
+.pop{animation:po .4s}
+@keyframes po{40%{transform:scale(1.5)}}
+.me2{margin-left:auto;background:var(--g);color:#fff;border-radius:99px;padding:11px 20px;font-weight:800;box-shadow:0 8px 20px rgba(255,46,122,.35)}
+.me2.on{filter:saturate(1.3);transform:scale(.97)}
+.sm{font-size:12px;color:var(--mut);display:flex;gap:12px;margin-top:8px}
+.sm button{text-decoration:underline}
+.ad{border:2px dashed var(--ln);border-radius:20px;padding:22px;text-align:center;color:var(--mut);font-size:12px;font-weight:800;letter-spacing:.1em;margin-bottom:16px}
+aside{display:none}
+aside>*{margin-bottom:16px}
+.box{background:var(--card);border-radius:20px;padding:16px;box-shadow:var(--sh)}
+.box h3{font-size:16px;margin-bottom:8px;font-weight:800}
+.tr{display:flex;gap:10px;padding:7px 0;font-size:14px;cursor:pointer}
+.tr b{color:var(--pk)}
+.tr small{margin-left:auto;color:#bbb;white-space:nowrap}
+.feedl{height:20px;overflow:hidden}
+.bar{height:8px;border-radius:9px;background:var(--ln);overflow:hidden;margin:8px 0}
+.bar i{display:block;height:100%;background:var(--g);transition:width .5s}
+.soft{background:#ffe3ee;color:#0A0A0A}
+.soft .btn{width:100%;justify-content:center}
+#np{position:fixed;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:40;background:#0A0A0A;color:#fff;border-radius:99px;padding:8px 12px;display:none;align-items:center;gap:10px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+#np.show{display:flex}
+#np .wf{height:26px}
+#np .play{width:38px;height:38px}
+#np small{color:#bbb;display:block;font-size:11px}
+.mnav{position:fixed;bottom:0;left:0;right:0;z-index:45;background:var(--card);border-top:1px solid var(--ln);display:flex;justify-content:space-around;align-items:flex-end;padding:8px 4px calc(8px + env(safe-area-inset-bottom,0px))}
+.mnav a{display:grid;justify-items:center;font-size:11px;font-weight:700;text-decoration:none;color:var(--mut);gap:2px}
+.mnav a.on{color:var(--pk)}
+.mnav a span{font-size:21px}
+.mnav .plus{width:56px;height:56px;border-radius:50%;background:var(--g);color:#fff;font-size:30px;margin-top:-26px;box-shadow:0 8px 22px rgba(255,46,122,.5)}
+#toasts{position:fixed;top:104px;right:12px;left:12px;z-index:60;display:grid;gap:8px;justify-items:center;pointer-events:none}
+.toast{background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:99px;font-weight:700;font-size:14px;box-shadow:var(--sh);animation:in .3s,out .4s 3.2s forwards}
+@keyframes out{to{opacity:0;transform:translateY(-10px)}}
+dialog{border:0;border-radius:24px;padding:22px;width:min(560px,94vw);background:var(--card);color:var(--ink);box-shadow:0 30px 80px rgba(0,0,0,.4)}
+dialog::backdrop{background:rgba(10,10,10,.6)}
+dialog input,dialog textarea,dialog select,.srch{width:100%;font:inherit;padding:12px 14px;border-radius:14px;border:1px solid var(--ln);background:var(--bg);color:var(--ink);margin:6px 0}
+.srch{border-radius:99px}
+dialog textarea{min-height:130px;resize:vertical}
+.page{background:var(--card);border-radius:20px;padding:24px;box-shadow:var(--sh);max-width:760px}
+.page p,.page li{margin:10px 0;color:var(--mut)}
+.hide{display:none!important}
+@media(min-width:760px){.langb{grid-template-columns:repeat(4,1fr)}}
+@media(min-width:980px){
+nav.top{display:flex}.langs{margin-left:0}.hd .write{display:inline-flex}.hd .logo+nav{margin-left:auto}
+.hero{grid-template-columns:1.15fr 1fr;align-items:center}
+.cols{grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+aside{display:block;position:sticky;top:76px}
+.mnav{display:none}body{padding-bottom:90px}#np{left:50%;right:auto;width:min(720px,94vw);transform:translateX(-50%);bottom:16px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header><div class="hd">
+<a class="logo" href="#accueil"><i>●●</i><span>confess.<small>histoires anonymes</small></span></a>
+<nav class="top"><a href="#accueil" data-v="accueil">Accueil</a><a href="#tendances" data-v="tendances">Tendances</a><a href="#vocal" data-v="vocal">Vocal</a><a href="#communaute" data-v="communaute">Communauté</a></nav>
+<div class="langs" id="hl"></div>
+<button class="pill" id="sb" aria-label="Rechercher">🔍</button>
+<button class="pill" id="th" aria-label="Mode nuit">🌙</button>
+<button class="btn k write" data-w>Écrire anonymement ♥</button>
+</div></header>
+<div class="live"><span class="dot"></span><span id="onl">18 432</span> en ligne maintenant</div>
+
+<main id="app"></main>
+
+<div id="np" aria-live="polite"><span class="av" id="npa">🎙</span><div style="min-width:0"><b style="font-size:13px">Écoute en cours</b><small id="npt"></small></div><div class="pl" style="flex:1"><button class="play on" id="npp" aria-label="Pause">❚❚</button><div class="wf" id="npw"></div></div><small id="npc">0:00</small><button class="pill" id="npf" style="padding:6px 10px;background:#222;color:#fff;border:0">+15s</button></div>
+
+<nav class="mnav"><a href="#accueil" data-v="accueil"><span>🏠</span>Accueil</a><a href="#tendances" data-v="tendances"><span>📈</span>Tendances</a><a class="plus" data-w href="#" style="justify-content:center;align-items:center;display:grid;line-height:1;padding-bottom:4px" aria-label="Confesser">+</a><a href="#vocal" data-v="vocal"><span>🎙</span>Vocal</a><a href="#profil" data-v="profil"><span>👤</span>Profil</a></nav>
+<div id="toasts"></div>
+
+<dialog id="dlg"><h2>Confesser <span class="pk">anonymement</span></h2>
+<input id="ft" placeholder="Titre (facultatif)" maxlength="80">
+<div class="row"><select id="fl" style="flex:1"><option value="FR">FR Français</option><option>EN</option><option>ES</option><option>PT</option><option>AR</option><option>ZH</option></select><select id="fc" style="flex:1"></select></div>
+<textarea id="fx" placeholder="Raconte. Personne ne saura qui tu es…"></textarea>
+<div class="row" style="margin:8px 0"><button class="btn w" id="rec">🎙 Enregistrer un vocal (max 3 min)</button><span id="rt"></span></div>
+<audio id="pre" controls class="hide" style="width:100%"></audio>
+<div class="row" style="margin:8px 0"><label><input type="radio" name="who" value="a" checked style="width:auto"> Publier en anonyme</label><label><input type="radio" name="who" value="p" style="width:auto"> Avec mon pseudo</label></div>
+<div class="row"><button class="btn p" id="pub">Publier</button><button class="btn w" onclick="dlg.close()">Annuler</button></div></dialog>
+
+<script>
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+const CATS={amour:["❤️","Amour"],drole:["😂","Drôle"],triste:["💔","Triste"],famille:["👨‍👩‍👧","Famille"],secrets:["😳","Secrets"],nuit:["🌙","Nuit"],argent:["💸","Argent"],travail:["💼","Travail"]};
+const LN={FR:["Français","48 210 histoires","🇫🇷"],EN:["English","32 190 stories","🇬🇧"],ES:["Español","21 480 historias","🇪🇸"],PT:["Português","14 302 histórias","🇧🇷"]};
+// [langue, catégorie, texte, durée vocal (0 = texte)]
+const D=[
+["FR","amour","Je lui ai envoyé un message ce soir. Ça fait 3 ans qu’on ne se parle plus. Je l’ai supprimé… puis je l’ai réécrit. Personne ne le sait.",32],
+["FR","drole","Aujourd’hui je me suis trompée de salle et j’ai assisté à un cours de yoga prénatal alors que je ne suis pas enceinte. Je suis restée 1h. Personne n’a rien dit.",0],
+["FR","triste","Je dors chez mes parents à 27 ans et je me sens en retard sur tout. J’ai honte d’en parler, même à mes amis.",68],
+["FR","famille","Mon père travaille 2 jobs et il ne sait pas que je suis fière de lui. Je n’ose pas lui dire en face.",0],
+["FR","secrets","J’ai gardé un vieux sweat de mon ex dans mon placard. Il est resté là 4 ans. Je le sens encore quand j’ai le cafard.",24],
+["FR","argent","J’ai prêté 200 € à un ami en disant « t’inquiète ». Je compte les jours depuis. Je n’ose pas relancer.",0],
+["FR","nuit","3h du matin. Tout le monde dort et je viens de réaliser que je ne suis plus heureux dans ma vie. Juste ça.",41],
+["FR","travail","J’ai fait semblant d’être malade pour éviter une réunion. Résultat : ils ont décidé de ma promotion sans moi. Elle est pour moi.",0],
+["FR","drole","J’ai répondu « toi aussi » au livreur qui m’a dit « bon appétit ». Il a attendu 10 secondes sur le palier.",0],
+["EN","amour","I still check his Spotify to see what he’s listening to. Tonight it’s our song. I’m not okay.",47],
+["EN","drole","I told my boss ‘love you’ at the end of a call. He said ‘thanks’. We have a meeting at 9.",0],
+["EN","triste","My dog passed last week. I keep setting two bowls out in the morning. The house is too quiet.",55],
+["EN","famille","My mom thinks I’m a doctor. I’ve been a nurse’s aide for six years. I can’t bring myself to correct her.",0],
+["EN","secrets","I’ve been writing letters to my younger self for a year. I haven’t told a single soul.",29],
+["EN","argent","I told everyone I got a raise. I didn’t. I’m paying for the dinners out of my savings.",0],
+["EN","nuit","It’s 2 a.m. and I’m eating cereal on the kitchen floor, thinking about everything I never said.",38],
+["ES","amour","Hoy vi a mi ex en el supermercado. Fingí no verlo y me escondí detrás de los cereales. Todavía me tiemblan las manos.",0],
+["ES","drole","Le mandé un audio de 4 minutos a mi jefa creyendo que era mi mejor amiga. Hablaba de mi jefa.",0],
+["ES","triste","Mi abuela ya no me reconoce. Hoy me llamó por el nombre de mi madre y sonreí para que no se diera cuenta.",62],
+["ES","familia","Mi hermano me pidió dinero otra vez. Le dije que no tenía, pero sí tenía. Me siento horrible.",0],
+["ES","nuit","No puedo dormir. Cada noche repaso todo lo que dije mal ese día. Hoy llevo 14 cosas.",33],
+["PT","amour","Ele me chamou de ‘amor’ por engano numa mensagem de trabalho. Estou sorrindo há duas horas.",0],
+["PT","drole","Cumprimentei um desconhecido achando que era meu primo. Ele era o novo diretor do banco.",0],
+["PT","triste","Faz um ano que meu pai se foi. Ainda ligo para o número dele só para ouvir a caixa postal.",51],
+["PT","argent","Escondi do meu marido que comprei um sofá. Já faz 3 meses. Ele diz que é ‘o sofá da vizinha’.",0],
+["PT","nuit","Madrugada. Escrevi e apaguei sete mensagens para minha melhor amiga. Ela nem sabe que a saudade é tanta.",36]
+];
+D.forEach((d,i)=>{if(d[1]=="familia")d[1]="famille"});
+const RX=["❤️","😂","😢","👥","💬"];
+function rnd(i,k){let x=Math.sin(i*97+k*13)*10000;return x-Math.floor(x)}
+function mk(i){const d=D[i%D.length];const c=[Math.floor(rnd(i,1)*300+40),Math.floor(rnd(i,2)*40+3),Math.floor(rnd(i,3)*180+20),Math.floor(rnd(i,4)*120+10),Math.floor(rnd(i,5)*60+4)];return{id:i,l:d[0],c:d[1],t:d[2],v:d[3],ago:i<1?2:Math.floor(rnd(i,6)*50+2)+(i>20?i:0),rx:c,m:Math.floor(rnd(i,7)*300+30),who:"Anonyme"}}
+let U=[];try{U=JSON.parse(localStorage.getItem("cf_u")||"[]")}catch(e){}
+let ME={};try{ME=JSON.parse(localStorage.getItem("cf_me")||"{}")}catch(e){}
+const sv=()=>{try{localStorage.setItem("cf_me",JSON.stringify(ME));localStorage.setItem("cf_u",JSON.stringify(U.map(u=>({...u,url:null}))))}catch(e){}};
+let lang=null,cat="all",q="",shown=0,view="accueil",online=18432,secs=0,done=0,toRead=3;
+const all=(i)=>i>=1e6?U.find(u=>u.id==i):mk(i);
+function wfh(n,id){let h="";for(let i=0;i<n;i++){h+=`<s style="height:${6+Math.floor(rnd(id,i+20)*28)}px"></s>`}return h}
+const fmt=s=>Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0");
+function card(s){
+const c=CATS[s.c]||["","Autre"],mine=ME["m"+s.id],rc=s.rx.map((n,k)=>({n:n+(ME["r"+s.id+k]?1:0)}));
+return `<article class="card" id="c${s.id}"><div class="meta"><span class="tag t-${s.c}">${c[1].toUpperCase()}</span>il y a ${s.ago} min • ${s.l}</div>
+<div class="meta" style="margin-top:10px"><span class="av">${s.who[0]}</span><b style="color:var(--ink)">${s.who}</b></div>
+${s.title?`<h3 style="margin-top:8px">${s.title}</h3>`:""}<p class="txt">${s.t}</p>${s.t.length>110?`<button class="more" data-more>Lire la suite</button>`:""}
+${s.v?`<div class="pl" data-v-id="${s.id}"><button class="play" data-pl="${s.id}" aria-label="Lire">▶</button><div class="wf">${wfh(46,s.id)}</div><span class="meta">${fmt(s.v)} 🎙</span></div>`:""}
+<div class="rx">${RX.map((e,k)=>`<button class="r ${ME["r"+s.id+k]?"on":""}" data-r="${s.id}:${k}">${e} <span>${rc[k].n}</span></button>`).join("")}
+<button class="me2 ${mine?"on":""}" data-m="${s.id}">${mine?"✓ ":""}Moi aussi <span>${s.m+(mine?1:0)}</span></button></div>
+<div class="sm"><span>Lecture ${Math.max(1,Math.round(s.t.length/400))} min</span><a href="#histoire-${s.id}">Ouvrir</a><button data-rep>Signaler</button></div></article>`}
+function list(){let a=[],i=0,need=shown;
+while(a.length<need&&i<400){const s=all(i);i++;if(!s)break;if(lang&&s.l!=lang)continue;if(cat!="all"&&s.c!=cat)continue;if(q&&!(s.t+CATS[s.c][1]).toLowerCase().includes(q))continue;a.push(s)}
+if(view=="vocal")a=a.filter(s=>s.v);return a}
+function feedList(){const base=[...U,...Array.from({length:60},(_,i)=>mk(i))];
+let a=base.filter(s=>(!lang||s.l==lang)&&(cat=="all"||s.c==cat)&&(!q||(s.t+CATS[s.c][1]).toLowerCase().includes(q))&&(view!="vocal"||s.v));return a}
+function more(n=6){const a=feedList(),box=$("#feed");if(!box)return;let h="";
+for(let k=shown;k<Math.min(shown+n,a.length);k++){h+=card(a[k]);if((k+1)%3==0)h+=`<div class="ad">AD PLACEHOLDER</div>`}
+box.insertAdjacentHTML("beforeend",h);shown=Math.min(shown+n,a.length);
+if(!a.length)box.innerHTML=`<div class="card">Rien ici pour l’instant. Sois la première personne à confesser.</div>`}
+function pills(){return Object.entries(CATS).map(([k,v])=>`<button class="pill ${cat==k?"on":""}" data-cat="${k}">${v[0]} ${v[1]}</button>`).join("")}
+function side(){const T=[0,3,9].map(i=>mk(i));return `<div class="dark"><h3 style="margin-bottom:6px">🔥 Tendances du moment</h3>${T.map((s,i)=>`<div class="tr" data-go="${s.id}"><b>${i+1}</b><span>${CATS[s.c][1]} — “${s.t.slice(0,22)}…”</span><small>${(4.2-i*.5).toFixed(1)}k lectures</small></div>`).join("")}</div>
+<div class="box"><h3>Communauté en direct</h3><div id="cm"></div><button class="btn p" style="width:100%;justify-content:center;margin-top:10px" data-w>Rejoindre <span class="on2">18 432</span> en ligne</button></div>
+<div class="box"><h3>🔥 Ton moment</h3><small style="color:var(--mut)">Tu lis depuis <span id="mn">0</span> min</small><div class="bar"><i id="pb" style="width:0"></i></div><small id="bd">Encore 3 histoires et tu débloques le badge « Auditeur fidèle »</small></div>
+<div class="ad">AD PLACEHOLDER</div>
+<div class="box soft"><h3>Une envie de tout lâcher ? Écris. Personne ne saura.</h3><button class="btn k" data-w>Confesser anonymement →</button></div>`}
+function home(){return `<section class="hero"><div><h1>Ici, personne ne te juge.<br>Tout le monde <span class="pk">te comprend.</span></h1>
+<p class="sub">Des confessions et histoires de vie anonymes, à lire et à écouter. Quand tu veux, sans jamais dire qui tu es.</p>
+<div class="row"><a class="btn p" href="#feedtop">Lire une histoire →</a><a class="btn w" href="#vocal">▶ Écouter en vocal</a></div>
+<div class="stats"><b>128 473 <span>histoires</span></b><b>4 <span>langues</span></b><b><span id="lu">12 847</span> <span>lues aujourd’hui</span> ♥</b></div>
+<div class="row stack"><span><i class="av">A</i><i class="av">L</i><i class="av">S</i><i class="av">M</i></span><small style="color:var(--mut)">Lu par 18k personnes en direct</small><span class="dot g"></span></div></div>
+<div class="dark"><span class="badge"><span class="dot"></span>EN DIRECT • <span id="ec">2 147</span> écoutent</span>
+<blockquote>“J’ai jamais dit à personne que je pleurais encore pour lui…”</blockquote>
+<div class="pl" data-v-id="900"><button class="play" data-pl="900" aria-label="Lire">▶</button><div class="wf">${wfh(40,900)}</div><span>0:47</span><span>♥ 1,2k</span></div>
+<div class="meta" style="margin-top:14px;color:#bbb"><span class="stack"><i class="av">A</i><i class="av">B</i></span>Anonyme • il y a 2 min • Amour<button class="me2" data-m="900">Moi aussi <span>342</span></button></div></div></section>
+<section class="langb">${Object.entries(LN).map(([k,v])=>`<button class="lb ${lang==k?"on":""}" data-lang="${k}"><span style="font-size:26px">${v[2]}</span><span><b>${v[0]}</b><small>${v[1]}</small></span><em>›</em></button>`).join("")}</section>
+<div class="cats" id="feedtop"><button class="pill ${cat=="all"?"on":""}" data-cat="all">Tout</button>${pills()}<select class="pill" id="fa" style="margin-left:auto"><option value="">Filtrer par langue</option>${["FR","EN","ES","PT","AR","ZH"].map(l=>`<option>${l}</option>`).join("")}</select></div>
+<input class="srch hide" id="si" placeholder="Rechercher une émotion, un mot…">
+<div class="cols"><div><div id="feed"></div><div id="sent" style="height:40px;text-align:center;color:var(--mut)">On t’a gardé ta place, continue à scroller ↓</div></div><aside>${side()}</aside></div>`}
+const PAGES={regles:["Règles de la communauté","<p>Respecte les autres. Aucune insulte, aucun appel à la haine ou à la violence.</p><p>Ne publie jamais d’informations qui permettent d’identifier quelqu’un (nom, numéro, adresse).</p><p>Si tu traverses un moment très difficile, parles-en à une personne de confiance ou à un service d’aide de ton pays.</p><p>Signale tout contenu qui te choque : chaque signalement est examiné.</p>"],confidentialite:["Confidentialité","<p>Tu peux lire et publier sans compte. Nous ne demandons ni nom ni e-mail.</p><p>Ton pseudo et tes réactions sont gardés dans ton navigateur uniquement.</p><p>Des publicités Google AdSense pourront s’afficher ; elles utilisent des cookies selon la politique de Google.</p>"],contact:["Contact","<p>Une question, une demande de suppression ou un signalement ? Écris-nous : <b>contact@confess.example</b></p><p>Nous répondons sous 72 h.</p>"]};
+function route(){const h=location.hash.slice(1)||"accueil";window.scrollTo(0,0);shown=0;const A=$("#app");q=q;
+view=h.startsWith("histoire-")?"story":h;
+$$("[data-v]").forEach(a=>a.classList.toggle("on",a.dataset.v==(view=="story"?"accueil":view)));
+if(view=="accueil"||view=="vocal"||view=="communaute"){if(view=="vocal")view="vocal";A.innerHTML=(view=="vocal"?`<h1>Que des <span class="pk">vocaux.</span></h1><p class="sub" style="color:var(--mut)">Lecture enchaînée : le suivant démarre tout seul.</p><div class="cols"><div><div id="feed"></div><div id="sent" style="height:40px"></div></div><aside>${side()}</aside></div>`:home());more(6);obs()}
+else if(view=="tendances"){A.innerHTML=`<h1>Tendances <span class="pk">du moment</span></h1><div class="cols"><div id="feed"></div><aside>${side()}</aside></div>`;const t=[...Array(60)].map((_,i)=>mk(i)).sort((a,b)=>b.m-a.m).slice(0,10);$("#feed").innerHTML=t.map(card).join("")}
+else if(view=="story"){const s=all(+h.slice(9));A.innerHTML=s?`<div style="max-width:720px">${card(s)}</div>`:`<div class="page">Cette histoire n’existe pas.</div>`;if(s)document.title="confess. – "+CATS[s.c][1]+" : "+s.t.slice(0,50)+"…"}
+else if(view=="profil"){const mine=U.length,m2=Object.keys(ME).filter(k=>k[0]=="m").length;A.innerHTML=`<div class="page"><h1 style="font-size:36px">Ton profil</h1><div class="row" style="margin:14px 0"><span class="av" style="width:64px;height:64px;font-size:26px">${(ME.nick||"A")[0].toUpperCase()}</span><div><b>${ME.nick||"Anonyme"}</b><br><small style="color:var(--mut)">${mine} histoire(s) • ${m2} « Moi aussi »</small></div></div><input class="srch" id="nk" placeholder="Choisir un pseudo" value="${ME.nick||""}"><button class="btn p" id="nks">Enregistrer</button><h2 style="margin:20px 0 8px">Mes histoires</h2>${U.map(card).join("")||"<p style='color:var(--mut)'>Rien pour l’instant.</p>"}</div>`;$("#nks").onclick=()=>{ME.nick=$("#nk").value.trim().slice(0,20);sv();toast("Pseudo enregistré");route()}}
+else if(PAGES[view]){A.innerHTML=`<div class="page"><h1 style="font-size:36px">${PAGES[view][0]}</h1>${PAGES[view][1]}</div>`}
+else A.innerHTML=`<div class="page">Page introuvable.</div>`;
+if(view!="story")document.title="confess. – histoires anonymes, à lire et à écouter"}
+let io;function obs(){io&&io.disconnect();const s=$("#sent");if(!s)return;io=new IntersectionObserver(e=>{if(e[0].isIntersecting){const a=feedList();if(shown>=a.length)shown=0;more(5)}},{rootMargin:"600px"});io.observe(s)}
+function toast(t){const e=document.createElement("div");e.className="toast";e.textContent=t;$("#toasts").append(e);setTimeout(()=>e.remove(),3700)}
+// Lecteur
+const P={id:null,t:0,dur:0,on:false,tm:null,au:null};
+function dur(id){return id==900?47:(all(id)||{}).v||30}
+function meta(id){const s=all(id);return s?"Anonyme • "+CATS[s.c][1]:"Anonyme • Amour"}
+function play(id){if(P.id!=id){stop();P.id=id;P.t=0;P.dur=dur(id);const s=all(id);P.au=s&&s.url?new Audio(s.url):null;if(P.au)P.dur=s.v}
+P.on=true;if(P.au)P.au.play();$("#np").classList.add("show");$("#npt").textContent=meta(id);$("#npw").innerHTML=wfh(30,id);clearInterval(P.tm);P.tm=setInterval(tick,250);paint()}
+function pause(){P.on=false;P.au&&P.au.pause();clearInterval(P.tm);paint()}
+function stop(){clearInterval(P.tm);P.au&&P.au.pause();P.on=false;$$(".play.on").forEach(b=>b.classList.remove("on"))}
+function tick(){P.t=P.au?P.au.currentTime:P.t+.25;if(P.t>=P.dur){const a=feedList().filter(s=>s.v),k=a.findIndex(s=>s.id==P.id),n=a[(k+1)%a.length];P.id=null;if(n){play(n.id);toast("Vocal suivant ▶")}else pause();return}paint()}
+function paint(){const r=P.t/P.dur;$$(".play[data-pl]").forEach(b=>{const me=b.dataset.pl==P.id;b.textContent=me&&P.on?"❚❚":"▶";b.classList.toggle("on",me&&P.on);const w=b.nextElementSibling;[...w.children].forEach((s,i)=>s.classList.toggle("d",me&&i/w.children.length<=r))});
+$("#npp").textContent=P.on?"❚❚":"▶";$("#npc").textContent=fmt(P.t)+" / "+fmt(P.dur);[...$("#npw").children].forEach((s,i,a)=>s.classList.toggle("d",i/a.length<=r))}
+$("#npp").onclick=()=>P.on?pause():play(P.id);
+$("#npf").onclick=()=>{P.au?P.au.currentTime+=15:P.t+=15};
+// Événements
+document.addEventListener("click",e=>{const t=e.target.closest("button,a,.tr");if(!t)return;
+if(t.dataset.pl){const id=+t.dataset.pl;P.id==id&&P.on?pause():play(id)}
+else if(t.dataset.more!=null){const p=t.previousElementSibling;p.classList.toggle("open");t.textContent=p.classList.contains("open")?"Réduire":"Lire la suite"}
+else if(t.dataset.r){const[id,k]=t.dataset.r.split(":"),key="r"+id+k;ME[key]=!ME[key];const sp=t.querySelector("span");sp.textContent=+sp.textContent+(ME[key]?1:-1);t.classList.toggle("on",ME[key]);t.classList.remove("pop");void t.offsetWidth;t.classList.add("pop");sv()}
+else if(t.dataset.m){const id=t.dataset.m,key="m"+id;ME[key]=!ME[key];const sp=t.querySelector("span");sp.textContent=+sp.textContent+(ME[key]?1:-1);t.classList.toggle("on",ME[key]);t.classList.remove("pop");void t.offsetWidth;t.classList.add("pop");if(ME[key]){toast("128 personnes ont dit Moi aussi");done++;prog()}sv()}
+else if(t.dataset.cat){cat=t.dataset.cat;route()}
+else if(t.dataset.lang){lang=lang==t.dataset.lang?null:t.dataset.lang;hl();route();toast("Feed en "+(lang||"toutes les langues"))}
+else if(t.dataset.hl){lang=lang==t.dataset.hl?null:t.dataset.hl;hl();route()}
+else if(t.dataset.go)location.hash="histoire-"+t.dataset.go;
+else if(t.dataset.rep!=null){toast("Merci, signalement envoyé");t.disabled=true}
+else if("w" in t.dataset){e.preventDefault();dlg.showModal()}
+});
+document.addEventListener("change",e=>{if(e.target.id=="fa"){lang=e.target.value||null;hl();route()}});
+document.addEventListener("input",e=>{if(e.target.id=="si"){q=e.target.value.toLowerCase();shown=0;$("#feed").innerHTML="";more(6)}});
+$("#sb").onclick=()=>{if(view!="accueil")location.hash="accueil";setTimeout(()=>{const s=$("#si");s.classList.toggle("hide");s.focus()},60)};
+function hl(){$("#hl").innerHTML=["FR","EN","ES","PT"].map(l=>`<button data-hl="${l}" class="${(lang||"FR")==l?"on":""}">${l}</button>`).join("")}hl();
+$("#fc").innerHTML=Object.entries(CATS).map(([k,v])=>`<option value="${k}">${v[0]} ${v[1]}</option>`).join("");
+const th=$("#th");th.onclick=()=>{const d=document.documentElement,dark=getComputedStyle(d).getPropertyValue("--bg").trim()=="#0A0A0A";d.dataset.theme=dark?"light":"dark";th.textContent=dark?"🌙":"☀️"};
+// Enregistrement micro
+let mr,ch=[],rt,rs=0,blob=null;
+$("#rec").onclick=async()=>{if(mr&&mr.state=="recording"){mr.stop();return}
+try{const st=await navigator.mediaDevices.getUserMedia({audio:true});mr=new MediaRecorder(st);ch=[];rs=0;mr.ondataavailable=e=>ch.push(e.data);
+mr.onstop=()=>{clearInterval(rt);st.getTracks().forEach(t=>t.stop());blob=new Blob(ch,{type:mr.mimeType});const p=$("#pre");p.src=URL.createObjectURL(blob);p.classList.remove("hide");$("#rec").textContent="🎙 Refaire le vocal"};
+mr.start();$("#rec").textContent="■ Arrêter";rt=setInterval(()=>{rs++;$("#rt").textContent=fmt(rs);if(rs>=180)mr.stop()},1000)}
+catch(err){toast("Micro indisponible : autorise l’accès au micro")}};
+$("#pub").onclick=()=>{const t=$("#fx").value.trim();if(!t&&!blob){toast("Écris ou enregistre quelque chose d’abord");return}
+const nick=document.querySelector("[name=who]:checked").value=="p"?(ME.nick||"Pseudo"):"Anonyme";
+const s={id:1e6+U.length+1,l:$("#fl").value,c:$("#fc").value,t:t||"(vocal)",title:$("#ft").value.trim(),v:blob?Math.max(rs,1):0,url:blob?URL.createObjectURL(blob):null,ago:0,rx:[0,0,0,0,0],m:0,who:nick};
+U.unshift(s);sv();blob=null;$("#fx").value="";$("#ft").value="";$("#pre").classList.add("hide");$("#rec").textContent="🎙 Enregistrer un vocal (max 3 min)";$("#rt").textContent="";dlg.close();toast("Publié ! Ton histoire est en haut du feed");
+if(view!="accueil")location.hash="accueil";else route()};
+// Direct simulé
+function prog(){const p=Math.min(100,(done/3)*100);const b=$("#pb");if(b){b.style.width=p+"%";$("#bd").textContent=done>=3?"Badge « Auditeur fidèle » débloqué 🎉":"Encore "+(3-done)+" histoires et tu débloques le badge « Auditeur fidèle »"}if(done==3)toast("Badge Auditeur fidèle débloqué 🎉")}
+setInterval(()=>{online+=Math.floor(Math.random()*90-40);$("#onl").textContent=online.toLocaleString("fr-FR").replace(/\u202f/g," ");$$(".on2").forEach(e=>e.textContent=online.toLocaleString("fr-FR"));const ec=$("#ec");if(ec)ec.textContent=(2100+Math.floor(Math.random()*90)).toLocaleString("fr-FR");const lu=$("#lu");if(lu)lu.textContent=(12847+(++secs)).toLocaleString("fr-FR")},5000);
+setInterval(()=>{const b=$("#pb");let m=Math.floor((Date.now()-T0)/60000);const e=$("#mn");if(e)e.textContent=12+m;if(b&&!done)b.style.width=Math.min(100,(12+m)*3)+"%"},5000);
+const T0=Date.now(),N=["Sophie*","Lucas*","Anonyme*","Inès*","Mateus*","Carla*"],A=[["écoute une histoire","FR"],["vient de confesser","PT"],["a réagi ❤️","ES"],["écoute un vocal","EN"]];
+function cm(){const b=$("#cm");if(!b)return;const n=N[Math.floor(Math.random()*N.length)],a=A[Math.floor(Math.random()*A.length)];b.insertAdjacentHTML("afterbegin",`<div class="tr" style="animation:in .4s"><span class="dot"></span><span><b style="color:var(--ink)">${n}</b> ${a[0]} • ${a[1]}</span><small>à l’instant</small></div>`);while(b.children.length>3)b.lastChild.remove()}
+setInterval(cm,4000);
+setInterval(()=>{const m=["Nouvelle histoire en FR à l’instant","128 personnes ont dit Moi aussi","Nouveau vocal en PT à l’instant","Quelqu’un vient de laisser ❤️ sur une histoire ES"];toast(m[Math.floor(Math.random()*m.length)])},22000);
+addEventListener("hashchange",()=>{route();setTimeout(cm,50)});route();cm();cm();cm();
+</script>
+<noscript><main><h1>confess. – histoires anonymes</h1><p>Des histoires vraies, 100 % anonymes. Active JavaScript pour lire et écouter les confessions.</p></main></noscript>
+</body></html>

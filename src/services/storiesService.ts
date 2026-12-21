@@ -1,0 +1,547 @@
+import {
+  collection,
+  deleteDoc,
+  doc,
+  DocumentData,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  QueryDocumentSnapshot,
+  serverTimestamp,
+  setDoc,
+  startAfter,
+  Timestamp,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
+import { auth, db, handleFirestoreError, OperationType, storage } from '../firebase';
+import {
+  LanguageCode,
+  ReactionType,
+  Story,
+  StoryCategory,
+  StoryComment,
+} from '../types';
+import { makeWaveform } from '../utils/audio';
+
+export const STORIES_COLLECTION = 'stories';
+export const USERS_COLLECTION = 'users';
+
+export interface FirestoreStoryDoc {
+  title: string;
+  text: string;
+  lang: LanguageCode;
+  category: StoryCategory;
+  author: string;
+  authorId: string;
+  isAnonymous: boolean;
+  avatarGradient: string;
+  audioUrl: string;
+  audioDurationSec: number;
+  views: number;
+  moiAussi: number;
+  reactions: {
+    love: number;
+    laugh: number;
+    sad: number;
+    hug: number;
+  };
+  commentsCount: number;
+  reportsCount: number;
+  isHidden: boolean;
+  detectedCategory?: string;
+  subCategory?: string;
+  emotion?: string;
+  tags?: string[];
+  createdAt?: Timestamp | null;
+}
+
+export function formatRelativeTimeFR(date: Date): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - date.getTime()) / 1000));
+  if (diffSec < 60) return "à l'instant";
+  const mins = Math.floor(diffSec / 60);
+  if (mins < 60) return `il y a ${mins} min`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `il y a ${hours} h`;
+  const days = Math.floor(hours / 24);
+  return `il y a ${days} j`;
+}
+
+export function mapFirestoreStory(id: string, data: DocumentData): Story {
+  const createdTs = data.createdAt as Timestamp | undefined;
+  const createdDate = createdTs?.toDate ? createdTs.toDate() : new Date();
+  const minutesAgo = Math.max(0, Math.floor((Date.now() - createdDate.getTime()) / 60000));
+  const textStr = String(data.text || '');
+  const wordCount = textStr.split(/\s+/).filter(Boolean).length;
+  const hasAudio = Boolean(data.audioUrl);
+
+  return {
+    id,
+    title: String(data.title || 'Confession anonyme'),
+    text: textStr,
+    lang: (data.lang as LanguageCode) || 'FR',
+    category: (data.category as StoryCategory) || 'secrets',
+    author: String(data.author || 'Anonyme'),
+    authorId: String(data.authorId || ''),
+    isAnonymous: Boolean(data.isAnonymous),
+    avatarGradient: String(
+      data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+    ),
+    createdAtMinutesAgo: minutesAgo,
+    createdAtMs: createdDate.getTime(),
+    createdAtLabel: formatRelativeTimeFR(createdDate),
+    readTimeMinutes: Math.max(1, Math.ceil(wordCount / 160)),
+    views: Number(data.views || 0),
+    isAudio: hasAudio,
+    audioDurationSec: Number(data.audioDurationSec || 0),
+    audioUrl: String(data.audioUrl || ''),
+    waveform: hasAudio ? makeWaveform(id, 46) : undefined,
+    reactions: {
+      love: Number(data.reactions?.love || 0),
+      laugh: Number(data.reactions?.laugh || 0),
+      sad: Number(data.reactions?.sad || 0),
+      hug: Number(data.reactions?.hug || 0),
+    },
+    meTooCount: Number(data.moiAussi || 0),
+    commentsCount: Number(data.commentsCount || 0),
+    reportsCount: Number(data.reportsCount || 0),
+    isHidden: Boolean(data.isHidden),
+    detectedCategory: typeof data.detectedCategory === 'string' ? data.detectedCategory : undefined,
+    subCategory: typeof data.subCategory === 'string' ? data.subCategory : undefined,
+    emotion: typeof data.emotion === 'string' ? data.emotion : undefined,
+    tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string').slice(0, 3) : [],
+    comments: [],
+    isFromFirestore: true,
+  };
+}
+
+export async function uploadStoryAudio(storyId: string, blob: Blob): Promise<string> {
+  const mime = blob.type || 'audio/webm';
+  const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
+  const storageRef = ref(storage, `audios/${storyId}.${ext}`);
+  await uploadBytes(storageRef, blob, { contentType: mime });
+  return getDownloadURL(storageRef);
+}
+
+export async function fetchStoriesPage(opts: {
+  pageSize?: number;
+  cursor?: QueryDocumentSnapshot<DocumentData> | null;
+  lang?: LanguageCode | 'ALL';
+  category?: StoryCategory | 'tout';
+}): Promise<{
+  stories: Story[];
+  lastDoc: QueryDocumentSnapshot<DocumentData> | null;
+  hasMore: boolean;
+}> {
+  const pageSize = opts.pageSize ?? 10;
+  try {
+    const constraints = [
+      where('isHidden', '==', false),
+      orderBy('createdAt', 'desc'),
+      limit(pageSize),
+    ];
+    if (opts.cursor) {
+      constraints.push(startAfter(opts.cursor) as never);
+    }
+
+    const q = query(collection(db, STORIES_COLLECTION), ...constraints);
+    const snap = await getDocs(q);
+    let mapped = snap.docs.map((d) => mapFirestoreStory(d.id, d.data()));
+
+    if (opts.lang && opts.lang !== 'ALL') {
+      mapped = mapped.filter((s) => s.lang === opts.lang);
+    }
+    if (opts.category && opts.category !== 'tout') {
+      mapped = mapped.filter((s) => s.category === opts.category);
+    }
+
+    return {
+      stories: mapped,
+      lastDoc: snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null,
+      hasMore: snap.docs.length === pageSize,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, STORIES_COLLECTION);
+  }
+}
+
+export function subscribeLatestStories(
+  onUpdate: (stories: Story[]) => void,
+  onError?: (err: Error) => void,
+  maxItems = 20
+): () => void {
+  const q = query(
+    collection(db, STORIES_COLLECTION),
+    where('isHidden', '==', false),
+    orderBy('createdAt', 'desc'),
+    limit(maxItems)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      const mapped = snap.docs.map((d) => mapFirestoreStory(d.id, d.data()));
+      onUpdate(mapped);
+    },
+    (error) => {
+      console.error('Firestore live feed listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function fetchStoryById(storyId: string): Promise<Story | null> {
+  const path = `${STORIES_COLLECTION}/${storyId}`;
+  try {
+    const snap = await getDoc(doc(db, STORIES_COLLECTION, storyId));
+    if (!snap.exists()) return null;
+    return mapFirestoreStory(snap.id, snap.data());
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function createStoryInFirestore(params: {
+  id: string;
+  title: string;
+  text: string;
+  lang: LanguageCode;
+  category: StoryCategory;
+  author: string;
+  isAnonymous: boolean;
+  avatarGradient: string;
+  audioUrl: string;
+  audioDurationSec: number;
+  detectedCategory?: string;
+  subCategory?: string;
+  emotion?: string;
+  tags?: string[];
+}): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Authentification requise pour publier.');
+  const path = `${STORIES_COLLECTION}/${params.id}`;
+
+  const cleanTags = (params.tags || [])
+    .map((t) => String(t).trim().slice(0, 40))
+    .filter(Boolean)
+    .slice(0, 3);
+
+  const payload: Omit<FirestoreStoryDoc, 'createdAt'> & {
+    createdAt: ReturnType<typeof serverTimestamp>;
+  } = {
+    title: params.title.slice(0, 120),
+    text: params.text.slice(0, 4999),
+    lang: params.lang,
+    category: params.category,
+    author: params.author.slice(0, 40),
+    authorId: uid,
+    isAnonymous: params.isAnonymous,
+    avatarGradient: params.avatarGradient.slice(0, 160),
+    audioUrl: params.audioUrl.slice(0, 1200),
+    audioDurationSec: Math.max(0, Math.min(180, Math.round(params.audioDurationSec))),
+    views: 0,
+    moiAussi: 0,
+    reactions: { love: 0, laugh: 0, sad: 0, hug: 0 },
+    commentsCount: 0,
+    reportsCount: 0,
+    isHidden: false,
+    detectedCategory: (params.detectedCategory || 'Autre').slice(0, 40),
+    subCategory: (params.subCategory || params.detectedCategory || 'Autre').slice(0, 40),
+    emotion: (params.emotion || 'neutre').slice(0, 40),
+    tags: cleanTags,
+    createdAt: serverTimestamp(),
+  };
+
+  try {
+    await setDoc(doc(db, STORIES_COLLECTION, params.id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function incrementStoryView(storyId: string): Promise<void> {
+  if (!auth.currentUser) return;
+  const path = `${STORIES_COLLECTION}/${storyId}`;
+  try {
+    await updateDoc(doc(db, STORIES_COLLECTION, storyId), {
+      views: increment(1),
+    });
+  } catch (error) {
+    console.warn('View increment skipped:', path, error);
+  }
+}
+
+export async function toggleReactionInFirestore(
+  storyId: string,
+  type: ReactionType | 'moiAussi',
+  currentlyActive: boolean
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const storyRef = doc(db, STORIES_COLLECTION, storyId);
+  const reactionDocId = `${uid}_${type}`;
+  const reactionRef = doc(db, STORIES_COLLECTION, storyId, 'reactions', reactionDocId);
+  const batch = writeBatch(db);
+
+  if (currentlyActive) {
+    batch.delete(reactionRef);
+    if (type === 'moiAussi') {
+      batch.update(storyRef, { moiAussi: increment(-1) });
+    } else {
+      batch.update(storyRef, { [`reactions.${type}`]: increment(-1) });
+    }
+  } else {
+    batch.set(reactionRef, {
+      userId: uid,
+      type,
+      createdAt: serverTimestamp(),
+    });
+    if (type === 'moiAussi') {
+      batch.update(storyRef, { moiAussi: increment(1) });
+    } else {
+      batch.update(storyRef, { [`reactions.${type}`]: increment(1) });
+    }
+  }
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${STORIES_COLLECTION}/${storyId}`);
+  }
+}
+
+export async function fetchUserReactionTypesForStory(storyId: string): Promise<Set<string>> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return new Set();
+  const colPath = `${STORIES_COLLECTION}/${storyId}/reactions`;
+  try {
+    const q = query(collection(db, colPath), where('userId', '==', uid), limit(10));
+    const snap = await getDocs(q);
+    return new Set(snap.docs.map((d) => String(d.data().type)));
+  } catch {
+    return new Set();
+  }
+}
+
+export async function fetchStoryComments(storyId: string): Promise<StoryComment[]> {
+  const colPath = `${STORIES_COLLECTION}/${storyId}/comments`;
+  try {
+    const q = query(collection(db, colPath), orderBy('createdAt', 'asc'), limit(100));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      const ts = data.createdAt as Timestamp | undefined;
+      return {
+        id: d.id,
+        author: String(data.author || 'Anonyme'),
+        authorId: String(data.authorId || ''),
+        avatarGradient: String(
+          data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+        ),
+        text: String(data.text || ''),
+        createdAtLabel: formatRelativeTimeFR(ts?.toDate ? ts.toDate() : new Date()),
+        likes: Number(data.likes || 0),
+      };
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, colPath);
+  }
+}
+
+export function subscribeStoryComments(
+  storyId: string,
+  onUpdate: (comments: StoryComment[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const colPath = `${STORIES_COLLECTION}/${storyId}/comments`;
+  const q = query(collection(db, colPath), orderBy('createdAt', 'asc'), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt as Timestamp | undefined;
+        return {
+          id: d.id,
+          author: String(data.author || 'Anonyme'),
+          authorId: String(data.authorId || ''),
+          avatarGradient: String(
+            data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+          ),
+          text: String(data.text || ''),
+          createdAtLabel: formatRelativeTimeFR(ts?.toDate ? ts.toDate() : new Date()),
+          likes: Number(data.likes || 0),
+        };
+      });
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Comments live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export async function deleteCommentInFirestore(storyId: string, commentId: string): Promise<void> {
+  const path = `${STORIES_COLLECTION}/${storyId}/comments/${commentId}`;
+  try {
+    await deleteDoc(doc(db, STORIES_COLLECTION, storyId, 'comments', commentId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+export async function addCommentInFirestore(
+  storyId: string,
+  author: string,
+  avatarGradient: string,
+  text: string
+): Promise<StoryComment> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Connexion requise.');
+  const commentId = `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  const storyRef = doc(db, STORIES_COLLECTION, storyId);
+  const commentRef = doc(db, STORIES_COLLECTION, storyId, 'comments', commentId);
+  const batch = writeBatch(db);
+
+  batch.set(commentRef, {
+    author: author.slice(0, 40),
+    authorId: uid,
+    avatarGradient: avatarGradient.slice(0, 160),
+    text: text.slice(0, 1000),
+    likes: 0,
+    createdAt: serverTimestamp(),
+  });
+  batch.update(storyRef, { commentsCount: increment(1) });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `${STORIES_COLLECTION}/${storyId}/comments`);
+  }
+
+  return {
+    id: commentId,
+    author,
+    authorId: uid,
+    avatarGradient,
+    text,
+    createdAtLabel: "à l'instant",
+    likes: 0,
+  };
+}
+
+export async function reportStoryInFirestore(
+  storyId: string,
+  currentReportsCount: number,
+  reason = 'Contenu inapproprié'
+): Promise<{ autoHidden: boolean }> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) throw new Error('Connexion requise.');
+  const storyRef = doc(db, STORIES_COLLECTION, storyId);
+  const reportRef = doc(db, STORIES_COLLECTION, storyId, 'reports', uid);
+  const willHide = currentReportsCount + 1 >= 5;
+
+  const batch = writeBatch(db);
+  batch.set(reportRef, {
+    userId: uid,
+    reason: reason.slice(0, 240),
+    createdAt: serverTimestamp(),
+  });
+  batch.update(storyRef, {
+    reportsCount: increment(1),
+    isHidden: willHide,
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${STORIES_COLLECTION}/${storyId}`);
+  }
+  return { autoHidden: willHide };
+}
+
+export async function saveUserProfileInFirestore(
+  pseudo: string,
+  avatarGradient: string
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const path = `${USERS_COLLECTION}/${uid}`;
+  try {
+    await setDoc(
+      doc(db, USERS_COLLECTION, uid),
+      {
+        pseudo: pseudo.slice(0, 32),
+        avatarGradient: avatarGradient.slice(0, 160),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function loadUserProfileFromFirestore(
+  uid: string
+): Promise<{ pseudo: string; avatarGradient: string } | null> {
+  try {
+    const snap = await getDoc(doc(db, USERS_COLLECTION, uid));
+    if (!snap.exists()) return null;
+    const data = snap.data();
+    return {
+      pseudo: String(data.pseudo || ''),
+      avatarGradient: String(data.avatarGradient || ''),
+    };
+  } catch {
+    return null;
+  }
+}
+
+// ─── Admin Operations (protected by verified email joih852@gmail.com) ────────
+export async function adminFetchAllStories(maxItems = 100): Promise<Story[]> {
+  try {
+    const q = query(
+      collection(db, STORIES_COLLECTION),
+      orderBy('createdAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => mapFirestoreStory(d.id, d.data()));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, STORIES_COLLECTION);
+  }
+}
+
+export async function adminSetStoryHidden(storyId: string, isHidden: boolean): Promise<void> {
+  try {
+    await updateDoc(doc(db, STORIES_COLLECTION, storyId), {
+      isHidden,
+      ...(isHidden ? {} : { reportsCount: 0 }),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `${STORIES_COLLECTION}/${storyId}`);
+  }
+}
+
+export async function adminDeleteStory(storyId: string, audioUrl?: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, STORIES_COLLECTION, storyId));
+    if (audioUrl && audioUrl.includes('firebasestorage.googleapis.com')) {
+      try {
+        const audioRef = ref(storage, audioUrl);
+        await deleteObject(audioRef);
+      } catch {
+        // Ignore storage cleanup error if object already deleted
+      }
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `${STORIES_COLLECTION}/${storyId}`);
+  }
+}

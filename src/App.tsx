@@ -1,0 +1,1470 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  onAuthStateChanged,
+  signInAnonymously,
+  signInWithPopup,
+  signOut,
+  User,
+} from 'firebase/auth';
+import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
+import { ChevronRight, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { AdPlaceholder } from './components/AdPlaceholder';
+import { AdminPage } from './components/AdminPage';
+import { AudioPlayerBar } from './components/AudioPlayerBar';
+import { ConfessModal } from './components/ConfessModal';
+import { Header } from './components/Header';
+import { Hero } from './components/Hero';
+import { LanguageFilterModal } from './components/LanguageFilterModal';
+import { MobileNav } from './components/MobileNav';
+import {
+  CommunityPage,
+  Footer,
+  LegalPage,
+  ProfilePage,
+  StoryDetailPage,
+  TrendingPage,
+  VocalPage,
+} from './components/SecondaryPages';
+import { Sidebar } from './components/Sidebar';
+import { StoryCard } from './components/StoryCard';
+import { INITIAL_STORIES } from './data/stories';
+import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
+import {
+  addCommentInFirestore,
+  createStoryInFirestore,
+  deleteCommentInFirestore,
+  fetchStoriesPage,
+  fetchStoryById,
+  fetchStoryComments,
+  fetchUserReactionTypesForStory,
+  incrementStoryView,
+  loadUserProfileFromFirestore,
+  reportStoryInFirestore,
+  saveUserProfileInFirestore,
+  subscribeLatestStories,
+  toggleReactionInFirestore,
+  uploadStoryAudio,
+} from './services/storiesService';
+import {
+  AppRoute,
+  AVATAR_GRADIENTS,
+  CATEGORIES,
+  CategoryId,
+  HEADER_LANGUAGES,
+  LANGUAGE_META,
+  LanguageCode,
+  ReactionType,
+  Story,
+  ToastItem,
+  UserProfile,
+} from './types';
+import { ambientAudio } from './utils/audio';
+import { checkContentModeration } from './utils/moderation';
+
+const STORAGE_PROFILE_KEY = 'confess_profile_v1';
+const STORAGE_THEME_KEY = 'confess_dark_v1';
+const STORAGE_CUSTOM_STORIES_KEY = 'confess_local_stories_v1';
+
+const DEFAULT_PROFILE: UserProfile = {
+  pseudo: '',
+  avatarGradient: AVATAR_GRADIENTS[0],
+  likedReactions: {},
+  meTooIds: [],
+  myStoryIds: [],
+  readStoryIds: ['fr-01', 'fr-02'],
+  reportedIds: [],
+  likedCommentIds: [],
+};
+
+function parseRoute(pathname: string): AppRoute {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  if (clean === '/tendances') return { page: 'tendances' };
+  if (clean === '/vocal') return { page: 'vocal' };
+  if (clean === '/communaute') return { page: 'communaute' };
+  if (clean === '/profil') return { page: 'profil' };
+  if (clean === '/admin') return { page: 'admin' };
+  if (clean === '/regles') return { page: 'regles' };
+  if (clean === '/confidentialite') return { page: 'confidentialite' };
+  if (clean === '/contact') return { page: 'contact' };
+  const match = clean.match(/^\/histoire\/([a-zA-Z0-9_-]+)$/);
+  if (match) return { page: 'histoire', id: match[1] };
+  return { page: 'home' };
+}
+
+function loadStoredProfile(): UserProfile {
+  try {
+    const raw = localStorage.getItem(STORAGE_PROFILE_KEY);
+    if (!raw) return DEFAULT_PROFILE;
+    return { ...DEFAULT_PROFILE, ...(JSON.parse(raw) as Partial<UserProfile>) };
+  } catch {
+    return DEFAULT_PROFILE;
+  }
+}
+
+function loadStoredCustomStories(): Story[] {
+  try {
+    const raw = localStorage.getItem(STORAGE_CUSTOM_STORIES_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as Story[];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export default function App() {
+  const [route, setRoute] = useState<AppRoute>(() => parseRoute(window.location.pathname));
+
+  // Auth state (anonymous silently in background, optional Google)
+  const [authUser, setAuthUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+
+  // Stories state: live stories merged with any locally saved confessions; starter stories shown when empty
+  const [firestoreStories, setFirestoreStories] = useState<Story[]>([]);
+  const [localCustomStories, setLocalCustomStories] = useState<Story[]>(loadStoredCustomStories);
+  const [localSampleStories, setLocalSampleStories] = useState<Story[]>(INITIAL_STORIES);
+  const [lastCursor, setLastCursor] = useState<QueryDocumentSnapshot<DocumentData> | null>(null);
+  const [hasMoreRemote, setHasMoreRemote] = useState(false);
+
+  // Comments loaded lazily per Firestore story ID
+  const [loadedCommentsMap, setLoadedCommentsMap] = useState<Record<string, boolean>>({});
+  // View increments tracked per session so opening/listening once adds +1 cleanly
+  const viewedIdsRef = useRef<Set<string>>(new Set());
+
+  const [profile, setProfile] = useState<UserProfile>(loadStoredProfile);
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(STORAGE_THEME_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+
+  // Filtering & Search
+  const [selectedLang, setSelectedLang] = useState<LanguageCode | 'ALL'>('ALL');
+  const [selectedCategory, setSelectedCategory] = useState<CategoryId>('tout');
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [langModalOpen, setLangModalOpen] = useState(false);
+  const [confessOpen, setConfessOpen] = useState(false);
+
+  // Infinite scroll visible count (for sample fallback mode)
+  const [visibleCount, setVisibleCount] = useState(10);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const sentinelRef = useRef<HTMLDivElement | null>(null);
+  const feedTopRef = useRef<HTMLDivElement | null>(null);
+
+  // Simulated Live Counters (move every 5 seconds)
+  const [onlineCount, setOnlineCount] = useState(18432);
+  const [listeningCount, setListeningCount] = useState(2147);
+  const [storiesToday, setStoriesToday] = useState(12847);
+  const [sessionMinutes, setSessionMinutes] = useState(1);
+
+  // Toasts
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+
+  // Global Audio Player State
+  const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
+  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
+  const [audioElapsed, setAudioElapsed] = useState(0);
+  const realAudioRef = useRef<HTMLAudioElement | null>(null);
+  const audioTimerRef = useRef<number | null>(null);
+
+  const pushToast = useCallback((message: string, subtext?: string, tone: ToastItem['tone'] = 'pink') => {
+    const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    setToasts((prev) => [...prev.slice(-2), { id, message, subtext, tone }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 3600);
+  }, []);
+
+  // ── 1. Firebase Auth bootstrap: Anonymous by default + Google optional ──
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, async (user) => {
+      if (user) {
+        setAuthUser(user);
+        setAuthReady(true);
+        // Load remote user profile preferences if saved
+        const remote = await loadUserProfileFromFirestore(user.uid);
+        if (remote) {
+          setProfile((prev) => ({
+            ...prev,
+            pseudo: remote.pseudo || prev.pseudo || user.displayName || '',
+            avatarGradient: remote.avatarGradient || prev.avatarGradient,
+          }));
+        } else if (user.displayName && !user.isAnonymous) {
+          setProfile((prev) => ({
+            ...prev,
+            pseudo: prev.pseudo || user.displayName || '',
+          }));
+        }
+      } else {
+        // Attempt silent anonymous sign-in; continue smoothly without showing any error if unavailable
+        try {
+          await signInAnonymously(auth);
+        } catch {
+          setAuthUser(null);
+          setAuthReady(true);
+        }
+      }
+    });
+    return () => unsub();
+  }, []);
+
+  const handleGoogleSignIn = useCallback(async () => {
+    try {
+      const cred = await signInWithPopup(auth, googleProvider);
+      setAuthUser(cred.user);
+      if (cred.user.displayName) {
+        setProfile((prev) => ({
+          ...prev,
+          pseudo: prev.pseudo || cred.user.displayName || '',
+        }));
+      }
+      pushToast('Connecté avec Google', cred.user.email || cred.user.displayName || '', 'success');
+    } catch {
+      // Silently ignore cancelled/unavailable sign-in popup
+    }
+  }, [pushToast]);
+
+  const handleSignOut = useCallback(async () => {
+    try {
+      await signOut(auth);
+      pushToast('Déconnecté', 'Retour en mode anonyme', 'dark');
+    } catch (err) {
+      console.error('Sign-out error:', err);
+    }
+  }, [pushToast]);
+
+  // ── 2. Real-time Firestore feed listener + fallback to sample stories if empty ──
+  useEffect(() => {
+    const unsub = subscribeLatestStories(
+      (latest) => {
+        setFirestoreStories((prev) => {
+          // Preserve loaded comments and older paginated docs while placing newest live stories first
+          const prevMap = new Map(prev.map((s) => [s.id, s]));
+          const latestIds = new Set(latest.map((s) => s.id));
+          const mergedLatest = latest.map((s) => {
+            const existing = prevMap.get(s.id);
+            return existing && existing.comments.length > 0
+              ? { ...s, comments: existing.comments }
+              : s;
+          });
+          const older = prev.filter((s) => !latestIds.has(s.id));
+          return [...mergedLatest, ...older];
+        });
+      },
+      () => {},
+      20
+    );
+
+    // Fetch first paginated cursor snapshot for older stories
+    fetchStoriesPage({ pageSize: 20 })
+      .then((res) => {
+        setLastCursor(res.lastDoc);
+        setHasMoreRemote(res.hasMore);
+      })
+      .catch(() => {
+        // Fallback gracefully to sample stories
+      });
+
+    return () => unsub();
+  }, []);
+
+  // Combined active stories list: locally posted + live stories first, falling back seamlessly to starter stories
+  const stories = useMemo(() => {
+    const base = firestoreStories.length > 0 ? firestoreStories : localSampleStories;
+    if (localCustomStories.length === 0) return base;
+    const baseIds = new Set(base.map((s) => s.id));
+    const uniqueCustom = localCustomStories.filter((s) => !baseIds.has(s.id));
+    return [...uniqueCustom, ...base];
+  }, [localCustomStories, firestoreStories, localSampleStories]);
+
+  // Persist locally posted confessions safely (strip ephemeral blob: URLs)
+  useEffect(() => {
+    try {
+      const serializable = localCustomStories.map((s) =>
+        s.audioUrl && s.audioUrl.startsWith('blob:') ? { ...s, audioUrl: '' } : s
+      );
+      localStorage.setItem(STORAGE_CUSTOM_STORIES_KEY, JSON.stringify(serializable));
+    } catch {
+      // Ignore storage quota error
+    }
+  }, [localCustomStories]);
+
+  // Track my Firestore stories IDs automatically when signed in
+  useEffect(() => {
+    if (!authUser?.uid || firestoreStories.length === 0) return;
+    const mine = firestoreStories.filter((s) => s.authorId === authUser.uid).map((s) => s.id);
+    if (mine.length > 0) {
+      setProfile((prev) => {
+        const merged = Array.from(new Set([...mine, ...prev.myStoryIds]));
+        return merged.length === prev.myStoryIds.length ? prev : { ...prev, myStoryIds: merged };
+      });
+    }
+  }, [authUser?.uid, firestoreStories]);
+
+  // Sync dark mode class on <html>
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', darkMode);
+    try {
+      localStorage.setItem(STORAGE_THEME_KEY, darkMode ? '1' : '0');
+    } catch {
+      // Ignore storage error
+    }
+  }, [darkMode]);
+
+  // Persist user profile locally
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_PROFILE_KEY, JSON.stringify(profile));
+    } catch {
+      // Ignore storage quota error
+    }
+  }, [profile]);
+
+  // Browser back/forward routing
+  useEffect(() => {
+    const onPop = () => {
+      setRoute(parseRoute(window.location.pathname));
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+
+  const navigate = useCallback((path: string) => {
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
+    }
+    setRoute(parseRoute(path));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  // Dynamic document.title per route
+  useEffect(() => {
+    if (route.page === 'tendances') {
+      document.title = 'Tendances — confessions les plus lues | confess.';
+    } else if (route.page === 'vocal') {
+      document.title = 'Vocal — confessions audio en continu | confess.';
+    } else if (route.page === 'communaute') {
+      document.title = 'Communauté en direct — confess.';
+    } else if (route.page === 'profil') {
+      document.title = 'Mon profil — confess.';
+    } else if (route.page === 'admin') {
+      document.title = 'Admin — Modération | confess.';
+    } else if (route.page === 'histoire') {
+      const found = stories.find((s) => s.id === route.id);
+      document.title = found ? `${found.title} — confess.` : 'Histoire — confess.';
+    } else if (route.page === 'regles') {
+      document.title = 'Règles de la communauté — confess.';
+    } else if (route.page === 'confidentialite') {
+      document.title = 'Confidentialité — confess.';
+    } else if (route.page === 'contact') {
+      document.title = 'Contact — confess.';
+    } else {
+      document.title = 'confess. — Histoires anonymes et confessions en texte et vocal';
+    }
+  }, [route, stories]);
+
+  // Live counters updating every 5 seconds
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      setOnlineCount((prev) => {
+        const delta = Math.floor(Math.random() * 47) - 21;
+        return Math.max(17900, Math.min(19800, prev + delta));
+      });
+      setListeningCount((prev) => {
+        const delta = Math.floor(Math.random() * 23) - 10;
+        return Math.max(1980, Math.min(2650, prev + delta));
+      });
+      setStoriesToday((prev) => prev + Math.floor(Math.random() * 4));
+    }, 5000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Session reading timer
+  useEffect(() => {
+    const started = Date.now();
+    const id = window.setInterval(() => {
+      setSessionMinutes(Math.max(1, Math.floor((Date.now() - started) / 60000) + 1));
+    }, 15000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // Audio helpers
+  const audioStories = useMemo(() => stories.filter((s) => s.isAudio), [stories]);
+  const activeStory = useMemo(
+    () => stories.find((s) => s.id === activeAudioId) || null,
+    [stories, activeAudioId]
+  );
+  const featuredStory = useMemo(
+    () => audioStories[0] || stories[0] || INITIAL_STORIES[4],
+    [audioStories, stories]
+  );
+  const activeDuration = activeStory?.audioDurationSec || 40;
+
+  const trackView = useCallback((story: Story) => {
+    if (viewedIdsRef.current.has(story.id)) return;
+    viewedIdsRef.current.add(story.id);
+    if (story.isFromFirestore) {
+      setFirestoreStories((prev) =>
+        prev.map((s) => (s.id === story.id ? { ...s, views: s.views + 1 } : s))
+      );
+      void incrementStoryView(story.id);
+    } else {
+      setLocalSampleStories((prev) =>
+        prev.map((s) => (s.id === story.id ? { ...s, views: s.views + 1 } : s))
+      );
+    }
+  }, []);
+
+  const playNextVocal = useCallback(() => {
+    if (audioStories.length === 0) return;
+    const currentIdx = audioStories.findIndex((s) => s.id === activeAudioId);
+    const next = audioStories[(currentIdx + 1) % audioStories.length];
+    setActiveAudioId(next.id);
+    setAudioElapsed(0);
+    setIsAudioPlaying(true);
+    trackView(next);
+    pushToast('Vocal suivant en lecture', `${next.author} • ${next.lang}`, 'dark');
+  }, [audioStories, activeAudioId, pushToast, trackView]);
+
+  // Sync audio playback timer + real Firebase Storage <audio> element or ambient fallback
+  useEffect(() => {
+    if (audioTimerRef.current !== null) {
+      window.clearInterval(audioTimerRef.current);
+      audioTimerRef.current = null;
+    }
+
+    if (!activeStory || !isAudioPlaying) {
+      ambientAudio.stop();
+      if (realAudioRef.current) realAudioRef.current.pause();
+      return;
+    }
+
+    if (activeStory.audioUrl) {
+      ambientAudio.stop();
+      if (!realAudioRef.current) {
+        realAudioRef.current = new Audio(activeStory.audioUrl);
+      } else if (realAudioRef.current.src !== activeStory.audioUrl) {
+        realAudioRef.current.src = activeStory.audioUrl;
+      }
+      realAudioRef.current.currentTime = audioElapsed;
+      void realAudioRef.current.play().catch(() => {});
+      realAudioRef.current.onended = () => {
+        playNextVocal();
+      };
+    } else {
+      const idx = audioStories.findIndex((s) => s.id === activeStory.id);
+      ambientAudio.start(idx >= 0 ? idx : 0);
+    }
+
+    audioTimerRef.current = window.setInterval(() => {
+      if (activeStory.audioUrl && realAudioRef.current && !realAudioRef.current.paused) {
+        setAudioElapsed(Math.floor(realAudioRef.current.currentTime));
+        return;
+      }
+      setAudioElapsed((prev) => {
+        const total = activeStory.audioDurationSec || 40;
+        if (prev + 1 >= total) {
+          window.setTimeout(() => playNextVocal(), 50);
+          return total;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+
+    return () => {
+      if (audioTimerRef.current !== null) {
+        window.clearInterval(audioTimerRef.current);
+        audioTimerRef.current = null;
+      }
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeAudioId, isAudioPlaying]);
+
+  useEffect(() => {
+    return () => {
+      ambientAudio.stop();
+      if (realAudioRef.current) realAudioRef.current.pause();
+    };
+  }, []);
+
+  const handleTogglePlay = useCallback(
+    (story: Story) => {
+      if (activeAudioId === story.id) {
+        setIsAudioPlaying((prev) => !prev);
+      } else {
+        setActiveAudioId(story.id);
+        setAudioElapsed(0);
+        setIsAudioPlaying(true);
+        trackView(story);
+      }
+    },
+    [activeAudioId, trackView]
+  );
+
+  const handleSeek = useCallback(
+    (story: Story, ratio: number) => {
+      const duration = story.audioDurationSec || 40;
+      const targetSec = Math.max(0, Math.min(duration, Math.floor(ratio * duration)));
+      if (activeAudioId !== story.id) {
+        setActiveAudioId(story.id);
+        setIsAudioPlaying(true);
+      }
+      setAudioElapsed(targetSec);
+      if (story.audioUrl && realAudioRef.current) {
+        realAudioRef.current.currentTime = targetSec;
+      }
+    },
+    [activeAudioId]
+  );
+
+  const handleForward15 = useCallback(() => {
+    if (!activeStory) return;
+    const nextSec = Math.min(activeDuration, audioElapsed + 15);
+    setAudioElapsed(nextSec);
+    if (activeStory.audioUrl && realAudioRef.current) {
+      realAudioRef.current.currentTime = nextSec;
+    }
+  }, [activeStory, activeDuration, audioElapsed]);
+
+  const handleClosePlayer = useCallback(() => {
+    setIsAudioPlaying(false);
+    setActiveAudioId(null);
+    setAudioElapsed(0);
+    ambientAudio.stop();
+    if (realAudioRef.current) realAudioRef.current.pause();
+  }, []);
+
+  // Direct Firestore fetch when visiting /histoire/:id directly (shared links / SEO)
+  useEffect(() => {
+    if (route.page !== 'histoire') return;
+    const existsLocal =
+      localCustomStories.some((s) => s.id === route.id) ||
+      firestoreStories.some((s) => s.id === route.id) ||
+      localSampleStories.some((s) => s.id === route.id);
+    if (existsLocal) return;
+    void fetchStoryById(route.id)
+      .then((fetched) => {
+        if (!fetched) return;
+        setFirestoreStories((prev) =>
+          prev.some((s) => s.id === fetched.id) ? prev : [fetched, ...prev]
+        );
+      })
+      .catch(() => {});
+  }, [route, localCustomStories, firestoreStories, localSampleStories]);
+
+  // Load user reaction markers when opening a Firestore story detail page
+  useEffect(() => {
+    if (route.page !== 'histoire' || !authUser) return;
+    const target = firestoreStories.find((s) => s.id === route.id);
+    if (!target) return;
+    trackView(target);
+    void fetchUserReactionTypesForStory(route.id).then((types) => {
+      if (types.size === 0) return;
+      setProfile((prev) => ({
+        ...prev,
+        likedReactions: {
+          ...prev.likedReactions,
+          [route.id]: {
+            love: types.has('love'),
+            laugh: types.has('laugh'),
+            sad: types.has('sad'),
+            hug: types.has('hug'),
+          },
+        },
+        meTooIds: types.has('moiAussi')
+          ? Array.from(new Set([...prev.meTooIds, route.id]))
+          : prev.meTooIds,
+      }));
+    });
+  }, [route, authUser, firestoreStories, trackView]);
+
+  const handleDeleteComment = useCallback(
+    async (storyId: string, commentId: string) => {
+      const target = stories.find((s) => s.id === storyId);
+      if (target?.isFromFirestore) {
+        try {
+          await deleteCommentInFirestore(storyId, commentId);
+        } catch {
+          // Silently remove from local view
+        }
+        setFirestoreStories((prev) =>
+          prev.map((s) =>
+            s.id === storyId
+              ? {
+                  ...s,
+                  comments: s.comments.filter((c) => c.id !== commentId),
+                  commentsCount: Math.max(0, (s.commentsCount ?? s.comments.length) - 1),
+                }
+              : s
+          )
+        );
+      } else {
+        setLocalCustomStories((prev) =>
+          prev.map((s) =>
+            s.id === storyId
+              ? {
+                  ...s,
+                  comments: s.comments.filter((c) => c.id !== commentId),
+                  commentsCount: Math.max(0, (s.commentsCount ?? s.comments.length) - 1),
+                }
+              : s
+          )
+        );
+        setLocalSampleStories((prev) =>
+          prev.map((s) =>
+            s.id === storyId
+              ? { ...s, comments: s.comments.filter((c) => c.id !== commentId) }
+              : s
+          )
+        );
+      }
+      pushToast('Commentaire supprimé', undefined, 'dark');
+    },
+    [stories, pushToast]
+  );
+
+  // ── Silent auth helper: never shows error banners or blocks publishing ──
+  const ensureSignedIn = useCallback(async (): Promise<boolean> => {
+    if (auth.currentUser) return true;
+    try {
+      await signInAnonymously(auth);
+      return Boolean(auth.currentUser);
+    } catch {
+      return false;
+    }
+  }, []);
+
+  // ── Story Reactions & Moi aussi (syncs remotely when signed in, seamless local fallback otherwise) ──
+  const handleReact = useCallback(
+    async (storyId: string, type: ReactionType) => {
+      const target = stories.find((s) => s.id === storyId);
+      const already = !!profile.likedReactions[storyId]?.[type];
+      const delta = already ? -1 : 1;
+
+      setProfile((prev) => ({
+        ...prev,
+        likedReactions: {
+          ...prev.likedReactions,
+          [storyId]: { ...(prev.likedReactions[storyId] || {}), [type]: !already },
+        },
+      }));
+
+      if (target?.isFromFirestore) {
+        setFirestoreStories((prev) =>
+          prev.map((s) =>
+            s.id === storyId
+              ? { ...s, reactions: { ...s.reactions, [type]: Math.max(0, s.reactions[type] + delta) } }
+              : s
+          )
+        );
+        const ok = await ensureSignedIn();
+        if (ok) {
+          try {
+            await toggleReactionInFirestore(storyId, type, already);
+          } catch {
+            // Keep smooth optimistic state without showing errors
+          }
+        }
+      } else {
+        setLocalCustomStories((prev) =>
+          prev.map((s) =>
+            s.id === storyId
+              ? { ...s, reactions: { ...s.reactions, [type]: Math.max(0, s.reactions[type] + delta) } }
+              : s
+          )
+        );
+        setLocalSampleStories((prev) =>
+          prev.map((s) =>
+            s.id === storyId
+              ? { ...s, reactions: { ...s.reactions, [type]: Math.max(0, s.reactions[type] + delta) } }
+              : s
+          )
+        );
+      }
+    },
+    [stories, profile.likedReactions, ensureSignedIn]
+  );
+
+  const handleMeToo = useCallback(
+    async (storyId: string) => {
+      const target = stories.find((s) => s.id === storyId);
+      const already = profile.meTooIds.includes(storyId);
+      const newCount = Math.max(0, (target?.meTooCount || 0) + (already ? -1 : 1));
+
+      setProfile((prev) => ({
+        ...prev,
+        meTooIds: already ? prev.meTooIds.filter((id) => id !== storyId) : [...prev.meTooIds, storyId],
+      }));
+      if (!already) {
+        pushToast(`${newCount} personnes ont dit « Moi aussi »`, 'Tu viens de te sentir moins seul·e', 'pink');
+      }
+
+      if (target?.isFromFirestore) {
+        setFirestoreStories((prev) =>
+          prev.map((s) => (s.id === storyId ? { ...s, meTooCount: newCount } : s))
+        );
+        const ok = await ensureSignedIn();
+        if (ok) {
+          try {
+            await toggleReactionInFirestore(storyId, 'moiAussi', already);
+          } catch {
+            // Keep smooth optimistic state without showing errors
+          }
+        }
+      } else {
+        setLocalCustomStories((prev) =>
+          prev.map((s) => (s.id === storyId ? { ...s, meTooCount: newCount } : s))
+        );
+        setLocalSampleStories((prev) =>
+          prev.map((s) => (s.id === storyId ? { ...s, meTooCount: newCount } : s))
+        );
+      }
+    },
+    [stories, profile.meTooIds, ensureSignedIn, pushToast]
+  );
+
+  const handleLoadComments = useCallback(
+    async (storyId: string) => {
+      const target = firestoreStories.find((s) => s.id === storyId);
+      if (!target || loadedCommentsMap[storyId]) return;
+      try {
+        const list = await fetchStoryComments(storyId);
+        setFirestoreStories((prev) =>
+          prev.map((s) => (s.id === storyId ? { ...s, comments: list } : s))
+        );
+        setLoadedCommentsMap((prev) => ({ ...prev, [storyId]: true }));
+      } catch {
+        // Leave empty
+      }
+    },
+    [firestoreStories, loadedCommentsMap]
+  );
+
+  const handleAddComment = useCallback(
+    async (storyId: string, text: string) => {
+      const mod = checkContentModeration('', text);
+      if (!mod.ok) {
+        pushToast(mod.reason || 'Commentaire bloqué', undefined, 'dark');
+        return;
+      }
+
+      const target = stories.find((s) => s.id === storyId);
+      const authorName = profile.pseudo || 'Anonyme';
+
+      const appendLocalComment = (
+        id: string,
+        createdAtLabel = "à l'instant"
+      ) => {
+        const newComment = {
+          id,
+          author: authorName,
+          avatarGradient: profile.avatarGradient,
+          text,
+          createdAtLabel,
+          likes: 0,
+        };
+        if (target?.isFromFirestore) {
+          setFirestoreStories((prev) =>
+            prev.map((s) =>
+              s.id === storyId
+                ? {
+                    ...s,
+                    comments: [...s.comments, newComment],
+                    commentsCount: (s.commentsCount ?? s.comments.length) + 1,
+                  }
+                : s
+            )
+          );
+        } else {
+          setLocalCustomStories((prev) =>
+            prev.map((s) =>
+              s.id === storyId
+                ? {
+                    ...s,
+                    comments: [...s.comments, newComment],
+                    commentsCount: (s.commentsCount ?? s.comments.length) + 1,
+                  }
+                : s
+            )
+          );
+          setLocalSampleStories((prev) =>
+            prev.map((s) =>
+              s.id === storyId
+                ? {
+                    ...s,
+                    comments: [...s.comments, newComment],
+                    commentsCount: (s.commentsCount ?? s.comments.length) + 1,
+                  }
+                : s
+            )
+          );
+        }
+      };
+
+      if (target?.isFromFirestore) {
+        const ok = await ensureSignedIn();
+        if (ok) {
+          try {
+            const added = await addCommentInFirestore(
+              storyId,
+              authorName,
+              profile.avatarGradient,
+              text
+            );
+            setFirestoreStories((prev) =>
+              prev.map((s) =>
+                s.id === storyId
+                  ? {
+                      ...s,
+                      comments: [...s.comments, added],
+                      commentsCount: (s.commentsCount ?? s.comments.length) + 1,
+                    }
+                  : s
+              )
+            );
+            pushToast('Réponse publiée anonymement', 'Merci pour ta bienveillance', 'success');
+            return;
+          } catch {
+            // Fall through smoothly to local append without error toast
+          }
+        }
+      }
+
+      appendLocalComment(`c-${Date.now()}`);
+      pushToast('Réponse publiée anonymement', 'Merci pour ta bienveillance', 'success');
+    },
+    [stories, profile.pseudo, profile.avatarGradient, ensureSignedIn, pushToast]
+  );
+
+  const handleReport = useCallback(
+    async (storyId: string) => {
+      if (profile.reportedIds.includes(storyId)) return;
+      const target = stories.find((s) => s.id === storyId);
+      setProfile((prev) => ({ ...prev, reportedIds: [...prev.reportedIds, storyId] }));
+
+      if (target?.isFromFirestore) {
+        const ok = await ensureSignedIn();
+        if (ok) {
+          try {
+            const { autoHidden } = await reportStoryInFirestore(
+              storyId,
+              target.reportsCount || 0
+            );
+            if (autoHidden) {
+              setFirestoreStories((prev) => prev.filter((s) => s.id !== storyId));
+              pushToast('Histoire masquée automatiquement', 'Seuil de 5 signalements atteint', 'dark');
+              return;
+            }
+          } catch {
+            // Silent fallback
+          }
+        }
+      }
+      pushToast('Histoire signalée', 'Merci pour ta vigilance', 'dark');
+    },
+    [profile.reportedIds, stories, ensureSignedIn, pushToast]
+  );
+
+  const handleShare = useCallback(
+    (story: Story) => {
+      const url = `${window.location.origin}/histoire/${story.id}`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        void navigator.clipboard.writeText(url).catch(() => {});
+      }
+      pushToast('Lien copié !', `/histoire/${story.id}`, 'pink');
+    },
+    [pushToast]
+  );
+
+  const handleMarkRead = useCallback(
+    (storyId: string) => {
+      const target = stories.find((s) => s.id === storyId);
+      if (target) trackView(target);
+      setProfile((prev) => {
+        if (prev.readStoryIds.includes(storyId)) return prev;
+        const nextIds = [...prev.readStoryIds, storyId];
+        if (nextIds.length === 5) {
+          pushToast('Badge « Auditeur fidèle » débloqué !', 'Merci de faire vivre confess.', 'pink');
+        }
+        return { ...prev, readStoryIds: nextIds };
+      });
+    },
+    [stories, trackView, pushToast]
+  );
+
+  // ── Publish Story: saves remotely when signed in, seamlessly saves locally if auth isn't ready ──
+  const handlePublish = useCallback(
+    async (story: Story, audioBlob?: Blob | null) => {
+      let publishedRemotely = false;
+      const ok = await ensureSignedIn();
+
+      if (ok) {
+        let remoteAudioUrl = '';
+        if (audioBlob) {
+          try {
+            remoteAudioUrl = await uploadStoryAudio(story.id, audioBlob);
+          } catch {
+            // Continue publishing story cleanly without blocking the user
+            remoteAudioUrl = '';
+          }
+        }
+
+        try {
+          await createStoryInFirestore({
+            id: story.id,
+            title: story.title,
+            text: story.text,
+            lang: story.lang,
+            category: story.category,
+            author: story.author,
+            isAnonymous: story.isAnonymous,
+            avatarGradient: story.avatarGradient,
+            audioUrl: remoteAudioUrl,
+            audioDurationSec: remoteAudioUrl ? story.audioDurationSec || 0 : 0,
+            detectedCategory: story.detectedCategory,
+            subCategory: story.subCategory,
+            emotion: story.emotion,
+            tags: story.tags,
+          });
+          publishedRemotely = true;
+        } catch {
+          // Fall back seamlessly to local publication with zero error banner
+          publishedRemotely = false;
+        }
+      }
+
+      if (!publishedRemotely) {
+        setLocalCustomStories((prev) => [story, ...prev]);
+      }
+
+      setProfile((prev) => ({
+        ...prev,
+        myStoryIds: [story.id, ...prev.myStoryIds],
+      }));
+      setSelectedLang('ALL');
+      setSelectedCategory('tout');
+      setSearchQuery('');
+      navigate('/');
+      pushToast('Confession publiée !', 'Elle est déjà visible en haut du feed', 'pink');
+    },
+    [ensureSignedIn, navigate, pushToast]
+  );
+
+  const handleSelectLangBlock = (code: LanguageCode) => {
+    setSelectedLang((prev) => (prev === code ? 'ALL' : code));
+    setVisibleCount(10);
+    if (feedTopRef.current) {
+      feedTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    pushToast(
+      selectedLang === code ? 'Toutes les langues affichées' : `Feed passé en ${LANGUAGE_META[code].name}`,
+      `${LANGUAGE_META[code].flag} ${LANGUAGE_META[code].storyCountDisplay} ${LANGUAGE_META[code].unitLabel}`,
+      'dark'
+    );
+  };
+
+  // Filtered stories
+  const filteredStories = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return stories.filter((s) => {
+      if (s.isHidden) return false;
+      if (selectedLang !== 'ALL' && s.lang !== selectedLang) return false;
+      if (selectedCategory !== 'tout' && s.category !== selectedCategory) return false;
+      if (q) {
+        const hay = `${s.title} ${s.text} ${s.author} ${s.category} ${s.lang}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [stories, selectedLang, selectedCategory, searchQuery]);
+
+  // Infinite scroll feed items
+  const feedItems = useMemo(() => {
+    if (firestoreStories.length > 0) {
+      return filteredStories.map((story) => ({ key: story.id, story }));
+    }
+    if (filteredStories.length === 0) return [];
+    const items: Array<{ key: string; story: Story }> = [];
+    for (let i = 0; i < visibleCount; i++) {
+      const base = filteredStories[i % filteredStories.length];
+      const wave = Math.floor(i / filteredStories.length);
+      if (wave > 0 && (searchQuery.trim() !== '' || filteredStories.length < 4)) break;
+      items.push({ key: `${base.id}-w${wave}`, story: base });
+    }
+    return items;
+  }, [firestoreStories.length, filteredStories, visibleCount, searchQuery]);
+
+  // IntersectionObserver: paginate Firestore cursor or expand sample feed
+  useEffect(() => {
+    if (route.page !== 'home') return;
+    const node = sentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries[0].isIntersecting || loadingMore) return;
+
+        if (firestoreStories.length > 0) {
+          if (!hasMoreRemote || !lastCursor) return;
+          setLoadingMore(true);
+          fetchStoriesPage({ pageSize: 12, cursor: lastCursor })
+            .then((res) => {
+              setFirestoreStories((prev) => {
+                const seen = new Set(prev.map((s) => s.id));
+                return [...prev, ...res.stories.filter((s) => !seen.has(s.id))];
+              });
+              setLastCursor(res.lastDoc);
+              setHasMoreRemote(res.hasMore);
+            })
+            .catch(() => {})
+            .finally(() => setLoadingMore(false));
+        } else if (filteredStories.length > 0) {
+          setLoadingMore(true);
+          window.setTimeout(() => {
+            setVisibleCount((prev) => prev + 6);
+            setLoadingMore(false);
+          }, 260);
+        }
+      },
+      { rootMargin: '260px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [route.page, loadingMore, firestoreStories.length, hasMoreRemote, lastCursor, filteredStories.length]);
+
+  const trendingStories = useMemo(
+    () =>
+      [...stories]
+        .filter((s) => !s.isHidden)
+        .sort((a, b) => {
+          const rA = a.reactions.love + a.reactions.laugh + a.reactions.sad + a.reactions.hug;
+          const rB = b.reactions.love + b.reactions.laugh + b.reactions.sad + b.reactions.hug;
+          return b.views + b.meTooCount * 10 + rB * 4 - (a.views + a.meTooCount * 10 + rA * 4);
+        })
+        .slice(0, 5),
+    [stories]
+  );
+
+  const commonHandlers = {
+    activeAudioId,
+    isAudioPlaying,
+    audioElapsed,
+    audioDuration: activeDuration,
+    profile,
+    onTogglePlay: handleTogglePlay,
+    onSeek: handleSeek,
+    onReact: (id: string, type: ReactionType) => void handleReact(id, type),
+    onMeToo: (id: string) => void handleMeToo(id),
+    onAddComment: (id: string, text: string) => void handleAddComment(id, text),
+    onLoadComments: (id: string) => void handleLoadComments(id),
+    onReport: (id: string) => void handleReport(id),
+    onShare: handleShare,
+    onOpenDetail: (id: string) => navigate(`/histoire/${id}`),
+    onMarkRead: handleMarkRead,
+  };
+
+  return (
+    <div className="min-h-screen bg-[#FFF9FB] text-[#0A0A0A] transition-colors duration-200 dark:bg-[#0B090D] dark:text-[#F8F5F7]">
+      <Header
+        route={route}
+        onNavigate={navigate}
+        selectedLang={selectedLang}
+        onSelectLang={(lang) => {
+          setSelectedLang(lang);
+          setVisibleCount(10);
+          if (route.page !== 'home') navigate('/');
+        }}
+        onlineCount={onlineCount}
+        searchOpen={searchOpen}
+        onToggleSearch={setSearchOpen}
+        searchQuery={searchQuery}
+        onSearchChange={(q) => {
+          setSearchQuery(q);
+          if (route.page !== 'home' && q.trim()) navigate('/');
+        }}
+        onOpenConfess={() => setConfessOpen(true)}
+        darkMode={darkMode}
+        onToggleDarkMode={() => setDarkMode((d) => !d)}
+        onShowLivePulse={() =>
+          pushToast(
+            `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`,
+            `${listeningCount.toLocaleString('fr-FR')} écoutent un vocal en ce moment`,
+            'pink'
+          )
+        }
+      />
+
+      <main className={activeStory ? 'pb-20 md:pb-24' : 'pb-6'}>
+        {route.page === 'home' && (
+          <>
+            <Hero
+              featuredStory={featuredStory}
+              onlineCount={onlineCount}
+              listeningCount={listeningCount}
+              storiesToday={storiesToday}
+              isFeaturedPlaying={activeAudioId === featuredStory.id && isAudioPlaying}
+              featuredProgress={
+                activeAudioId === featuredStory.id && activeDuration > 0
+                  ? audioElapsed / activeDuration
+                  : 0.42
+              }
+              featuredElapsed={activeAudioId === featuredStory.id ? audioElapsed : 0}
+              onToggleFeaturedPlay={() => handleTogglePlay(featuredStory)}
+              onSeekFeatured={(ratio) => handleSeek(featuredStory, ratio)}
+              onMeTooFeatured={() => void handleMeToo(featuredStory.id)}
+              isFeaturedMeToo={profile.meTooIds.includes(featuredStory.id)}
+              onReadFirst={() =>
+                feedTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+              }
+              onOpenVocal={() => navigate('/vocal')}
+            />
+
+            <div ref={feedTopRef} className="mx-auto max-w-[1260px] scroll-mt-24 px-4 md:px-6">
+              <div className="mb-3 flex items-center gap-2 rounded-full border border-[#F0DFE8] bg-white px-4 py-2.5 shadow-sm sm:hidden dark:border-white/10 dark:bg-[#17121C]">
+                <Search className="h-4 w-4 text-[#FF2E7A]" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Rechercher une émotion, un mot..."
+                  className="w-full bg-transparent text-[13.5px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none dark:text-white"
+                />
+              </div>
+
+              <div className="flex items-center justify-between gap-3">
+                <div className="no-scrollbar flex flex-1 items-center gap-2 overflow-x-auto py-1">
+                  {CATEGORIES.map((cat) => {
+                    const active = selectedCategory === cat.id;
+                    return (
+                      <button
+                        key={cat.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedCategory(cat.id);
+                          setVisibleCount(10);
+                        }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-bold transition-all active:scale-95 ${
+                          active
+                            ? 'bg-[#0A0A0A] text-white shadow-sm dark:bg-[#FF2E7A] dark:text-white'
+                            : 'border border-[#EFE0E8] bg-white text-[#3F373B] hover:border-[#FF6B9D] hover:text-[#0A0A0A] dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-300 dark:hover:text-white'
+                        }`}
+                      >
+                        {cat.emoji && <span>{cat.emoji}</span>}
+                        <span>{cat.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setLangModalOpen(true)}
+                  className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-bold text-[#0A0A0A] hover:text-[#FF2E7A] md:inline-flex dark:text-zinc-200"
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                  <span>
+                    {selectedLang === 'ALL' ? 'Filtrer par langue' : `Langue : ${selectedLang}`}
+                  </span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div className="mx-auto mt-5 grid max-w-[1260px] grid-cols-1 gap-6 px-4 md:px-6 lg:grid-cols-[1fr_336px]">
+              <div className="min-w-0">
+                {/* 4 Clickable Language Blocks */}
+                <div className="no-scrollbar mb-5 grid grid-flow-col auto-cols-[185px] gap-3 overflow-x-auto pb-1 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 md:grid-cols-4">
+                  {HEADER_LANGUAGES.map((code) => {
+                    const meta = LANGUAGE_META[code];
+                    const active = selectedLang === code;
+                    return (
+                      <button
+                        key={code}
+                        type="button"
+                        onClick={() => handleSelectLangBlock(code)}
+                        className={`group flex items-center justify-between gap-2 rounded-[18px] border px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 ${
+                          active
+                            ? 'border-[#FF2E7A] bg-[#FFF0F6] shadow-pink-soft dark:bg-[#2F1322]'
+                            : 'border-[#F3E4EC] bg-white shadow-pink-soft hover:border-[#FF8BB4] dark:border-white/10 dark:bg-[#141018]'
+                        }`}
+                      >
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FAF2F6] text-[19px] dark:bg-white/10">
+                            {meta.flag}
+                          </span>
+                          <div className="min-w-0">
+                            <p className="truncate font-display text-[14px] font-extrabold text-[#0A0A0A] dark:text-white">
+                              {meta.name}
+                            </p>
+                            <p className="truncate text-[11.5px] font-medium tabular-nums text-[#7A6B73] dark:text-zinc-400">
+                              {meta.storyCountDisplay} {meta.unitLabel}
+                            </p>
+                          </div>
+                        </div>
+                        <ChevronRight
+                          className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
+                            active ? 'text-[#FF2E7A]' : 'text-[#A08E97] dark:text-zinc-500'
+                          }`}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {(selectedLang !== 'ALL' || selectedCategory !== 'tout' || searchQuery.trim()) && (
+                  <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F5DCE8] bg-white px-4 py-2.5 text-[12.5px] dark:border-white/10 dark:bg-[#17121C]">
+                    <span className="font-medium text-[#52484E] dark:text-zinc-300">
+                      <strong className="text-[#0A0A0A] dark:text-white">
+                        {filteredStories.length}
+                      </strong>{' '}
+                      confession{filteredStories.length > 1 ? 's' : ''} affichée
+                      {filteredStories.length > 1 ? 's' : ''}
+                      {selectedLang !== 'ALL' ? ` • ${LANGUAGE_META[selectedLang].name}` : ''}
+                      {selectedCategory !== 'tout' ? ` • ${selectedCategory}` : ''}
+                      {searchQuery.trim() ? ` • « ${searchQuery.trim()} »` : ''}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedLang('ALL');
+                        setSelectedCategory('tout');
+                        setSearchQuery('');
+                      }}
+                      className="font-bold text-[#FF2E7A] hover:underline"
+                    >
+                      Réinitialiser
+                    </button>
+                  </div>
+                )}
+
+                {feedItems.length === 0 ? (
+                  <div className="rounded-[22px] border border-dashed border-[#E6CFD9] bg-white p-10 text-center dark:border-white/15 dark:bg-[#141018]">
+                    <Sparkles className="mx-auto h-7 w-7 text-[#FF2E7A]" />
+                    <p className="mt-3 font-display text-[17px] font-bold text-[#0A0A0A] dark:text-white">
+                      Aucune confession trouvée
+                    </p>
+                    <p className="mt-1 text-[13.5px] text-[#6B5F66] dark:text-zinc-400">
+                      Essaie un autre mot-clé ou sois la première personne à raconter cette histoire.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setConfessOpen(true)}
+                      className="bg-pink-gradient shadow-pink-btn mt-4 rounded-full px-5 py-2.5 text-[13px] font-bold text-white"
+                    >
+                      Écrire anonymement
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-4">
+                    {feedItems.map(({ key, story }, idx) => (
+                      <React.Fragment key={key}>
+                        <StoryCard
+                          story={story}
+                          isPlaying={activeAudioId === story.id && isAudioPlaying}
+                          progress={
+                            activeAudioId === story.id && activeDuration > 0
+                              ? audioElapsed / activeDuration
+                              : 0
+                          }
+                          elapsed={activeAudioId === story.id ? audioElapsed : 0}
+                          userReactions={profile.likedReactions[story.id] || {}}
+                          isMeToo={profile.meTooIds.includes(story.id)}
+                          isReported={profile.reportedIds.includes(story.id)}
+                          onTogglePlay={handleTogglePlay}
+                          onSeek={handleSeek}
+                          onReact={(id, type) => void handleReact(id, type)}
+                          onMeToo={(id) => void handleMeToo(id)}
+                          onAddComment={(id, text) => void handleAddComment(id, text)}
+                          onLoadComments={(id) => void handleLoadComments(id)}
+                          onReport={(id) => void handleReport(id)}
+                          onShare={handleShare}
+                          onOpenDetail={(id) => navigate(`/histoire/${id}`)}
+                          onMarkRead={handleMarkRead}
+                        />
+                        {(idx + 1) % 3 === 0 && <AdPlaceholder variant="feed" />}
+                      </React.Fragment>
+                    ))}
+                  </div>
+                )}
+
+                <div ref={sentinelRef} className="mt-6 flex flex-col items-center justify-center py-4">
+                  <div className="inline-flex items-center gap-2 rounded-full border border-[#F0DFE8] bg-white px-4 py-2 text-[12.5px] font-semibold text-[#5C5157] shadow-sm dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-300">
+                    {loadingMore ? (
+                      <>
+                        <span className="h-2.5 w-2.5 animate-ping rounded-full bg-[#FF2E7A]" />
+                        <span>Chargement de nouvelles histoires...</span>
+                      </>
+                    ) : firestoreStories.length > 0 && !hasMoreRemote ? (
+                      <span>Tu as lu toutes les histoires récentes. Écris la suivante !</span>
+                    ) : (
+                      <span>↓ On t&apos;a gardé ta place, continue à scroller</span>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <Sidebar
+                trendingStories={trendingStories}
+                onlineCount={onlineCount}
+                sessionMinutes={sessionMinutes}
+                readCount={profile.readStoryIds.length}
+                onOpenStory={(id) => navigate(`/histoire/${id}`)}
+                onOpenConfess={() => setConfessOpen(true)}
+                onOpenProfile={() => navigate('/profil')}
+                onOpenCommunity={() => navigate('/communaute')}
+              />
+            </div>
+          </>
+        )}
+
+        {route.page === 'tendances' && <TrendingPage stories={stories} handlers={commonHandlers} />}
+
+        {route.page === 'vocal' && (
+          <VocalPage
+            stories={stories}
+            activeAudioId={activeAudioId}
+            isAudioPlaying={isAudioPlaying}
+            audioElapsed={audioElapsed}
+            audioDuration={activeDuration}
+            listeningCount={listeningCount}
+            onTogglePlay={handleTogglePlay}
+            onSeek={handleSeek}
+            onNextVocal={playNextVocal}
+            onMeToo={(id) => void handleMeToo(id)}
+            meTooIds={profile.meTooIds}
+          />
+        )}
+
+        {route.page === 'communaute' && (
+          <CommunityPage
+            onlineCount={onlineCount}
+            listeningCount={listeningCount}
+            readCount={profile.readStoryIds.length}
+            onOpenConfess={() => setConfessOpen(true)}
+          />
+        )}
+
+        {route.page === 'profil' && (
+          <ProfilePage
+            profile={profile}
+            stories={stories}
+            googleEmail={authUser && !authUser.isAnonymous ? authUser.email : null}
+            onGoogleSignIn={() => void handleGoogleSignIn()}
+            onSignOut={() => void handleSignOut()}
+            onUpdateProfile={(pseudo, avatarGradient) => {
+              setProfile((prev) => ({ ...prev, pseudo, avatarGradient }));
+              if (authReady && authUser) {
+                void saveUserProfileInFirestore(pseudo, avatarGradient);
+              }
+              pushToast('Profil mis à jour', pseudo || 'Mode anonyme actif', 'success');
+            }}
+            onOpenConfess={() => setConfessOpen(true)}
+            handlers={commonHandlers}
+          />
+        )}
+
+        {route.page === 'admin' && (
+          <AdminPage
+            authUser={authUser}
+            onGoogleSignIn={handleGoogleSignIn}
+            onSignOut={handleSignOut}
+            onBack={() => navigate('/')}
+            onNotify={pushToast}
+          />
+        )}
+
+        {route.page === 'histoire' && (
+          <StoryDetailPage
+            story={stories.find((s) => s.id === route.id)}
+            related={stories.filter((s) => s.id !== route.id)}
+            currentUid={authUser?.uid || null}
+            isAdmin={Boolean(
+              authUser &&
+                !authUser.isAnonymous &&
+                authUser.email === ADMIN_EMAIL &&
+                authUser.emailVerified
+            )}
+            onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}
+            onBack={() => navigate('/')}
+            handlers={commonHandlers}
+          />
+        )}
+
+        {(route.page === 'regles' ||
+          route.page === 'confidentialite' ||
+          route.page === 'contact') && (
+          <LegalPage
+            type={route.page}
+            onBack={() => navigate('/')}
+            onNotify={(msg) => pushToast(msg, undefined, 'success')}
+          />
+        )}
+      </main>
+
+      <Footer onNavigate={navigate} />
+
+      {activeStory && (
+        <AudioPlayerBar
+          story={activeStory}
+          isPlaying={isAudioPlaying}
+          elapsed={audioElapsed}
+          duration={activeDuration}
+          onTogglePlay={() => setIsAudioPlaying((p) => !p)}
+          onSeek={(ratio) => handleSeek(activeStory, ratio)}
+          onForward15={handleForward15}
+          onNext={playNextVocal}
+          onClose={handleClosePlayer}
+          onOpenStory={(id) => navigate(`/histoire/${id}`)}
+        />
+      )}
+
+      <MobileNav
+        route={route}
+        onNavigate={navigate}
+        onOpenConfess={() => setConfessOpen(true)}
+      />
+
+      <ConfessModal
+        isOpen={confessOpen}
+        defaultLang={selectedLang === 'ALL' ? 'FR' : selectedLang}
+        userPseudo={profile.pseudo}
+        userAvatarGradient={profile.avatarGradient}
+        onClose={() => setConfessOpen(false)}
+        onPublish={handlePublish}
+      />
+
+      <LanguageFilterModal
+        isOpen={langModalOpen}
+        selectedLang={selectedLang}
+        onSelect={(lang) => {
+          setSelectedLang(lang);
+          setVisibleCount(10);
+        }}
+        onClose={() => setLangModalOpen(false)}
+      />
+
+      <div
+        aria-live="polite"
+        className="pointer-events-none fixed right-3 top-[84px] z-50 flex flex-col gap-2 sm:right-5"
+      >
+        {toasts.map((toast) => (
+          <div
+            key={toast.id}
+            className={`animate-toast-in pointer-events-auto max-w-[300px] rounded-[16px] px-4 py-3 text-[12.5px] shadow-xl ${
+              toast.tone === 'pink'
+                ? 'bg-pink-gradient text-white shadow-pink-btn'
+                : toast.tone === 'success'
+                  ? 'bg-[#0A0A0A] text-white ring-1 ring-emerald-400/40'
+                  : 'bg-[#0B0A0D] text-white ring-1 ring-white/15'
+            }`}
+          >
+            <p className="font-bold leading-snug">{toast.message}</p>
+            {toast.subtext && <p className="mt-0.5 text-[11px] opacity-85">{toast.subtext}</p>}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
