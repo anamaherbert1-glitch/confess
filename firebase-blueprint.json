@@ -6,7 +6,7 @@
       "type": "object",
       "properties": {
         "title": { "type": "string", "minLength": 1, "maxLength": 120 },
-        "text": { "type": "string", "minLength": 0, "maxLength": 4999 },
+        "text": { "type": "string", "minLength": 0, "maxLength": 10000 },
         "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
         "category": {
           "type": "string",
@@ -27,11 +27,7 @@
         "detectedCategory": { "type": "string", "maxLength": 40 },
         "subCategory": { "type": "string", "maxLength": 40 },
         "emotion": { "type": "string", "maxLength": 40 },
-        "tags": {
-          "type": "array",
-          "maxItems": 3,
-          "items": { "type": "string", "maxLength": 40 }
-        },
+        "tags": { "type": "array" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -92,20 +88,121 @@
     },
     "UserPrivateProfile": {
       "title": "UserPrivateProfile",
-      "description": "User preferences (pseudo, avatar gradient) isolated to owner and admin.",
+      "description": "User preferences (pseudo, avatar gradient, userTaste recommendation profile) isolated to owner and admin.",
       "type": "object",
       "properties": {
         "pseudo": { "type": "string", "maxLength": 32 },
         "avatarGradient": { "type": "string", "maxLength": 160 },
+        "userTaste": { "type": "object" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["pseudo", "avatarGradient", "updatedAt"]
+      "required": ["updatedAt"]
+    },
+    "SiteConfig": {
+      "title": "SiteConfig",
+      "description": "Global site configuration managed by admin (Hero, announcement, moderation rules, AdSense, algo weights, launch mode).",
+      "type": "object",
+      "properties": {
+        "heroMode": { "type": "string", "enum": ["auto", "pinned"] },
+        "heroStoryId": { "type": "string", "maxLength": 128 },
+        "announcementEnabled": { "type": "boolean" },
+        "announcementText": { "type": "string", "maxLength": 240 },
+        "announcementLink": { "type": "string", "maxLength": 300 },
+        "maintenancePublish": { "type": "boolean" },
+        "maintenanceMessage": { "type": "string", "maxLength": 300 },
+        "forbiddenWords": { "type": "array" },
+        "autoHideThreshold": { "type": "number" },
+        "maxAudioDurationSec": { "type": "number" },
+        "maxTextLength": { "type": "number" },
+        "adFeedFrequency": { "type": "number" },
+        "adsEnabled": { "type": "boolean" },
+        "adsensePubId": { "type": "string", "maxLength": 64 },
+        "adsenseSlotFeed": { "type": "string", "maxLength": 64 },
+        "adsenseSlotSidebar": { "type": "string", "maxLength": 64 },
+        "adsTxt": { "type": "string", "maxLength": 4000 },
+        "algoPersonalizedPct": { "type": "number" },
+        "algoDiscoveryPct": { "type": "number" },
+        "algoTrendingPct": { "type": "number" },
+        "algoVocalBonus": { "type": "number" },
+        "launchModeEnabled": { "type": "boolean" },
+        "launchOnlineBaseline": { "type": "number" },
+        "launchListeningBaseline": { "type": "number" },
+        "launchStoriesTodayBaseline": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["updatedAt"]
+    },
+    "ContactMessage": {
+      "title": "ContactMessage",
+      "description": "Support/contact messages submitted from /contact; public create, admin-only read/update/delete.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 3000 },
+        "status": { "type": "string", "enum": ["nouveau", "traite", "archive"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "message", "status", "createdAt"]
+    },
+    "BannedUser": {
+      "title": "BannedUser",
+      "description": "UIDs banned from publishing stories or comments.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "reason": { "type": "string", "maxLength": 240 },
+        "bannedBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "reason", "createdAt"]
+    },
+    "PresenceSession": {
+      "title": "PresenceSession",
+      "description": "Lightweight active session heartbeat for real online/listening presence counts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "mode": { "type": "string", "enum": ["reading", "listening"] },
+        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "mode", "lang", "updatedAt"]
+    },
+    "AnalyticsDaily": {
+      "title": "AnalyticsDaily",
+      "description": "Daily aggregated platform counters (page views, reads, audio plays, shares, publishes) by language and category.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "pageViews": { "type": "number" },
+        "storyReads": { "type": "number" },
+        "audioPlays": { "type": "number" },
+        "shares": { "type": "number" },
+        "publishes": { "type": "number" },
+        "byLang": { "type": "object" },
+        "byCategory": { "type": "object" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["date", "pageViews", "storyReads", "audioPlays", "shares", "publishes", "updatedAt"]
+    },
+    "AdminLog": {
+      "title": "AdminLog",
+      "description": "Immutable audit trail of admin moderation and configuration changes.",
+      "type": "object",
+      "properties": {
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "target": { "type": "string", "maxLength": 160 },
+        "details": { "type": "string", "maxLength": 400 },
+        "adminEmail": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["action", "target", "details", "adminEmail", "createdAt"]
     }
   },
   "firestore": {
     "/stories/{storyId}": {
       "schema": { "$ref": "#/entities/Story" },
-      "description": "Public confessions feed; hidden automatically at 5 reports or by admin."
+      "description": "Public confessions feed; hidden automatically at configured threshold or by admin."
     },
     "/stories/{storyId}/comments/{commentId}": {
       "schema": { "$ref": "#/entities/Comment" },
@@ -121,7 +218,31 @@
     },
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserPrivateProfile" },
-      "description": "Owner-only profile preferences."
+      "description": "Owner-only and admin profile preferences."
+    },
+    "/siteConfig/{configId}": {
+      "schema": { "$ref": "#/entities/SiteConfig" },
+      "description": "Global site settings; public read, admin-only write."
+    },
+    "/contactMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/ContactMessage" },
+      "description": "Support form submissions; public create, admin-only read and status updates."
+    },
+    "/bannedUsers/{userId}": {
+      "schema": { "$ref": "#/entities/BannedUser" },
+      "description": "Banned user UIDs blocked from publishing and commenting."
+    },
+    "/presence/{sessionId}": {
+      "schema": { "$ref": "#/entities/PresenceSession" },
+      "description": "Active reading/listening sessions; owner write, admin list."
+    },
+    "/analyticsDaily/{dateKey}": {
+      "schema": { "$ref": "#/entities/AnalyticsDaily" },
+      "description": "Daily traffic and engagement aggregates; admin read, controlled client increment."
+    },
+    "/adminLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AdminLog" },
+      "description": "Admin moderation and configuration audit log."
     }
   }
 }

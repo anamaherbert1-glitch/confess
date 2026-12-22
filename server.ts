@@ -13,21 +13,149 @@ const __dirname = path.dirname(__filename);
 const PORT = Number(process.env.PORT) || 3000;
 const isProd = process.env.NODE_ENV === 'production';
 
-// Lightweight SEO summary list synced with starter story IDs for /sitemap.xml and SSR meta injection
-const SEO_STORIES: Array<{ id: string; title: string; snippet: string; lang: string; category: string }> = [
-  { id: 'fr-01', title: 'Je lui ai envoyé un message ce soir', snippet: "Ça fait 3 ans qu'on ne se parle plus. Je l'ai supprimé... puis je l'ai réécrit. Personne ne le sait.", lang: 'fr', category: 'Amour' },
-  { id: 'fr-02', title: "Le cours de yoga prénatal par erreur", snippet: "Aujourd'hui je me suis trompée de salle et j'ai assisté à un cours de yoga prénatal alors que je ne suis pas enceinte.", lang: 'fr', category: 'Drôle' },
-  { id: 'fr-03', title: 'Chez mes parents à 27 ans', snippet: "Je dors chez mes parents à 27 ans et je me sens en retard sur tout. J'ai honte d'en parler, même à mes amis.", lang: 'fr', category: 'Triste' },
-  { id: 'fr-04', title: 'Mon père travaille deux jobs', snippet: "Mon père travaille 2 jobs et il ne sait pas que je suis fière de lui. Je n'ose pas lui dire en face.", lang: 'fr', category: 'Famille' },
-  { id: 'fr-05', title: "J'ai pleuré dans le métro pour lui", snippet: "J'ai jamais dit à personne que je pleurais encore pour lui presque chaque soir avant de dormir.", lang: 'fr', category: 'Amour' },
-  { id: 'fr-06', title: "J'ai fait semblant d'être malade", snippet: "J'ai fait semblant d'avoir une gastro pour éviter un mariage. J'ai passé la journée à manger des pâtes en peignoir.", lang: 'fr', category: 'Drôle' },
-  { id: 'fr-07', title: 'La vérité sur mon salaire', snippet: "Toute ma famille croit que je gagne super bien ma vie alors que je finis chaque mois à découvert.", lang: 'fr', category: 'Argent' },
-  { id: 'fr-08', title: "Insomnie à 3h du matin", snippet: "Il est 3h42, tout le monde dort et je repense à cette phrase que j'aurais dû dire il y a six ans.", lang: 'fr', category: 'Nuit' },
-  { id: 'en-01', title: 'I still check his Spotify playlist', snippet: "We broke up two years ago, yet I still check if he added a new song every Friday night.", lang: 'en', category: 'Amour' },
-  { id: 'en-02', title: 'I waved back at a stranger', snippet: "He was waving at his wife behind me. To save face, I pretended to stretch and ran to my bus.", lang: 'en', category: 'Drôle' },
-  { id: 'es-01', title: 'Mi madre nunca leyó esa carta', snippet: "Escribí una carta pidiendo perdón hace tres años y la escondí detrás de su libro favorito.", lang: 'es', category: 'Famille' },
-  { id: 'pt-01', title: 'Fingi que esqueci o aniversário dele', snippet: "Na verdade comprei o presente, mas fiquei com medo de parecer intenso demais.", lang: 'pt', category: 'Amour' },
-];
+// Load Firebase project/database coordinates from firebase-applet-config.json (no secrets)
+interface FirebaseConfigLite {
+  projectId: string;
+  firestoreDatabaseId: string;
+}
+let fbConfig: FirebaseConfigLite = { projectId: '', firestoreDatabaseId: '(default)' };
+try {
+  const raw = fs.readFileSync(path.resolve(__dirname, 'firebase-applet-config.json'), 'utf-8');
+  const parsed = JSON.parse(raw) as Partial<FirebaseConfigLite>;
+  fbConfig = {
+    projectId: parsed.projectId || '',
+    firestoreDatabaseId: parsed.firestoreDatabaseId || '(default)',
+  };
+} catch {
+  // Keep defaults
+}
+
+interface DynamicStorySeo {
+  id: string;
+  title: string;
+  snippet: string;
+  lang: string;
+  category: string;
+}
+
+const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${fbConfig.projectId}/databases/${fbConfig.firestoreDatabaseId}/documents`;
+
+let cachedStories: { ts: number; items: DynamicStorySeo[] } = { ts: 0, items: [] };
+let cachedAdsTxt: { ts: number; text: string } = { ts: 0, text: '' };
+const storyDetailCache = new Map<string, { ts: number; item: DynamicStorySeo | null }>();
+const CACHE_TTL_MS = 60 * 1000;
+
+function readStringField(fields: Record<string, { stringValue?: string; booleanValue?: boolean }> | undefined, key: string): string {
+  return fields?.[key]?.stringValue || '';
+}
+
+async function fetchPublicStoriesForSeo(): Promise<DynamicStorySeo[]> {
+  if (!fbConfig.projectId) return [];
+  if (Date.now() - cachedStories.ts < CACHE_TTL_MS && cachedStories.items.length > 0) {
+    return cachedStories.items;
+  }
+  try {
+    const res = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        structuredQuery: {
+          from: [{ collectionId: 'stories' }],
+          where: {
+            fieldFilter: {
+              field: { fieldPath: 'isHidden' },
+              op: 'EQUAL',
+              value: { booleanValue: false },
+            },
+          },
+          limit: 500,
+        },
+      }),
+    });
+    if (!res.ok) return cachedStories.items;
+    const rows = (await res.json()) as Array<{
+      document?: {
+        name: string;
+        fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
+      };
+    }>;
+
+    const items: DynamicStorySeo[] = [];
+    for (const row of rows) {
+      if (!row.document?.name || !row.document.fields) continue;
+      const parts = row.document.name.split('/');
+      const id = parts[parts.length - 1];
+      const title = readStringField(row.document.fields, 'title') || 'Confession anonyme';
+      const rawText = readStringField(row.document.fields, 'text');
+      const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 160);
+      const lang = (readStringField(row.document.fields, 'lang') || 'FR').toLowerCase();
+      const category =
+        readStringField(row.document.fields, 'detectedCategory') ||
+        readStringField(row.document.fields, 'category') ||
+        'confession';
+      items.push({ id, title, snippet, lang, category });
+    }
+    cachedStories = { ts: Date.now(), items };
+    return items;
+  } catch {
+    return cachedStories.items;
+  }
+}
+
+async function fetchSingleStoryForSeo(storyId: string): Promise<DynamicStorySeo | null> {
+  if (!fbConfig.projectId || !/^[a-zA-Z0-9_-]{1,128}$/.test(storyId)) return null;
+  const cached = storyDetailCache.get(storyId);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    return cached.item;
+  }
+  try {
+    const res = await fetch(`${FIRESTORE_BASE}/stories/${encodeURIComponent(storyId)}`);
+    if (!res.ok) {
+      storyDetailCache.set(storyId, { ts: Date.now(), item: null });
+      return null;
+    }
+    const doc = (await res.json()) as {
+      fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
+    };
+    if (!doc.fields || doc.fields.isHidden?.booleanValue === true) {
+      storyDetailCache.set(storyId, { ts: Date.now(), item: null });
+      return null;
+    }
+    const item: DynamicStorySeo = {
+      id: storyId,
+      title: readStringField(doc.fields, 'title') || 'Confession anonyme',
+      snippet: readStringField(doc.fields, 'text').replace(/\s+/g, ' ').trim().slice(0, 160),
+      lang: (readStringField(doc.fields, 'lang') || 'FR').toLowerCase(),
+      category:
+        readStringField(doc.fields, 'detectedCategory') ||
+        readStringField(doc.fields, 'category') ||
+        'confession',
+    };
+    storyDetailCache.set(storyId, { ts: Date.now(), item });
+    return item;
+  } catch {
+    return null;
+  }
+}
+
+async function fetchAdsTxtFromConfig(): Promise<string> {
+  if (!fbConfig.projectId) return '';
+  if (Date.now() - cachedAdsTxt.ts < CACHE_TTL_MS) {
+    return cachedAdsTxt.text;
+  }
+  try {
+    const res = await fetch(`${FIRESTORE_BASE}/siteConfig/global`);
+    if (!res.ok) return cachedAdsTxt.text;
+    const doc = (await res.json()) as {
+      fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
+    };
+    const text = readStringField(doc.fields, 'adsTxt').trim();
+    cachedAdsTxt = { ts: Date.now(), text };
+    return text;
+  } catch {
+    return cachedAdsTxt.text;
+  }
+}
 
 function escapeXml(str: string): string {
   return str
@@ -46,11 +174,11 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function injectSeo(html: string, reqPath: string, baseUrl: string): string {
+async function injectSeo(html: string, reqPath: string, baseUrl: string): Promise<string> {
   const storyMatch = reqPath.match(/^\/histoire\/([a-zA-Z0-9_-]+)/);
   if (storyMatch) {
     const storyId = storyMatch[1];
-    const found = SEO_STORIES.find((s) => s.id === storyId);
+    const found = await fetchSingleStoryForSeo(storyId);
     if (found) {
       const title = `${found.title} — confess.`;
       const description = `${found.snippet} Lis et écoute cette confession anonyme (${found.category}) sur confess.`;
@@ -104,7 +232,7 @@ function injectSeo(html: string, reqPath: string, baseUrl: string): string {
     },
     '/communaute': {
       title: 'Communauté en direct — confess.',
-      description: "Rejoins des milliers de lecteurs et d'auditeurs anonymes en direct sur confess.",
+      description: "Rejoins des lecteurs et auditeurs anonymes en direct sur confess.",
     },
     '/regles': {
       title: 'Règles de la communauté — confess.',
@@ -117,6 +245,10 @@ function injectSeo(html: string, reqPath: string, baseUrl: string): string {
     '/contact': {
       title: 'Contact — confess.',
       description: "Contacte l'équipe de confess. pour une question, un signalement ou une demande de partenariat.",
+    },
+    '/admin': {
+      title: 'Administration — confess.',
+      description: 'Tableau de bord de modération et de pilotage confess.',
     },
   };
 
@@ -145,20 +277,41 @@ async function startServer() {
   const app = express();
   app.use(express.json());
 
-  app.get('/sitemap.xml', (req, res) => {
+  // Dynamic /ads.txt served directly from Firestore siteConfig/global
+  app.get('/ads.txt', async (_req, res) => {
+    const content = await fetchAdsTxtFromConfig();
+    res.set('Cache-Control', 'public, max-age=60');
+    res
+      .type('text/plain; charset=utf-8')
+      .send(content || '# ads.txt non configuré dans /admin\n');
+  });
+
+  // Dynamic /sitemap.xml generated from real public Firestore stories
+  app.get('/sitemap.xml', async (req, res) => {
     const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const staticRoutes = ['/', '/tendances', '/vocal', '/communaute', '/profil', '/regles', '/confidentialite', '/contact'];
+    const staticRoutes = [
+      '/',
+      '/tendances',
+      '/vocal',
+      '/communaute',
+      '/profil',
+      '/regles',
+      '/confidentialite',
+      '/contact',
+    ];
+    const stories = await fetchPublicStoriesForSeo();
     const urls = [
       ...staticRoutes.map(
         (route) =>
           `<url><loc>${escapeXml(baseUrl + route)}</loc><changefreq>${route === '/' ? 'hourly' : 'daily'}</changefreq><priority>${route === '/' ? '1.0' : '0.8'}</priority></url>`
       ),
-      ...SEO_STORIES.map(
+      ...stories.map(
         (s) =>
           `<url><loc>${escapeXml(`${baseUrl}/histoire/${s.id}`)}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`
       ),
     ];
     const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
+    res.set('Cache-Control', 'public, max-age=60');
     res.header('Content-Type', 'application/xml');
     res.send(xml);
   });
@@ -181,7 +334,8 @@ async function startServer() {
         const template = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
         const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(injectSeo(transformed, url, baseUrl));
+        const finalHtml = await injectSeo(transformed, url, baseUrl);
+        res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
         next(e);
@@ -190,11 +344,12 @@ async function startServer() {
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     app.use(express.static(distPath, { index: false }));
-    app.use('*', (req, res) => {
+    app.use('*', async (req, res) => {
       const url = req.originalUrl.split('?')[0];
       const template = fs.readFileSync(path.resolve(distPath, 'index.html'), 'utf-8');
       const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-      res.status(200).set({ 'Content-Type': 'text/html' }).end(injectSeo(template, url, baseUrl));
+      const finalHtml = await injectSeo(template, url, baseUrl);
+      res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
     });
   }
 

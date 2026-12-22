@@ -1,31 +1,139 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
+  Activity,
   ArrowLeft,
+  Ban,
+  BarChart3,
+  Check,
+  CheckCircle2,
+  Download,
+  ExternalLink,
   Eye,
   EyeOff,
+  FileText,
   Flag,
+  LayoutDashboard,
   LogIn,
   LogOut,
+  Mail,
+  Menu,
+  MessageCircle,
+  Mic,
+  Pin,
   RefreshCw,
+  Search,
+  Settings,
   Shield,
+  Sparkles,
   Trash2,
+  Users,
+  X,
 } from 'lucide-react';
 import { ADMIN_EMAIL } from '../firebase';
+import {
+  adminBanUser,
+  AdminCommentItem,
+  adminDeleteContactMessage,
+  adminFetchAnalyticsDaily,
+  adminFetchBannedUsers,
+  adminFetchContactMessages,
+  adminFetchLatestComments,
+  adminFetchLogs,
+  adminFetchPresence,
+  adminFetchStoryReports,
+  adminFetchUsers,
+  AdminLogItem,
+  AdminReportItem,
+  adminUnbanUser,
+  adminUpdateContactStatus,
+  adminUpdateStoryCategory,
+  AdminUserSummary,
+  AnalyticsDailyDoc,
+  BannedUserItem,
+  ContactMessageItem,
+  logAdminAction,
+  PresenceSnapshot,
+} from '../services/adminService';
+import {
+  DEFAULT_SITE_CONFIG,
+  loadSiteConfig,
+  saveSiteConfig,
+  SiteConfig,
+} from '../services/siteConfigService';
 import {
   adminDeleteStory,
   adminFetchAllStories,
   adminSetStoryHidden,
+  deleteCommentInFirestore,
 } from '../services/storiesService';
-import { CATEGORY_MAP, Story } from '../types';
-import { formatCompact } from '../utils/audio';
+import {
+  ALL_LANGUAGES,
+  CATEGORIES,
+  CATEGORY_MAP,
+  Story,
+  StoryCategory,
+} from '../types';
+import { formatCompact, formatDuration } from '../utils/audio';
+
+type AdminTab =
+  | 'overview'
+  | 'stories'
+  | 'comments'
+  | 'reports'
+  | 'messages'
+  | 'users'
+  | 'adsense'
+  | 'settings'
+  | 'logs';
 
 interface AdminPageProps {
   authUser: User | null;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onBack: () => void;
+  onConfigSaved?: (cfg: SiteConfig) => void;
   onNotify: (msg: string, sub?: string, tone?: 'pink' | 'dark' | 'success') => void;
+}
+
+const DONUT_COLORS = ['#0A0A0A', '#FF2E7A', '#F9A8C6', '#FAD6E4', '#8B5CF6', '#3B82F6', '#14B8A6', '#F97316'];
+
+const LANG_NAMES: Record<string, string> = {
+  FR: 'Français',
+  EN: 'English',
+  ES: 'Español',
+  PT: 'Português',
+  AR: 'العربية',
+  ZH: '中文',
+};
+
+function buildDateSeries(days: AnalyticsDailyDoc[], rangeDays: 7 | 30 | 90): AnalyticsDailyDoc[] {
+  const byDate = new Map(days.map((d) => [d.date, d]));
+  const out: AnalyticsDailyDoc[] = [];
+  const now = new Date();
+  for (let i = rangeDays - 1; i >= 0; i--) {
+    const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
+    const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+    out.push(
+      byDate.get(key) || {
+        date: key,
+        pageViews: 0,
+        storyReads: 0,
+        audioPlays: 0,
+        shares: 0,
+        publishes: 0,
+        byLang: {},
+        byCategory: {},
+      }
+    );
+  }
+  return out;
+}
+
+function formatShortDate(dateKey: string): string {
+  const [, m, d] = dateKey.split('-');
+  const months = ['jan.', 'fév.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+  return `${Number(d)} ${months[Math.max(0, Number(m) - 1)] || ''}`;
 }
 
 export const AdminPage: React.FC<AdminPageProps> = ({
@@ -33,12 +141,37 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   onGoogleSignIn,
   onSignOut,
   onBack,
+  onConfigSaved,
   onNotify,
 }) => {
-  const [stories, setStories] = useState<Story[]>([]);
+  const [activeTab, setActiveTab] = useState<AdminTab>('overview');
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'reported' | 'hidden'>('all');
+  const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
+
+  // Real Firestore datasets
+  const [stories, setStories] = useState<Story[]>([]);
+  const [comments, setComments] = useState<AdminCommentItem[]>([]);
+  const [messages, setMessages] = useState<ContactMessageItem[]>([]);
+  const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [bannedUsers, setBannedUsers] = useState<BannedUserItem[]>([]);
+  const [analytics, setAnalytics] = useState<AnalyticsDailyDoc[]>([]);
+  const [presence, setPresence] = useState<PresenceSnapshot>({ onlineCount: 0, listeningCount: 0 });
+  const [logs, setLogs] = useState<AdminLogItem[]>([]);
+  const [config, setConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
+  const [forbiddenDraft, setForbiddenDraft] = useState<string>('');
+  const [savingConfig, setSavingConfig] = useState(false);
+
+  // Filters & interactive states
+  const [storyFilter, setStoryFilter] = useState<'all' | 'audio' | 'reported' | 'hidden'>('all');
+  const [msgFilter, setMsgFilter] = useState<'all' | 'nouveau' | 'traite' | 'archive'>('all');
+  const [chartRange, setChartRange] = useState<7 | 30 | 90>(30);
+  const [chartMetric, setChartMetric] = useState<'pageViews' | 'storyReads' | 'audioPlays' | 'shares' | 'publishes'>('pageViews');
+  const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
+  const [expandedReports, setExpandedReports] = useState<Record<string, AdminReportItem[]>>({});
+  const [banReasonDraft, setBanReasonDraft] = useState('');
+  const [banUidDraft, setBanUidDraft] = useState('');
 
   const isVerifiedAdmin = Boolean(
     authUser &&
@@ -47,23 +180,153 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       authUser.emailVerified
   );
 
-  const loadStories = useCallback(async () => {
+  const loadAll = useCallback(async () => {
     if (!isVerifiedAdmin) return;
     setLoading(true);
     setError(null);
     try {
-      const list = await adminFetchAllStories(120);
-      setStories(list);
+      const [
+        storiesList,
+        msgsList,
+        bannedList,
+        analyticsList,
+        presenceSnap,
+        logsList,
+        cfg,
+      ] = await Promise.all([
+        adminFetchAllStories(250),
+        adminFetchContactMessages(100).catch(() => []),
+        adminFetchBannedUsers().catch(() => []),
+        adminFetchAnalyticsDaily(90).catch(() => []),
+        adminFetchPresence().catch(() => ({ onlineCount: 0, listeningCount: 0 })),
+        adminFetchLogs(80).catch(() => []),
+        loadSiteConfig(),
+      ]);
+
+      const bannedSet = new Set(bannedList.map((b) => b.userId));
+      const [usersList, commentsList] = await Promise.all([
+        adminFetchUsers(bannedSet, 250).catch(() => []),
+        adminFetchLatestComments(storiesList, 80).catch(() => []),
+      ]);
+
+      setStories(storiesList);
+      setMessages(msgsList);
+      setBannedUsers(bannedList);
+      setUsers(usersList);
+      setComments(commentsList);
+      setAnalytics(analyticsList);
+      setPresence(presenceSnap);
+      setLogs(logsList);
+      setConfig(cfg);
+      setForbiddenDraft(cfg.forbiddenWords.join(', '));
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur de chargement des histoires');
+      setError(e instanceof Error ? e.message : 'Erreur de chargement du dashboard');
     } finally {
       setLoading(false);
     }
   }, [isVerifiedAdmin]);
 
   useEffect(() => {
-    void loadStories();
-  }, [loadStories]);
+    void loadAll();
+  }, [loadAll]);
+
+  // ── Computed Real KPIs ────────────────────────────────────────────────────
+  const kpis = useMemo(() => {
+    const now = Date.now();
+    const day = 24 * 60 * 60 * 1000;
+    const totalStories = stories.length;
+    const audioStories = stories.filter((s) => s.isAudio).length;
+    const textStories = totalStories - audioStories;
+    const totalComments = stories.reduce((sum, s) => sum + (s.commentsCount ?? s.comments.length), 0);
+    const totalReactions = stories.reduce(
+      (sum, s) => sum + s.reactions.love + s.reactions.laugh + s.reactions.sad + s.reactions.hug,
+      0
+    );
+    const totalMeToo = stories.reduce((sum, s) => sum + s.meTooCount, 0);
+    const pendingReports = stories.filter((s) => (s.reportsCount || 0) > 0 && !s.isHidden).length;
+    const hiddenStories = stories.filter((s) => Boolean(s.isHidden)).length;
+    const newMessages = messages.filter((m) => m.status === 'nouveau').length;
+
+    const active24h = users.filter((u) => now - u.lastActiveMs <= day).length;
+    const active7d = users.filter((u) => now - u.lastActiveMs <= 7 * day).length;
+    const active30d = users.filter((u) => now - u.lastActiveMs <= 30 * day).length;
+    const onboardingDone = users.filter((u) => u.onboardingCompleted).length;
+
+    const totalViews = stories.reduce((sum, s) => sum + (s.views || 0), 0);
+
+    return {
+      totalStories,
+      audioStories,
+      textStories,
+      totalComments,
+      totalReactions,
+      totalMeToo,
+      pendingReports,
+      hiddenStories,
+      newMessages,
+      active24h,
+      active7d,
+      active30d,
+      onboardingDone,
+      totalViews,
+    };
+  }, [stories, messages, users]);
+
+  const langBreakdown = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const l of ALL_LANGUAGES) counts[l] = 0;
+    for (const s of stories) {
+      counts[s.lang] = (counts[s.lang] || 0) + 1;
+    }
+    const total = Math.max(1, stories.length);
+    return ALL_LANGUAGES.map((code) => ({
+      code,
+      name: LANG_NAMES[code] || code,
+      count: counts[code] || 0,
+      pct: Math.round(((counts[code] || 0) / total) * 100),
+    })).sort((a, b) => b.count - a.count);
+  }, [stories]);
+
+  const categoryBreakdown = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const s of stories) {
+      const cat = CATEGORY_MAP[s.category]?.label || s.category;
+      counts[cat] = (counts[cat] || 0) + 1;
+    }
+    const total = Math.max(1, stories.length);
+    return Object.entries(counts)
+      .map(([label, count]) => ({ label, count, pct: Math.round((count / total) * 100) }))
+      .sort((a, b) => b.count - a.count);
+  }, [stories]);
+
+  const emotionBreakdown = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const s of stories) {
+      const emo = (s.emotion || 'neutre').toLowerCase();
+      counts[emo] = (counts[emo] || 0) + 1;
+    }
+    const total = Math.max(1, stories.length);
+    return Object.entries(counts)
+      .map(([label, count]) => ({ label, count, pct: Math.round((count / total) * 100) }))
+      .sort((a, b) => b.count - a.count);
+  }, [stories]);
+
+  const chartSeries = useMemo(() => buildDateSeries(analytics, chartRange), [analytics, chartRange]);
+
+  const chartTotals = useMemo(() => {
+    return chartSeries.reduce(
+      (acc, d) => ({
+        pageViews: acc.pageViews + d.pageViews,
+        storyReads: acc.storyReads + d.storyReads,
+        audioPlays: acc.audioPlays + d.audioPlays,
+        shares: acc.shares + d.shares,
+        publishes: acc.publishes + d.publishes,
+      }),
+      { pageViews: 0, storyReads: 0, audioPlays: 0, shares: 0, publishes: 0 }
+    );
+  }, [chartSeries]);
+
+  // ── Actions (all logged to adminLogs) ─────────────────────────────────────
 
   const handleToggleHidden = async (story: Story) => {
     try {
@@ -76,6 +339,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             : s
         )
       );
+      await logAdminAction(
+        nextHidden ? 'story_hide' : 'story_unhide',
+        story.id,
+        story.title
+      );
       onNotify(
         nextHidden ? 'Histoire cachée' : 'Histoire republiée',
         story.title,
@@ -86,50 +354,191 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     }
   };
 
-  const handleDelete = async (story: Story) => {
+  const handleDeleteStory = async (story: Story) => {
     try {
       await adminDeleteStory(story.id, story.audioUrl);
       setStories((prev) => prev.filter((s) => s.id !== story.id));
-      onNotify('Histoire supprimée définitivement', story.title, 'dark');
+      await logAdminAction('story_delete', story.id, story.title);
+      onNotify('Histoire supprimée', 'Audio Storage nettoyé si présent', 'dark');
     } catch {
       onNotify('Impossible de supprimer', undefined, 'dark');
     }
   };
 
-  const filtered = stories.filter((s) => {
-    if (filter === 'reported') return (s.reportsCount || 0) > 0;
-    if (filter === 'hidden') return Boolean(s.isHidden);
-    return true;
-  });
+  const handleChangeCategory = async (story: Story, nextCat: StoryCategory) => {
+    try {
+      const label = CATEGORY_MAP[nextCat]?.label || nextCat;
+      await adminUpdateStoryCategory(story.id, nextCat, label);
+      setStories((prev) =>
+        prev.map((s) => (s.id === story.id ? { ...s, category: nextCat, detectedCategory: label } : s))
+      );
+      await logAdminAction('story_category', story.id, `${story.category} -> ${nextCat}`);
+      onNotify('Catégorie mise à jour', label, 'success');
+    } catch {
+      onNotify('Impossible de modifier la catégorie', undefined, 'dark');
+    }
+  };
 
-  const reportedCount = stories.filter((s) => (s.reportsCount || 0) > 0).length;
-  const hiddenCount = stories.filter((s) => Boolean(s.isHidden)).length;
+  const handlePinHero = async (story: Story) => {
+    const nextCfg: SiteConfig = { ...config, heroMode: 'pinned', heroStoryId: story.id };
+    setSavingConfig(true);
+    try {
+      await saveSiteConfig(nextCfg);
+      setConfig(nextCfg);
+      if (onConfigSaved) onConfigSaved(nextCfg);
+      await logAdminAction('hero_pin', story.id, story.title);
+      onNotify('Histoire épinglée dans le Hero', story.title, 'pink');
+    } catch {
+      onNotify('Erreur lors de l’épinglage', undefined, 'dark');
+    } finally {
+      setSavingConfig(false);
+    }
+  };
 
-  return (
-    <div className="mx-auto max-w-[1040px] px-4 py-6 md:px-6 md:py-8">
-      <button
-        type="button"
-        onClick={onBack}
-        className="mb-4 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#5C5157] hover:text-[#FF2E7A] dark:text-zinc-300"
-      >
-        <ArrowLeft className="h-4 w-4" />
-        <span>Retour au site</span>
-      </button>
+  const handleLoadReports = async (storyId: string) => {
+    if (expandedReports[storyId]) {
+      setExpandedReports((prev) => {
+        const copy = { ...prev };
+        delete copy[storyId];
+        return copy;
+      });
+      return;
+    }
+    const items = await adminFetchStoryReports(storyId);
+    setExpandedReports((prev) => ({ ...prev, [storyId]: items }));
+  };
 
-      {!isVerifiedAdmin ? (
-        <div className="mx-auto max-w-[500px] rounded-[24px] border border-[#F3E4EC] bg-white p-8 text-center shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[#FFE6F0] text-[#FF2E7A] dark:bg-[#3A1427]">
+  const handleDeleteComment = async (c: AdminCommentItem) => {
+    try {
+      await deleteCommentInFirestore(c.storyId, c.id);
+      setComments((prev) => prev.filter((item) => item.id !== c.id));
+      await logAdminAction('comment_delete', `${c.storyId}/${c.id}`, c.text.slice(0, 120));
+      onNotify('Commentaire supprimé', c.author, 'dark');
+    } catch {
+      onNotify('Impossible de supprimer ce commentaire', undefined, 'dark');
+    }
+  };
+
+  const handleContactStatus = async (
+    msg: ContactMessageItem,
+    status: 'nouveau' | 'traite' | 'archive'
+  ) => {
+    try {
+      await adminUpdateContactStatus(msg.id, status);
+      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, status } : m)));
+      await logAdminAction('contact_status', msg.id, `status -> ${status}`);
+      onNotify('Statut mis à jour', status, 'success');
+    } catch {
+      onNotify('Erreur de mise à jour', undefined, 'dark');
+    }
+  };
+
+  const handleDeleteContact = async (msg: ContactMessageItem) => {
+    try {
+      await adminDeleteContactMessage(msg.id);
+      setMessages((prev) => prev.filter((m) => m.id !== msg.id));
+      await logAdminAction('contact_delete', msg.id, msg.email);
+      onNotify('Message supprimé', msg.email, 'dark');
+    } catch {
+      onNotify('Erreur de suppression', undefined, 'dark');
+    }
+  };
+
+  const handleBanToggle = async (uid: string, currentlyBanned: boolean, reason = '') => {
+    if (!uid.trim()) return;
+    try {
+      if (currentlyBanned) {
+        await adminUnbanUser(uid);
+        setBannedUsers((prev) => prev.filter((b) => b.userId !== uid));
+        setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, isBanned: false } : u)));
+        await logAdminAction('user_unban', uid, 'Débanni depuis /admin');
+        onNotify('Utilisateur débanni', uid.slice(0, 12), 'success');
+      } else {
+        const cleanReason = reason.trim() || 'Non-respect des règles';
+        await adminBanUser(uid, cleanReason);
+        setBannedUsers((prev) => [
+          {
+            userId: uid,
+            reason: cleanReason,
+            bannedBy: authUser?.email || ADMIN_EMAIL,
+            createdAtLabel: "à l'instant",
+            createdAtMs: Date.now(),
+          },
+          ...prev.filter((b) => b.userId !== uid),
+        ]);
+        setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, isBanned: true } : u)));
+        setBanUidDraft('');
+        setBanReasonDraft('');
+        await logAdminAction('user_ban', uid, cleanReason);
+        onNotify('Utilisateur banni', uid.slice(0, 12), 'dark');
+      }
+    } catch {
+      onNotify('Action impossible sur cet UID', undefined, 'dark');
+    }
+  };
+
+  const handleSaveConfig = async (label: string) => {
+    setSavingConfig(true);
+    try {
+      const nextWords = forbiddenDraft
+        .split(/[\n,;]+/)
+        .map((w) => w.trim().toLowerCase())
+        .filter(Boolean);
+      const payload: SiteConfig = { ...config, forbiddenWords: nextWords };
+      await saveSiteConfig(payload);
+      setConfig(payload);
+      if (onConfigSaved) onConfigSaved(payload);
+      await logAdminAction('config_update', 'siteConfig/global', label);
+      onNotify('Configuration enregistrée', label, 'success');
+    } catch {
+      onNotify('Erreur lors de la sauvegarde', undefined, 'dark');
+    } finally {
+      setSavingConfig(false);
+    }
+  };
+
+  const handleExportCsv = () => {
+    const header = 'date,pageViews,storyReads,audioPlays,shares,publishes\n';
+    const rows = chartSeries
+      .map((d) => `${d.date},${d.pageViews},${d.storyReads},${d.audioPlays},${d.shares},${d.publishes}`)
+      .join('\n');
+    const blob = new Blob([header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `confess-analytics-${chartRange}j.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  // ── Login Gate if not verified admin ──────────────────────────────────────
+  if (!isVerifiedAdmin) {
+    return (
+      <div className="mx-auto max-w-[520px] px-4 py-12">
+        <button
+          type="button"
+          onClick={onBack}
+          className="mb-5 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#5C5157] hover:text-[#FF2E7A]"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Retour au site</span>
+        </button>
+
+        <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-8 text-center shadow-pink-soft">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFE6F0] text-[#FF2E7A]">
             <Shield className="h-6 w-6" />
           </span>
-          <h1 className="mt-4 font-display text-[24px] font-extrabold text-[#0A0A0A] dark:text-white">
-            Modération <span className="text-pink-gradient">Admin</span>
+          <h1 className="mt-4 font-display text-[26px] font-extrabold text-[#0A0A0A]">
+            Admin <span className="text-pink-gradient">confess.</span>
           </h1>
-          <p className="mt-2 text-[14px] text-[#6B5F66] dark:text-zinc-400">
-            Accès réservé au compte Google administrateur autorisé.
+          <p className="mt-2 text-[14px] text-[#6B5F66]">
+            Connecte-toi avec le compte Google administrateur autorisé pour accéder au tableau de bord.
           </p>
 
           {authUser && !authUser.isAnonymous && authUser.email !== ADMIN_EMAIL && (
-            <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
+            <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255]">
               Connecté en tant que {authUser.email} — accès non autorisé.
             </p>
           )}
@@ -147,7 +556,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <button
                 type="button"
                 onClick={() => void onSignOut()}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E6D6DE] bg-white px-5 py-3 text-[13.5px] font-bold text-[#0A0A0A] dark:border-white/15 dark:bg-white/10 dark:text-white"
+                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E6D6DE] bg-white px-5 py-3 text-[13.5px] font-bold text-[#0A0A0A]"
               >
                 <LogOut className="h-4 w-4" />
                 <span>Déconnexion</span>
@@ -155,168 +564,793 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             )}
           </div>
         </div>
-      ) : (
-        <div className="space-y-5">
-          <div className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <div className="inline-flex items-center gap-2 text-[#FF2E7A]">
-                <Shield className="h-4 w-4" />
-                <span className="text-[12px] font-extrabold uppercase tracking-wider">
-                  Panneau Admin
-                </span>
+      </div>
+    );
+  }
+
+  // ── Filtered lists ────────────────────────────────────────────────────────
+  const q = searchQuery.trim().toLowerCase();
+  const filteredStories = stories.filter((s) => {
+    if (storyFilter === 'audio' && !s.isAudio) return false;
+    if (storyFilter === 'reported' && (s.reportsCount || 0) === 0) return false;
+    if (storyFilter === 'hidden' && !s.isHidden) return false;
+    if (q) {
+      return `${s.title} ${s.text} ${s.author} ${s.id} ${s.category} ${s.lang}`.toLowerCase().includes(q);
+    }
+    return true;
+  });
+
+  const reportedStories = stories.filter((s) => (s.reportsCount || 0) > 0 || s.isHidden);
+  const filteredMessages = messages.filter((m) => {
+    if (msgFilter !== 'all' && m.status !== msgFilter) return false;
+    if (q) return `${m.email} ${m.message}`.toLowerCase().includes(q);
+    return true;
+  });
+  const filteredUsers = users.filter((u) =>
+    q ? `${u.pseudo} ${u.uid} ${u.langue}`.toLowerCase().includes(q) : true
+  );
+
+  // ── Smooth SVG Area Chart Geometry ────────────────────────────────────────
+  const svgW = 680;
+  const svgH = 220;
+  const padL = 40;
+  const padR = 16;
+  const padT = 18;
+  const padB = 30;
+  const plotW = svgW - padL - padR;
+  const plotH = svgH - padT - padB;
+  const values = chartSeries.map((d) => d[chartMetric]);
+  const maxVal = Math.max(4, ...values);
+  const pts = chartSeries.map((d, i) => ({
+    x: padL + (chartSeries.length > 1 ? (i / (chartSeries.length - 1)) * plotW : plotW / 2),
+    y: padT + plotH - (d[chartMetric] / maxVal) * plotH,
+    val: d[chartMetric],
+    date: d.date,
+  }));
+
+  const buildSmoothPath = (list: typeof pts) => {
+    if (list.length === 0) return '';
+    if (list.length === 1) return `M ${list[0].x} ${list[0].y}`;
+    let d = `M ${list[0].x} ${list[0].y}`;
+    for (let i = 0; i < list.length - 1; i++) {
+      const p0 = list[i];
+      const p1 = list[i + 1];
+      const cx = (p0.x + p1.x) / 2;
+      d += ` C ${cx} ${p0.y}, ${cx} ${p1.y}, ${p1.x} ${p1.y}`;
+    }
+    return d;
+  };
+  const linePath = buildSmoothPath(pts);
+  const areaPath =
+    pts.length > 0
+      ? `${linePath} L ${pts[pts.length - 1].x} ${padT + plotH} L ${pts[0].x} ${padT + plotH} Z`
+      : '';
+
+  // Donut Ring math
+  const donutTop = categoryBreakdown.slice(0, 5);
+  const radius = 56;
+  const circumference = 2 * Math.PI * radius;
+  let donutOffset = 0;
+
+  const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
+    { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'stories', label: 'Histoires', icon: <FileText className="h-4 w-4" /> },
+    { id: 'comments', label: 'Commentaires', icon: <MessageCircle className="h-4 w-4" /> },
+    { id: 'reports', label: 'Signalements', icon: <Flag className="h-4 w-4" />, badge: kpis.pendingReports || undefined },
+    { id: 'messages', label: 'Messages', icon: <Mail className="h-4 w-4" />, badge: kpis.newMessages || undefined },
+    { id: 'users', label: 'Utilisateurs', icon: <Users className="h-4 w-4" /> },
+    { id: 'adsense', label: 'AdSense & Trafic', icon: <BarChart3 className="h-4 w-4" /> },
+    { id: 'settings', label: 'Paramètres', icon: <Settings className="h-4 w-4" /> },
+    { id: 'logs', label: 'Journal', icon: <Activity className="h-4 w-4" /> },
+  ];
+
+  const metricLabels: Record<typeof chartMetric, string> = {
+    pageViews: 'Pages vues',
+    storyReads: 'Lectures',
+    audioPlays: 'Vocaux',
+    shares: 'Partages',
+    publishes: 'Publications',
+  };
+
+  return (
+    <div className="min-h-[calc(100vh-76px)] bg-[#FFF9FB] text-[#0A0A0A] lg:grid lg:grid-cols-[248px_1fr]">
+      {/* Mobile Sidebar Overlay */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+        />
+      )}
+
+      {/* Left Sidebar matching validated mockup */}
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col justify-between border-r border-[#F2E4EC] bg-white p-4 transition-transform lg:sticky lg:top-[72px] lg:z-auto lg:h-[calc(100vh-72px)] lg:translate-x-0 ${
+          mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        }`}
+      >
+        <div className="space-y-5 overflow-y-auto">
+          <div className="flex items-center justify-between px-1">
+            <button type="button" onClick={onBack} className="flex items-center gap-2.5 text-left">
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#0A0A0A] text-white">
+                <span className="text-[16px] font-black leading-none">“</span>
+              </span>
+              <div>
+                <p className="font-display text-[18px] font-black leading-none tracking-tight text-[#0A0A0A]">
+                  confess<span className="text-[#FF2E7A]">.</span>
+                </p>
+                <p className="mt-0.5 text-[10.5px] font-semibold text-[#8A7B83]">
+                  Administration
+                </p>
               </div>
-              <h1 className="mt-1 font-display text-[30px] font-extrabold text-[#0A0A0A] dark:text-white">
-                Modération des confessions
+            </button>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(false)}
+              className="rounded-full p-1.5 text-[#7A6B73] lg:hidden"
+              aria-label="Fermer le menu"
+            >
+              <X className="h-4 w-4" />
+            </button>
+          </div>
+
+          <nav className="space-y-1">
+            {navItems.map((item) => {
+              const active = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setActiveTab(item.id);
+                    setMobileMenuOpen(false);
+                  }}
+                  className={`flex w-full items-center justify-between gap-2 rounded-[14px] px-3.5 py-2.5 text-[13.5px] font-bold transition-colors ${
+                    active
+                      ? 'bg-[#FFEAF2] text-[#D8155E]'
+                      : 'text-[#4E4449] hover:bg-[#FFF5F9] hover:text-[#0A0A0A]'
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5">
+                    <span className={active ? 'text-[#FF2E7A]' : 'text-[#8A7B83]'}>{item.icon}</span>
+                    <span>{item.label}</span>
+                  </span>
+                  {item.badge !== undefined && (
+                    <span className="rounded-full bg-[#FFE0EC] px-2 py-0.5 text-[11px] font-extrabold tabular-nums text-[#D8155E]">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        <div className="space-y-3 pt-4">
+          <div className="rounded-[18px] border border-[#F3E4EC] bg-[#FFF7FA] p-3.5 text-[12px]">
+            <p className="font-bold text-[#0A0A0A]">Liens SEO & Régie</p>
+            <div className="mt-2 flex flex-col gap-1.5 font-semibold text-[#D8155E]">
+              <a
+                href="/sitemap.xml"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:underline"
+              >
+                <span>/sitemap.xml</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
+                href="/ads.txt"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:underline"
+              >
+                <span>/ads.txt</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-between gap-2 rounded-[16px] border border-[#F3E4EC] bg-white px-3 py-2.5">
+            <div className="min-w-0">
+              <p className="truncate text-[12.5px] font-extrabold text-[#0A0A0A]">Admin</p>
+              <p className="truncate text-[10.5px] text-[#8A7B83]">{authUser?.email}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              aria-label="Déconnexion"
+              className="rounded-full p-1.5 text-[#7A6B73] hover:bg-[#FFF0F6] hover:text-[#FF2E7A]"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
+          </div>
+        </div>
+      </aside>
+
+      {/* Main Workspace */}
+      <div className="min-w-0 px-4 py-5 sm:px-6 md:px-8 md:py-6">
+        {/* Top Bar */}
+        <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              className="flex h-10 w-10 items-center justify-center rounded-xl border border-[#EFE0E8] bg-white lg:hidden"
+              aria-label="Ouvrir le menu"
+            >
+              <Menu className="h-4.5 w-4.5" />
+            </button>
+            <div>
+              <h1 className="font-display text-[24px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[28px]">
+                {activeTab === 'overview' && 'Bonjour, Admin'}
+                {activeTab === 'stories' && 'Histoires & Vocaux'}
+                {activeTab === 'comments' && 'Modération commentaires'}
+                {activeTab === 'reports' && 'Signalements'}
+                {activeTab === 'messages' && 'Messages de contact'}
+                {activeTab === 'users' && 'Utilisateurs & Bans'}
+                {activeTab === 'adsense' && 'AdSense & Trafic'}
+                {activeTab === 'settings' && 'Paramètres globaux'}
+                {activeTab === 'logs' && 'Journal d’audit'}
               </h1>
-              <p className="text-[13px] text-[#6B5F66] dark:text-zinc-400">
-                Connecté : <strong>{authUser?.email}</strong>
-              </p>
-            </div>
-
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => void loadStories()}
-                disabled={loading}
-                className="inline-flex items-center gap-1.5 rounded-full border border-[#E6D6DE] bg-white px-4 py-2 text-[12.5px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A] disabled:opacity-50 dark:border-white/15 dark:bg-[#17121C] dark:text-white"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-                <span>Actualiser</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void onSignOut()}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#0A0A0A] px-4 py-2 text-[12.5px] font-bold text-white dark:bg-white dark:text-[#0A0A0A]"
-              >
-                <LogOut className="h-3.5 w-3.5" />
-                <span>Déconnexion</span>
-              </button>
-            </div>
-          </div>
-
-          {/* KPI Strip */}
-          <div className="grid grid-cols-3 gap-3">
-            <div className="rounded-[18px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-              <p className="text-[11.5px] font-semibold text-[#7A6B73] dark:text-zinc-400">Total histoires</p>
-              <p className="mt-1 font-display text-[26px] font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
-                {stories.length}
-              </p>
-            </div>
-            <div className="rounded-[18px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-              <p className="text-[11.5px] font-semibold text-[#7A6B73] dark:text-zinc-400">Signalées</p>
-              <p className="mt-1 font-display text-[26px] font-extrabold tabular-nums text-[#D95C00]">
-                {reportedCount}
-              </p>
-            </div>
-            <div className="rounded-[18px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-              <p className="text-[11.5px] font-semibold text-[#7A6B73] dark:text-zinc-400">Cachées</p>
-              <p className="mt-1 font-display text-[26px] font-extrabold tabular-nums text-[#FF2E7A]">
-                {hiddenCount}
+              <p className="text-[13px] text-[#7A6B73]">
+                Données réelles Firestore · {presence.onlineCount} en ligne ({presence.listeningCount} en écoute)
               </p>
             </div>
           </div>
 
-          {/* Filter Pills */}
-          <div className="flex flex-wrap gap-2">
-            {(
-              [
-                ['all', `Toutes (${stories.length})`],
-                ['reported', `Signalées (${reportedCount})`],
-                ['hidden', `Cachées (${hiddenCount})`],
-              ] as const
-            ).map(([id, label]) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setFilter(id)}
-                className={`rounded-full px-4 py-2 text-[12.5px] font-bold transition-colors ${
-                  filter === id
-                    ? 'bg-[#0A0A0A] text-white dark:bg-[#FF2E7A]'
-                    : 'bg-white text-[#5C5157] dark:bg-white/10 dark:text-zinc-300'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {error && (
-            <p className="rounded-[14px] bg-[#FFE6F0] px-4 py-3 text-[13px] font-semibold text-[#C81255]">
-              {error}
-            </p>
-          )}
-
-          {filtered.length === 0 ? (
-            <div className="rounded-[20px] border border-dashed border-[#E6CFD9] bg-white p-10 text-center text-[14px] text-[#6B5F66] dark:border-white/15 dark:bg-[#141018] dark:text-zinc-400">
-              {loading ? 'Chargement des histoires...' : 'Aucune histoire dans cette catégorie.'}
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative hidden sm:block">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#9A8991]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Rechercher histoire, pseudo..."
+                className="w-[220px] rounded-full border border-[#EFE0E8] bg-white py-2 pl-9 pr-3.5 text-[12.5px] focus:border-[#FF2E7A] focus:outline-none"
+              />
             </div>
-          ) : (
+
+            <button
+              type="button"
+              onClick={() => void loadAll()}
+              disabled={loading}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE0E8] bg-white px-4 py-2 text-[12.5px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A] disabled:opacity-50"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Actualiser</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#0A0A0A] px-4 py-2 text-[12.5px] font-bold text-white"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              <span>Retour site</span>
+            </button>
+          </div>
+        </header>
+
+        {error && (
+          <div className="mb-5 rounded-[14px] bg-[#FFE6F0] px-4 py-3 text-[13px] font-semibold text-[#C81255]">
+            {error}
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: OVERVIEW ═══════════════ */}
+        {activeTab === 'overview' && (
+          <div className="space-y-5">
+            {/* 4 KPI Cards matching validated mockup */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF0F6] text-[#FF2E7A]">
+                    <FileText className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-bold text-[#0C7A4D]">
+                    {kpis.textStories} texte · {kpis.audioStories} vocal
+                  </span>
+                </div>
+                <p className="mt-4 font-display text-[32px] font-extrabold leading-none tabular-nums">
+                  {kpis.totalStories.toLocaleString('fr-FR')}
+                </p>
+                <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73]">
+                  Histoires · {formatCompact(kpis.totalViews)} vues totales
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF0F6] text-[#FF2E7A]">
+                    <MessageCircle className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="rounded-full bg-[#FFF0F6] px-2.5 py-0.5 text-[11px] font-bold text-[#D8155E]">
+                    {formatCompact(kpis.totalMeToo)} Moi aussi
+                  </span>
+                </div>
+                <p className="mt-4 font-display text-[32px] font-extrabold leading-none tabular-nums">
+                  {(kpis.totalReactions + kpis.totalComments).toLocaleString('fr-FR')}
+                </p>
+                <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73]">
+                  {kpis.totalComments} commentaires · {kpis.totalReactions} réactions
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF0F6] text-[#FF2E7A]">
+                    <Users className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-bold text-[#0C7A4D]">
+                    {kpis.onboardingDone} onboardés
+                  </span>
+                </div>
+                <p className="mt-4 font-display text-[32px] font-extrabold leading-none tabular-nums">
+                  {kpis.active24h} / {kpis.active7d} / {kpis.active30d}
+                </p>
+                <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73]">
+                  Actifs 24h / 7j / 30j
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                <div className="flex items-center justify-between">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF0F6] text-[#FF2E7A]">
+                    <Flag className="h-4.5 w-4.5" />
+                  </span>
+                  <span className="rounded-full bg-[#FFF0E2] px-2.5 py-0.5 text-[11px] font-bold text-[#C85A00]">
+                    {kpis.newMessages} msg contact
+                  </span>
+                </div>
+                <p className="mt-4 font-display text-[32px] font-extrabold leading-none tabular-nums">
+                  {kpis.pendingReports}
+                </p>
+                <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73]">
+                  Signalements en attente · {kpis.hiddenStories} cachées
+                </p>
+              </div>
+            </div>
+
+            {/* Chart + Breakdowns Row */}
+            <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1fr_360px]">
+              {/* Smooth Pink Area Chart */}
+              <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                      Trafic interne ({metricLabels[chartMetric]})
+                    </h2>
+                    <p className="text-[12.5px] text-[#7A6B73]">
+                      Total sur {chartRange} jours : <strong className="text-[#0A0A0A]">{chartTotals[chartMetric].toLocaleString('fr-FR')}</strong>
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex rounded-full bg-[#FAF2F6] p-1">
+                      {([7, 30, 90] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setChartRange(r)}
+                          className={`rounded-full px-3 py-1 text-[11.5px] font-bold ${
+                            chartRange === r ? 'bg-[#0A0A0A] text-white' : 'text-[#5C5157]'
+                          }`}
+                        >
+                          {r}j
+                        </button>
+                      ))}
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleExportCsv}
+                      className="inline-flex items-center gap-1 rounded-full border border-[#EFE0E8] bg-white px-3 py-1.5 text-[11.5px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>CSV</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Metric switcher pills */}
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {(Object.keys(metricLabels) as Array<keyof typeof metricLabels>).map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={() => setChartMetric(m)}
+                      className={`rounded-full px-3 py-1 text-[11.5px] font-bold transition-colors ${
+                        chartMetric === m
+                          ? 'bg-[#FFEAF2] text-[#D8155E]'
+                          : 'bg-[#FAF3F6] text-[#6B5F66] hover:text-[#0A0A0A]'
+                      }`}
+                    >
+                      {metricLabels[m]} ({chartTotals[m]})
+                    </button>
+                  ))}
+                </div>
+
+                <div className="relative mt-4 w-full overflow-x-auto">
+                  <svg viewBox={`0 0 ${svgW} ${svgH}`} className="h-[220px] w-full min-w-[420px]">
+                    <defs>
+                      <linearGradient id="pinkAreaGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#FF2E7A" stopOpacity="0.32" />
+                        <stop offset="100%" stopColor="#FF2E7A" stopOpacity="0.02" />
+                      </linearGradient>
+                    </defs>
+                    {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+                      const y = padT + plotH * (1 - t);
+                      return (
+                        <g key={t}>
+                          <line x1={padL} x2={svgW - padR} y1={y} y2={y} stroke="#F3E4EC" strokeDasharray="3 4" />
+                          <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="10" fill="#9A8991">
+                            {Math.round(maxVal * t)}
+                          </text>
+                        </g>
+                      );
+                    })}
+                    {areaPath && <path d={areaPath} fill="url(#pinkAreaGrad)" />}
+                    {linePath && <path d={linePath} fill="none" stroke="#FF2E7A" strokeWidth="2.8" strokeLinecap="round" />}
+                    {pts.map((p, idx) => (
+                      <g
+                        key={p.date}
+                        onMouseEnter={() => setHoveredPoint(idx)}
+                        onMouseLeave={() => setHoveredPoint(null)}
+                      >
+                        <rect
+                          x={p.x - plotW / Math.max(2, pts.length * 2)}
+                          y={padT}
+                          width={plotW / Math.max(1, pts.length)}
+                          height={plotH}
+                          fill="transparent"
+                        />
+                        {(hoveredPoint === idx || (pts.length <= 14)) && (
+                          <circle
+                            cx={p.x}
+                            cy={p.y}
+                            r={hoveredPoint === idx ? 5 : 3}
+                            fill="#FF2E7A"
+                            stroke="#FFFFFF"
+                            strokeWidth="2"
+                          />
+                        )}
+                      </g>
+                    ))}
+                    {pts
+                      .filter((_, i) => i === 0 || i === Math.floor(pts.length / 2) || i === pts.length - 1)
+                      .map((p) => (
+                        <text key={p.date} x={p.x} y={svgH - 8} textAnchor="middle" fontSize="10" fill="#9A8991">
+                          {formatShortDate(p.date)}
+                        </text>
+                      ))}
+                  </svg>
+
+                  {hoveredPoint !== null && pts[hoveredPoint] && (
+                    <div
+                      style={{
+                        left: `${Math.min(82, Math.max(12, (pts[hoveredPoint].x / svgW) * 100))}%`,
+                      }}
+                      className="pointer-events-none absolute top-2 -translate-x-1/2 rounded-[12px] bg-[#0A0A0A] px-3 py-1.5 text-[11px] font-bold text-white shadow-lg"
+                    >
+                      {formatShortDate(pts[hoveredPoint].date)} · {pts[hoveredPoint].val}
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Right: Category Donut + Emotions + Language Bars */}
+              <div className="space-y-4">
+                <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                  <h2 className="font-display text-[16px] font-extrabold text-[#0A0A0A]">
+                    Répartition par catégories
+                  </h2>
+                  <div className="mt-4 flex items-center gap-4">
+                    <div className="relative h-[132px] w-[132px] shrink-0">
+                      <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
+                        <circle cx="70" cy="70" r={radius} fill="none" stroke="#FAF2F6" strokeWidth="18" />
+                        {donutTop.map((seg, i) => {
+                          const dash = (seg.count / Math.max(1, stories.length)) * circumference;
+                          const el = (
+                            <circle
+                              key={seg.label}
+                              cx="70"
+                              cy="70"
+                              r={radius}
+                              fill="none"
+                              stroke={DONUT_COLORS[i % DONUT_COLORS.length]}
+                              strokeWidth="18"
+                              strokeDasharray={`${dash} ${circumference}`}
+                              strokeDashoffset={-donutOffset}
+                            />
+                          );
+                          donutOffset += dash;
+                          return el;
+                        })}
+                      </svg>
+                      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+                        <span className="font-display text-[20px] font-extrabold leading-none">
+                          {stories.length}
+                        </span>
+                        <span className="mt-0.5 text-[10.5px] font-semibold text-[#8A7B83]">
+                          histoires
+                        </span>
+                      </div>
+                    </div>
+
+                    <ul className="min-w-0 flex-1 space-y-1.5 text-[12px]">
+                      {donutTop.map((seg, i) => (
+                        <li key={seg.label} className="flex items-center justify-between gap-2">
+                          <span className="flex min-w-0 items-center gap-2 truncate">
+                            <span
+                              style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }}
+                              className="h-2.5 w-2.5 shrink-0 rounded-full"
+                            />
+                            <span className="truncate font-semibold text-[#3E363B]">{seg.label}</span>
+                          </span>
+                          <span className="shrink-0 font-bold tabular-nums text-[#0A0A0A]">{seg.pct}%</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  {/* Emotions chips */}
+                  <div className="mt-4 border-t border-[#F4E6ED] pt-3">
+                    <p className="mb-2 text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
+                      Émotions
+                    </p>
+                    <div className="flex flex-wrap gap-1.5">
+                      {emotionBreakdown.map((emo) => (
+                        <span
+                          key={emo.label}
+                          className="rounded-full bg-[#FFF2F7] px-2.5 py-1 text-[11px] font-bold capitalize text-[#C81255]"
+                        >
+                          {emo.label} · {emo.count} ({emo.pct}%)
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Language Bars FR EN ES PT AR ZH */}
+                <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+                  <h2 className="font-display text-[15px] font-extrabold text-[#0A0A0A]">
+                    Langues (FR, EN, ES, PT, AR, ZH)
+                  </h2>
+                  <div className="mt-3 space-y-2.5">
+                    {langBreakdown.map((l, idx) => (
+                      <div key={l.code} className="space-y-1">
+                        <div className="flex items-center justify-between text-[12px]">
+                          <span className="font-bold text-[#0A0A0A]">
+                            {l.code} <span className="font-medium text-[#7A6B73]">{l.name}</span>
+                          </span>
+                          <span className="font-bold tabular-nums text-[#4E4449]">
+                            {l.count} ({l.pct}%)
+                          </span>
+                        </div>
+                        <div className="h-2 w-full overflow-hidden rounded-full bg-[#F6ECF1]">
+                          <div
+                            style={{ width: `${Math.max(l.count > 0 ? 4 : 0, l.pct)}%` }}
+                            className={`h-full rounded-full ${idx % 2 === 0 ? 'bg-[#0A0A0A]' : 'bg-[#FF2E7A]'}`}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Bottom Moderation Quick Table */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <div className="mb-4 flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                    Modération rapide
+                  </h2>
+                  <span className="rounded-full bg-[#FFEAF2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#D8155E]">
+                    {kpis.pendingReports} en attente
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('reports')}
+                  className="text-[12.5px] font-bold text-[#FF2E7A] hover:underline"
+                >
+                  Tout voir →
+                </button>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[640px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
+                      <th className="pb-2.5 pr-3">Histoire</th>
+                      <th className="pb-2.5 pr-3">Catégorie</th>
+                      <th className="pb-2.5 pr-3">Langue</th>
+                      <th className="pb-2.5 pr-3">Signalements</th>
+                      <th className="pb-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F6ECF1]">
+                    {(reportedStories.length > 0 ? reportedStories : stories).slice(0, 5).map((story) => {
+                      const cat = CATEGORY_MAP[story.category];
+                      return (
+                        <tr key={story.id}>
+                          <td className="py-3 pr-3">
+                            <p className="max-w-[290px] truncate font-bold text-[#0A0A0A]">{story.title}</p>
+                            <p className="text-[11.5px] text-[#7A6B73]">
+                              {story.author} · {story.createdAtLabel}
+                              {story.isAudio ? ` · 🎤 ${formatDuration(story.audioDurationSec || 0)}` : ''}
+                            </p>
+                          </td>
+                          <td className="py-3 pr-3">
+                            <span className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold ${cat.badgeClasses}`}>
+                              {cat.badgeText}
+                            </span>
+                          </td>
+                          <td className="py-3 pr-3 font-bold text-[#4E4449]">{story.lang}</td>
+                          <td className="py-3 pr-3">
+                            {(story.reportsCount || 0) > 0 ? (
+                              <span className="font-bold text-[#D8155E]">
+                                {story.reportsCount} signalement{(story.reportsCount || 0) > 1 ? 's' : ''}
+                              </span>
+                            ) : (
+                              <span className="text-[#8A7B83]">0</span>
+                            )}
+                          </td>
+                          <td className="py-3 text-right">
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => void handleToggleHidden(story)}
+                                className="inline-flex items-center gap-1 rounded-full bg-[#0A0A0A] px-3 py-1.5 text-[11.5px] font-bold text-white"
+                              >
+                                {story.isHidden ? <Check className="h-3 w-3" /> : <EyeOff className="h-3 w-3" />}
+                                <span>{story.isHidden ? 'Réafficher' : 'Cacher'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => void handleDeleteStory(story)}
+                                className="inline-flex items-center gap-1 rounded-full border border-[#F2CAD9] bg-[#FFF5F9] px-3 py-1.5 text-[11.5px] font-bold text-[#C81255]"
+                              >
+                                <Trash2 className="h-3 w-3" />
+                                <span>Supprimer</span>
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: STORIES ═══════════════ */}
+        {activeTab === 'stories' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['all', `Toutes (${stories.length})`],
+                  ['audio', `Vocaux (${kpis.audioStories})`],
+                  ['reported', `Signalées (${stories.filter((s) => (s.reportsCount || 0) > 0).length})`],
+                  ['hidden', `Cachées (${kpis.hiddenStories})`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setStoryFilter(id)}
+                  className={`rounded-full px-4 py-2 text-[12.5px] font-bold ${
+                    storyFilter === id ? 'bg-[#0A0A0A] text-white' : 'bg-white text-[#5C5157] border border-[#EFE0E8]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
             <div className="space-y-3">
-              {filtered.map((story) => {
-                const cat = CATEGORY_MAP[story.category];
+              {filteredStories.map((story) => {
+                const isPinned = config.heroMode === 'pinned' && config.heroStoryId === story.id;
                 return (
                   <div
                     key={story.id}
                     className={`rounded-[20px] border p-4 shadow-pink-soft sm:p-5 ${
-                      story.isHidden
-                        ? 'border-[#FF2E7A]/40 bg-[#FFF2F7] dark:bg-[#2A1120]'
-                        : 'border-[#F3E4EC] bg-white dark:border-white/10 dark:bg-[#141018]'
+                      story.isHidden ? 'border-[#FF2E7A]/40 bg-[#FFF2F7]' : 'border-[#F3E4EC] bg-white'
                     }`}
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
-                          <span className={`rounded-full px-2.5 py-0.5 font-extrabold ${cat.badgeClasses} ${cat.darkBadgeClasses}`}>
-                            {cat.badgeText}
+                          <select
+                            aria-label="Changer la catégorie"
+                            value={story.category}
+                            onChange={(e) => void handleChangeCategory(story, e.target.value as StoryCategory)}
+                            className="rounded-full border border-[#EFE0E8] bg-[#FFF8FB] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none"
+                          >
+                            {CATEGORIES.filter((c) => c.id !== 'tout').map((c) => (
+                              <option key={c.id} value={c.id}>
+                                {c.label}
+                              </option>
+                            ))}
+                          </select>
+                          <span className="font-semibold text-[#7A6B73]">
+                            {story.lang} · {story.author} · {story.createdAtLabel}
                           </span>
-                          <span className="font-semibold text-[#7A6B73] dark:text-zinc-400">
-                            {story.lang} • {story.author} • {story.createdAtLabel}
-                          </span>
+                          {story.isAudio && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFEAF2] px-2 py-0.5 font-bold text-[#D8155E]">
+                              <Mic className="h-3 w-3" /> {formatDuration(story.audioDurationSec || 0)}
+                            </span>
+                          )}
                           {story.isHidden && (
                             <span className="rounded-full bg-[#0A0A0A] px-2 py-0.5 text-[10px] font-bold text-white">
                               CACHÉE
                             </span>
                           )}
-                          {(story.reportsCount || 0) > 0 && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFF0E2] px-2 py-0.5 font-bold text-[#D95C00]">
-                              <Flag className="h-3 w-3" />
-                              {story.reportsCount} signalement{(story.reportsCount || 0) > 1 ? 's' : ''}
+                          {isPinned && (
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FF2E7A] px-2 py-0.5 text-[10px] font-bold text-white">
+                              <Pin className="h-3 w-3" /> HERO
                             </span>
                           )}
+                          {(story.reportsCount || 0) > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => void handleLoadReports(story.id)}
+                              className="inline-flex items-center gap-1 rounded-full bg-[#FFF0E2] px-2 py-0.5 font-bold text-[#C85A00] hover:underline"
+                            >
+                              <Flag className="h-3 w-3" />
+                              {story.reportsCount} signalement{(story.reportsCount || 0) > 1 ? 's' : ''} (voir)
+                            </button>
+                          )}
                         </div>
-                        <h3 className="mt-2 font-display text-[16px] font-bold text-[#0A0A0A] dark:text-white">
+                        <h3 className="mt-2 font-display text-[16px] font-bold text-[#0A0A0A]">
                           {story.title}
                         </h3>
-                        <p className="mt-1 line-clamp-3 text-[13.5px] text-[#433A3F] dark:text-zinc-300">
-                          {story.text}
+                        <p className="mt-1 line-clamp-2 text-[13.5px] text-[#4E4449]">{story.text}</p>
+                        <p className="mt-1.5 text-[11.5px] tabular-nums text-[#8A7B83]">
+                          ID: {story.id} · {formatCompact(story.views)} vues · {story.meTooCount} Moi aussi · {story.commentsCount ?? 0} commentaires
                         </p>
-                        <p className="mt-2 text-[11.5px] tabular-nums text-[#8A7B83] dark:text-zinc-500">
-                          {formatCompact(story.views)} vues · {story.meTooCount} Moi aussi
-                        </p>
+
+                        {expandedReports[story.id] && (
+                          <div className="mt-3 space-y-1.5 rounded-[14px] bg-[#FFF8FB] p-3 text-[12px]">
+                            <p className="font-bold text-[#0A0A0A]">Motifs de signalement :</p>
+                            {expandedReports[story.id].length === 0 ? (
+                              <p className="text-[#7A6B73]">Aucun détail enregistré.</p>
+                            ) : (
+                              expandedReports[story.id].map((r) => (
+                                <p key={r.id} className="text-[#4E4449]">
+                                  • <strong>{r.reason}</strong> — {r.createdAtLabel} (uid: {r.userId.slice(0, 8)}…)
+                                </p>
+                              ))
+                            )}
+                          </div>
+                        )}
                       </div>
 
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleToggleHidden(story)}
-                          className="inline-flex items-center gap-1.5 rounded-full border border-[#E6D6DE] bg-white px-3.5 py-2 text-[12px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A] dark:border-white/15 dark:bg-white/10 dark:text-white"
+                          onClick={() => void handlePinHero(story)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#EFE0E8] bg-white px-3 py-2 text-[12px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A]"
                         >
-                          {story.isHidden ? (
-                            <>
-                              <Eye className="h-3.5 w-3.5 text-emerald-600" />
-                              <span>Réafficher</span>
-                            </>
-                          ) : (
-                            <>
-                              <EyeOff className="h-3.5 w-3.5 text-[#FF2E7A]" />
-                              <span>Cacher</span>
-                            </>
-                          )}
+                          <Pin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                          <span>{isPinned ? 'Épinglée' : 'Épingler Hero'}</span>
                         </button>
                         <button
                           type="button"
-                          onClick={() => void handleDelete(story)}
-                          className="inline-flex items-center gap-1.5 rounded-full bg-[#FFE6F0] px-3.5 py-2 text-[12px] font-bold text-[#C81255] hover:bg-[#FF2E7A] hover:text-white dark:bg-[#3F1629] dark:text-[#FF8BB4]"
+                          onClick={() => void handleToggleHidden(story)}
+                          className="inline-flex items-center gap-1 rounded-full border border-[#EFE0E8] bg-white px-3 py-2 text-[12px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A]"
+                        >
+                          {story.isHidden ? <Eye className="h-3.5 w-3.5 text-emerald-600" /> : <EyeOff className="h-3.5 w-3.5 text-[#FF2E7A]" />}
+                          <span>{story.isHidden ? 'Réafficher' : 'Cacher'}</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteStory(story)}
+                          className="inline-flex items-center gap-1 rounded-full bg-[#FFE6F0] px-3 py-2 text-[12px] font-bold text-[#C81255] hover:bg-[#FF2E7A] hover:text-white"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           <span>Supprimer</span>
@@ -327,9 +1361,780 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 );
               })}
             </div>
-          )}
-        </div>
-      )}
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: COMMENTS ═══════════════ */}
+        {activeTab === 'comments' && (
+          <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+            <h2 className="mb-4 font-display text-[17px] font-extrabold text-[#0A0A0A]">
+              Derniers commentaires ({comments.length})
+            </h2>
+            {comments.length === 0 ? (
+              <p className="py-8 text-center text-[13.5px] text-[#7A6B73]">
+                Aucun commentaire trouvé.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#F5E9EF]">
+                {comments.map((c) => (
+                  <div key={`${c.storyId}-${c.id}`} className="flex items-start justify-between gap-3 py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                        <strong className="text-[#0A0A0A]">{c.author}</strong>
+                        <span className="text-[#8A7B83]">{c.createdAtLabel}</span>
+                        <span className="rounded-full bg-[#FAF2F6] px-2 py-0.5 text-[10.5px] font-semibold text-[#6B5F66]">
+                          Histoire: {c.storyId}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[13.5px] text-[#3E363B]">{c.text}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void handleDeleteComment(c)}
+                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFE6F0] px-3 py-1.5 text-[11.5px] font-bold text-[#C81255] hover:bg-[#FF2E7A] hover:text-white"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>Supprimer</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: REPORTS ═══════════════ */}
+        {activeTab === 'reports' && (
+          <div className="space-y-3">
+            {reportedStories.length === 0 ? (
+              <div className="rounded-[22px] border border-dashed border-[#E6CFD9] bg-white p-10 text-center text-[14px] text-[#7A6B73]">
+                Aucun signalement en cours.
+              </div>
+            ) : (
+              reportedStories.map((story) => (
+                <div
+                  key={story.id}
+                  className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 text-[11.5px]">
+                        <span className="rounded-full bg-[#FFF0E2] px-2.5 py-0.5 font-extrabold text-[#C85A00]">
+                          {story.reportsCount || 0} signalement{(story.reportsCount || 0) > 1 ? 's' : ''}
+                        </span>
+                        {story.isHidden && (
+                          <span className="rounded-full bg-[#0A0A0A] px-2.5 py-0.5 text-[10px] font-bold text-white">
+                            CACHÉE
+                          </span>
+                        )}
+                        <span className="text-[#7A6B73]">
+                          {story.lang} · {story.author}
+                        </span>
+                      </div>
+                      <h3 className="mt-2 font-display text-[16px] font-bold text-[#0A0A0A]">
+                        {story.title}
+                      </h3>
+                      <p className="mt-1 text-[13.5px] text-[#4E4449]">{story.text}</p>
+                      <button
+                        type="button"
+                        onClick={() => void handleLoadReports(story.id)}
+                        className="mt-2 text-[12px] font-bold text-[#FF2E7A] hover:underline"
+                      >
+                        {expandedReports[story.id] ? 'Masquer les motifs' : 'Voir les motifs de signalement'}
+                      </button>
+                      {expandedReports[story.id] && (
+                        <div className="mt-2 space-y-1 rounded-[12px] bg-[#FFF8FB] p-3 text-[12px]">
+                          {expandedReports[story.id].length === 0 ? (
+                            <p className="text-[#7A6B73]">Aucun motif détaillé.</p>
+                          ) : (
+                            expandedReports[story.id].map((r) => (
+                              <p key={r.id}>
+                                • <strong>{r.reason}</strong> — {r.createdAtLabel}
+                              </p>
+                            ))
+                          )}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleHidden(story)}
+                        className="rounded-full bg-[#0A0A0A] px-4 py-2 text-[12px] font-bold text-white"
+                      >
+                        {story.isHidden ? 'Réafficher' : 'Cacher'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteStory(story)}
+                        className="rounded-full bg-[#FFE6F0] px-4 py-2 text-[12px] font-bold text-[#C81255]"
+                      >
+                        Supprimer
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: CONTACT MESSAGES ═══════════════ */}
+        {activeTab === 'messages' && (
+          <div className="space-y-4">
+            <div className="flex flex-wrap gap-2">
+              {(
+                [
+                  ['all', `Tous (${messages.length})`],
+                  ['nouveau', `Nouveaux (${messages.filter((m) => m.status === 'nouveau').length})`],
+                  ['traite', `Traités (${messages.filter((m) => m.status === 'traite').length})`],
+                  ['archive', `Archivés (${messages.filter((m) => m.status === 'archive').length})`],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setMsgFilter(id)}
+                  className={`rounded-full px-4 py-2 text-[12.5px] font-bold ${
+                    msgFilter === id ? 'bg-[#0A0A0A] text-white' : 'border border-[#EFE0E8] bg-white text-[#5C5157]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {filteredMessages.length === 0 ? (
+              <div className="rounded-[22px] border border-dashed border-[#E6CFD9] bg-white p-10 text-center text-[14px] text-[#7A6B73]">
+                Aucun message de contact dans cette vue.
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {filteredMessages.map((msg) => (
+                  <div
+                    key={msg.id}
+                    className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft"
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase ${
+                              msg.status === 'nouveau'
+                                ? 'bg-[#FFEAF2] text-[#D8155E]'
+                                : msg.status === 'traite'
+                                  ? 'bg-[#E8FAF2] text-[#0C7A4D]'
+                                  : 'bg-[#F4ECF0] text-[#7A6B73]'
+                            }`}
+                          >
+                            {msg.status}
+                          </span>
+                          <strong className="text-[#0A0A0A]">{msg.email}</strong>
+                          <span className="text-[#8A7B83]">{msg.createdAtLabel}</span>
+                        </div>
+                        <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-[#3E363B]">
+                          {msg.message}
+                        </p>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {msg.status !== 'traite' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleContactStatus(msg, 'traite')}
+                            className="inline-flex items-center gap-1 rounded-full bg-[#0A0A0A] px-3 py-1.5 text-[11.5px] font-bold text-white"
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                            <span>Traité</span>
+                          </button>
+                        )}
+                        {msg.status !== 'archive' && (
+                          <button
+                            type="button"
+                            onClick={() => void handleContactStatus(msg, 'archive')}
+                            className="rounded-full border border-[#EFE0E8] bg-white px-3 py-1.5 text-[11.5px] font-bold text-[#4E4449]"
+                          >
+                            Archiver
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteContact(msg)}
+                          className="rounded-full bg-[#FFE6F0] px-3 py-1.5 text-[11.5px] font-bold text-[#C81255]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: USERS & BANS ═══════════════ */}
+        {activeTab === 'users' && (
+          <div className="space-y-5">
+            {/* Manual Ban Form */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <h2 className="font-display text-[16px] font-extrabold text-[#0A0A0A]">
+                Bannir un UID manuellement
+              </h2>
+              <div className="mt-3 flex flex-wrap gap-2.5">
+                <input
+                  type="text"
+                  value={banUidDraft}
+                  onChange={(e) => setBanUidDraft(e.target.value)}
+                  placeholder="UID utilisateur"
+                  className="min-w-[200px] flex-1 rounded-full border border-[#EFE0E8] bg-[#FFF9FB] px-4 py-2 text-[13px] focus:border-[#FF2E7A] focus:outline-none"
+                />
+                <input
+                  type="text"
+                  value={banReasonDraft}
+                  onChange={(e) => setBanReasonDraft(e.target.value)}
+                  placeholder="Motif du ban"
+                  className="min-w-[200px] flex-1 rounded-full border border-[#EFE0E8] bg-[#FFF9FB] px-4 py-2 text-[13px] focus:border-[#FF2E7A] focus:outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleBanToggle(banUidDraft.trim(), false, banReasonDraft)}
+                  className="inline-flex items-center gap-1.5 rounded-full bg-[#0A0A0A] px-5 py-2 text-[12.5px] font-bold text-white"
+                >
+                  <Ban className="h-3.5 w-3.5" />
+                  <span>Bannir</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Active Users Table */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <h2 className="mb-3 font-display text-[16px] font-extrabold text-[#0A0A0A]">
+                Pseudos & utilisateurs actifs ({filteredUsers.length}) · {bannedUsers.length} banni{bannedUsers.length > 1 ? 's' : ''}
+              </h2>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[600px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
+                      <th className="pb-2.5 pr-3">Pseudo / UID</th>
+                      <th className="pb-2.5 pr-3">Langue</th>
+                      <th className="pb-2.5 pr-3">Onboarding</th>
+                      <th className="pb-2.5 pr-3">Dernière activité</th>
+                      <th className="pb-2.5 text-right">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F6ECF1]">
+                    {filteredUsers.map((u) => (
+                      <tr key={u.uid}>
+                        <td className="py-3 pr-3">
+                          <p className="font-bold text-[#0A0A0A]">
+                            {u.pseudo || 'Anonyme'}{' '}
+                            {u.isBanned && (
+                              <span className="ml-1.5 rounded-full bg-[#FFE6F0] px-2 py-0.5 text-[10px] font-extrabold text-[#C81255]">
+                                BANNI
+                              </span>
+                            )}
+                          </p>
+                          <p className="font-mono text-[10.5px] text-[#8A7B83]">{u.uid}</p>
+                        </td>
+                        <td className="py-3 pr-3 font-semibold">{u.langue}</td>
+                        <td className="py-3 pr-3">
+                          {u.onboardingCompleted ? (
+                            <span className="font-bold text-[#0C7A4D]">Terminé</span>
+                          ) : (
+                            <span className="text-[#8A7B83]">En attente</span>
+                          )}
+                        </td>
+                        <td className="py-3 pr-3 text-[#6B5F66]">{u.lastActiveLabel}</td>
+                        <td className="py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => void handleBanToggle(u.uid, u.isBanned, 'Modération admin')}
+                            className={`rounded-full px-3.5 py-1.5 text-[11.5px] font-bold ${
+                              u.isBanned
+                                ? 'bg-[#E8FAF2] text-[#0C7A4D]'
+                                : 'bg-[#FFE6F0] text-[#C81255]'
+                            }`}
+                          >
+                            {u.isBanned ? 'Débannir' : 'Bannir'}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: ADSENSE & TRAFFIC ═══════════════ */}
+        {activeTab === 'adsense' && (
+          <div className="space-y-5">
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="font-display text-[18px] font-extrabold text-[#0A0A0A]">
+                    Configuration AdSense (sans API OAuth)
+                  </h2>
+                  <p className="text-[12.5px] text-[#7A6B73]">
+                    Le script AdSense s&apos;injecte uniquement si activé et si le ca-pub est renseigné.
+                  </p>
+                </div>
+                <label className="inline-flex cursor-pointer items-center gap-2 rounded-full bg-[#FAF2F6] px-4 py-2 text-[13px] font-bold">
+                  <input
+                    type="checkbox"
+                    checked={config.adsEnabled}
+                    onChange={(e) => setConfig((c) => ({ ...c, adsEnabled: e.target.checked }))}
+                    className="h-4 w-4 accent-[#FF2E7A]"
+                  />
+                  <span>{config.adsEnabled ? 'Pubs activées' : 'Pubs désactivées'}</span>
+                </label>
+              </div>
+
+              <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="block text-[12.5px] font-bold">
+                  ID éditeur (ca-pub)
+                  <input
+                    type="text"
+                    value={config.adsensePubId}
+                    onChange={(e) => setConfig((c) => ({ ...c, adsensePubId: e.target.value }))}
+                    placeholder="ca-pub-XXXXXXXXXXXXXXXX"
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  Fréquence dans le feed (1 pub toutes les N cartes)
+                  <input
+                    type="number"
+                    min={1}
+                    max={50}
+                    value={config.adFeedFrequency}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, adFeedFrequency: Number(e.target.value) || 3 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  adSlot — Bloc Feed
+                  <input
+                    type="text"
+                    value={config.adsenseSlotFeed}
+                    onChange={(e) => setConfig((c) => ({ ...c, adsenseSlotFeed: e.target.value }))}
+                    placeholder="Ex. 1234567890"
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  adSlot — Bloc Sidebar (300×250)
+                  <input
+                    type="text"
+                    value={config.adsenseSlotSidebar}
+                    onChange={(e) => setConfig((c) => ({ ...c, adsenseSlotSidebar: e.target.value }))}
+                    placeholder="Ex. 9876543210"
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
+                  />
+                </label>
+              </div>
+
+              <label className="mt-4 block text-[12.5px] font-bold">
+                Contenu dynamique /ads.txt{' '}
+                <a
+                  href="/ads.txt"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="ml-2 font-semibold text-[#FF2E7A] hover:underline"
+                >
+                  Vérifier /ads.txt ↗
+                </a>
+                <textarea
+                  rows={4}
+                  value={config.adsTxt}
+                  onChange={(e) => setConfig((c) => ({ ...c, adsTxt: e.target.value }))}
+                  placeholder="google.com, pub-XXXXXXXXXXXXXXXX, DIRECT, f08c47fec0942fa0"
+                  className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-mono text-[12px] font-normal focus:border-[#FF2E7A] focus:outline-none"
+                />
+              </label>
+
+              <div className="mt-5 flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingConfig}
+                  onClick={() => void handleSaveConfig('AdSense & ads.txt')}
+                  className="bg-pink-gradient shadow-pink-btn rounded-full px-6 py-2.5 text-[13.5px] font-bold text-white disabled:opacity-60"
+                >
+                  {savingConfig ? 'Enregistrement...' : 'Enregistrer la config AdSense'}
+                </button>
+              </div>
+            </div>
+
+            {/* Internal analyticsDaily Table */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft">
+              <div className="mb-3 flex items-center justify-between">
+                <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                  Suivi interne quotidien (analyticsDaily)
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleExportCsv}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE0E8] px-3 py-1.5 text-[12px] font-bold"
+                >
+                  <Download className="h-3.5 w-3.5" /> Exporter CSV
+                </button>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[540px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase text-[#8A7B83]">
+                      <th className="pb-2">Date</th>
+                      <th className="pb-2">Pages vues</th>
+                      <th className="pb-2">Lectures</th>
+                      <th className="pb-2">Vocaux</th>
+                      <th className="pb-2">Partages</th>
+                      <th className="pb-2">Publications</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F6ECF1] tabular-nums">
+                    {[...analytics].reverse().slice(0, 14).map((d) => (
+                      <tr key={d.date}>
+                        <td className="py-2.5 font-bold">{d.date}</td>
+                        <td className="py-2.5">{d.pageViews}</td>
+                        <td className="py-2.5">{d.storyReads}</td>
+                        <td className="py-2.5">{d.audioPlays}</td>
+                        <td className="py-2.5">{d.shares}</td>
+                        <td className="py-2.5">{d.publishes}</td>
+                      </tr>
+                    ))}
+                    {analytics.length === 0 && (
+                      <tr>
+                        <td colSpan={6} className="py-6 text-center text-[#7A6B73]">
+                          Aucune donnée quotidienne enregistrée pour le moment.
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: SETTINGS (siteConfig/global) ═══════════════ */}
+        {activeTab === 'settings' && (
+          <div className="space-y-5">
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft">
+              <h2 className="flex items-center gap-2 font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                <Sparkles className="h-4.5 w-4.5 text-[#FF2E7A]" />
+                Hero & Bannière d’annonce
+              </h2>
+
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <label className="block text-[12.5px] font-bold">
+                  Mode Hero
+                  <select
+                    value={config.heroMode}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, heroMode: e.target.value as 'auto' | 'pinned' }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  >
+                    <option value="auto">Automatique (top tendance)</option>
+                    <option value="pinned">Histoire épinglée</option>
+                  </select>
+                </label>
+
+                <label className="block text-[12.5px] font-bold">
+                  Histoire épinglée (si mode épinglé)
+                  <select
+                    value={config.heroStoryId}
+                    onChange={(e) => setConfig((c) => ({ ...c, heroStoryId: e.target.value }))}
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  >
+                    <option value="">— Choisir une histoire —</option>
+                    {stories.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.isAudio ? '🎤 ' : ''}{s.title} ({s.lang})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+
+                <label className="flex items-center gap-2.5 text-[13px] font-bold sm:col-span-2">
+                  <input
+                    type="checkbox"
+                    checked={config.announcementEnabled}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, announcementEnabled: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#FF2E7A]"
+                  />
+                  <span>Afficher la bannière d’annonce en haut du site</span>
+                </label>
+
+                <label className="block text-[12.5px] font-bold">
+                  Texte de la bannière
+                  <input
+                    type="text"
+                    value={config.announcementText}
+                    onChange={(e) => setConfig((c) => ({ ...c, announcementText: e.target.value }))}
+                    placeholder="Ex. Bienvenue sur confess. — Partage ta première histoire !"
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+
+                <label className="block text-[12.5px] font-bold">
+                  Lien optionnel (bannière)
+                  <input
+                    type="text"
+                    value={config.announcementLink}
+                    onChange={(e) => setConfig((c) => ({ ...c, announcementLink: e.target.value }))}
+                    placeholder="/vocal"
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+              </div>
+            </div>
+
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft">
+              <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                Modération & Limites
+              </h2>
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
+                <label className="block text-[12.5px] font-bold">
+                  Seuil auto-masquage (signalements)
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    value={config.autoHideThreshold}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, autoHideThreshold: Number(e.target.value) || 5 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  Durée audio max (secondes)
+                  <input
+                    type="number"
+                    min={15}
+                    max={600}
+                    value={config.maxAudioDurationSec}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, maxAudioDurationSec: Number(e.target.value) || 180 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  Longueur texte max (caractères)
+                  <input
+                    type="number"
+                    min={200}
+                    max={10000}
+                    value={config.maxTextLength}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, maxTextLength: Number(e.target.value) || 5000 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+              </div>
+
+              <label className="mt-4 flex items-center gap-2.5 text-[13px] font-bold">
+                <input
+                  type="checkbox"
+                  checked={config.maintenancePublish}
+                  onChange={(e) =>
+                    setConfig((c) => ({ ...c, maintenancePublish: e.target.checked }))
+                  }
+                  className="h-4 w-4 accent-[#FF2E7A]"
+                />
+                <span>Mode maintenance des publications (pause des nouvelles histoires)</span>
+              </label>
+
+              {config.maintenancePublish && (
+                <input
+                  type="text"
+                  value={config.maintenanceMessage}
+                  onChange={(e) => setConfig((c) => ({ ...c, maintenanceMessage: e.target.value }))}
+                  className="mt-2 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 text-[13px]"
+                />
+              )}
+
+              <label className="mt-4 block text-[12.5px] font-bold">
+                Mots interdits (séparés par des virgules ou retours à la ligne)
+                <textarea
+                  rows={4}
+                  value={forbiddenDraft}
+                  onChange={(e) => setForbiddenDraft(e.target.value)}
+                  className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-mono text-[12px] font-normal"
+                />
+              </label>
+            </div>
+
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft">
+              <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                Algorithme Accueil (70 / 20 / 10) & Mode lancement
+              </h2>
+              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <label className="block text-[12px] font-bold">
+                  Personnalisé (%)
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.algoPersonalizedPct}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, algoPersonalizedPct: Number(e.target.value) || 0 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
+                  />
+                </label>
+                <label className="block text-[12px] font-bold">
+                  Découverte (%)
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.algoDiscoveryPct}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, algoDiscoveryPct: Number(e.target.value) || 0 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
+                  />
+                </label>
+                <label className="block text-[12px] font-bold">
+                  Tendances (%)
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.algoTrendingPct}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, algoTrendingPct: Number(e.target.value) || 0 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
+                  />
+                </label>
+                <label className="block text-[12px] font-bold">
+                  Bonus vocal (pts)
+                  <input
+                    type="number"
+                    min={0}
+                    max={100}
+                    value={config.algoVocalBonus}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, algoVocalBonus: Number(e.target.value) || 0 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
+                  />
+                </label>
+              </div>
+
+              <div className="mt-5 border-t border-[#F4E6ED] pt-4">
+                <label className="flex items-center gap-2.5 text-[13px] font-bold">
+                  <input
+                    type="checkbox"
+                    checked={config.launchModeEnabled}
+                    onChange={(e) =>
+                      setConfig((c) => ({ ...c, launchModeEnabled: e.target.checked }))
+                    }
+                    className="h-4 w-4 accent-[#FF2E7A]"
+                  />
+                  <span>Mode lancement (désactivé par défaut — ajoute une base optionnelle aux compteurs publics)</span>
+                </label>
+                {config.launchModeEnabled && (
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                    <label className="block text-[12px] font-bold">
+                      Base en ligne
+                      <input
+                        type="number"
+                        min={0}
+                        value={config.launchOnlineBaseline}
+                        onChange={(e) =>
+                          setConfig((c) => ({ ...c, launchOnlineBaseline: Number(e.target.value) || 0 }))
+                        }
+                        className="mt-1 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3 py-2 font-normal"
+                      />
+                    </label>
+                    <label className="block text-[12px] font-bold">
+                      Base en écoute
+                      <input
+                        type="number"
+                        min={0}
+                        value={config.launchListeningBaseline}
+                        onChange={(e) =>
+                          setConfig((c) => ({ ...c, launchListeningBaseline: Number(e.target.value) || 0 }))
+                        }
+                        className="mt-1 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3 py-2 font-normal"
+                      />
+                    </label>
+                    <label className="block text-[12px] font-bold">
+                      Base lues aujourd’hui
+                      <input
+                        type="number"
+                        min={0}
+                        value={config.launchStoriesTodayBaseline}
+                        onChange={(e) =>
+                          setConfig((c) => ({
+                            ...c,
+                            launchStoriesTodayBaseline: Number(e.target.value) || 0,
+                          }))
+                        }
+                        className="mt-1 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3 py-2 font-normal"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
+
+              <div className="mt-6 flex justify-end">
+                <button
+                  type="button"
+                  disabled={savingConfig}
+                  onClick={() => void handleSaveConfig('Paramètres globaux')}
+                  className="bg-pink-gradient shadow-pink-btn rounded-full px-7 py-3 text-[14px] font-bold text-white disabled:opacity-60"
+                >
+                  {savingConfig ? 'Enregistrement...' : 'Enregistrer tous les paramètres'}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: AUDIT LOGS ═══════════════ */}
+        {activeTab === 'logs' && (
+          <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+            <h2 className="mb-4 font-display text-[17px] font-extrabold text-[#0A0A0A]">
+              Journal admin ({logs.length})
+            </h2>
+            {logs.length === 0 ? (
+              <p className="py-8 text-center text-[13.5px] text-[#7A6B73]">
+                Aucune action enregistrée pour le moment.
+              </p>
+            ) : (
+              <div className="divide-y divide-[#F6ECF1] text-[13px]">
+                {logs.map((log) => (
+                  <div key={log.id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <div className="min-w-0 flex-1">
+                      <span className="rounded-full bg-[#FFEAF2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#D8155E]">
+                        {log.action}
+                      </span>{' '}
+                      <strong className="ml-1.5 text-[#0A0A0A]">{log.target}</strong>
+                      {log.details && <span className="ml-1.5 text-[#6B5F66]">— {log.details}</span>}
+                    </div>
+                    <span className="text-[11.5px] text-[#8A7B83]">
+                      {log.adminEmail} · {log.createdAtLabel}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };

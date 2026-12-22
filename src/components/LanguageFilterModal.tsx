@@ -1,10 +1,13 @@
 import React from 'react';
 import { Check, X } from 'lucide-react';
 import { ALL_LANGUAGES, LANGUAGE_META, LanguageCode } from '../types';
+import { formatNumberFR } from '../utils/audio';
 
 interface LanguageFilterModalProps {
   isOpen: boolean;
   selectedLang: LanguageCode | 'ALL';
+  totalStories?: number;
+  countsByLang?: Partial<Record<LanguageCode, number>>;
   onSelect: (lang: LanguageCode | 'ALL') => void;
   onClose: () => void;
 }
@@ -12,6 +15,8 @@ interface LanguageFilterModalProps {
 export const LanguageFilterModal: React.FC<LanguageFilterModalProps> = ({
   isOpen,
   selectedLang,
+  totalStories,
+  countsByLang,
   onSelect,
   onClose,
 }) => {
@@ -61,7 +66,7 @@ export const LanguageFilterModal: React.FC<LanguageFilterModalProps> = ({
                 Toutes les langues
               </p>
               <p className="text-[12px] text-[#6B5F66] dark:text-zinc-400">
-                FR, EN, ES, PT, AR, ZH — 128 473 histoires
+                FR, EN, ES, PT, AR, ZH — {formatNumberFR(totalStories ?? 0)} histoires
               </p>
             </div>
             {selectedLang === 'ALL' && <Check className="h-4.5 w-4.5 text-[#FF2E7A]" />}
@@ -91,7 +96,9 @@ export const LanguageFilterModal: React.FC<LanguageFilterModalProps> = ({
                       <span className="truncate">{meta.name}</span>
                     </p>
                     <p className="text-[11px] text-[#7A6B73] dark:text-zinc-400">
-                      {meta.storyCountDisplay} {meta.unitLabel}
+                      {countsByLang
+                        ? `${formatNumberFR(countsByLang[code] ?? 0)} ${meta.unitLabel}`
+                        : `${meta.storyCountDisplay} ${meta.unitLabel}`}
                     </p>
                   </div>
                   {active && <Check className="h-4 w-4 shrink-0 text-[#FF2E7A]" />}

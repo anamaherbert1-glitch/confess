@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
+  EyeOff,
   Flag,
   MessageCircle,
   Mic,
@@ -7,6 +8,7 @@ import {
   Play,
   Send,
   Share2,
+  Sparkles,
   UserRound,
 } from 'lucide-react';
 import { CATEGORY_MAP, LANGUAGE_META, ReactionType, Story } from '../types';
@@ -23,6 +25,7 @@ interface StoryCardProps {
   isReported: boolean;
   defaultExpanded?: boolean;
   hideInlineComments?: boolean;
+  reasonBadge?: string;
   onTogglePlay: (story: Story) => void;
   onSeek: (story: Story, ratio: number) => void;
   onReact: (storyId: string, type: ReactionType) => void;
@@ -30,9 +33,12 @@ interface StoryCardProps {
   onAddComment: (storyId: string, text: string) => void;
   onLoadComments?: (storyId: string) => void;
   onReport: (storyId: string) => void;
+  onNotInterested?: (story: Story) => void;
   onShare: (story: Story) => void;
   onOpenDetail: (storyId: string) => void;
   onMarkRead: (storyId: string) => void;
+  onStoryDwell?: (story: Story, durationMs: number, interacted: boolean) => void;
+  onStoryFullRead?: (story: Story) => void;
 }
 
 export const StoryCard: React.FC<StoryCardProps> = ({
@@ -45,6 +51,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   isReported,
   defaultExpanded = false,
   hideInlineComments = false,
+  reasonBadge,
   onTogglePlay,
   onSeek,
   onReact,
@@ -52,14 +59,75 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   onAddComment,
   onLoadComments,
   onReport,
+  onNotInterested,
   onShare,
   onOpenDetail,
   onMarkRead,
+  onStoryDwell,
+  onStoryFullRead,
 }) => {
   const [expanded, setExpanded] = useState(defaultExpanded);
   const [showComments, setShowComments] = useState(defaultExpanded);
   const [commentText, setCommentText] = useState('');
   const [poppedKey, setPoppedKey] = useState<string | null>(null);
+  const cardRef = useRef<HTMLElement | null>(null);
+  const visibleSinceRef = useRef<number | null>(null);
+  const interactedRef = useRef(false);
+  const dwellReportedRef = useRef(false);
+  const longDwellTimerRef = useRef<number | null>(null);
+
+  // Track viewport dwell time (<3s fast scroll vs >30s engaged read)
+  useEffect(() => {
+    if (!onStoryDwell || defaultExpanded) return;
+    const node = cardRef.current;
+    if (!node || typeof IntersectionObserver === 'undefined') return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const entry = entries[0];
+        if (entry.isIntersecting) {
+          if (visibleSinceRef.current === null) {
+            visibleSinceRef.current = Date.now();
+          }
+          if (!dwellReportedRef.current && longDwellTimerRef.current === null) {
+            longDwellTimerRef.current = window.setTimeout(() => {
+              if (!dwellReportedRef.current) {
+                dwellReportedRef.current = true;
+                onStoryDwell(story, 30000, interactedRef.current);
+              }
+              longDwellTimerRef.current = null;
+            }, 30000);
+          }
+        } else {
+          if (longDwellTimerRef.current !== null) {
+            window.clearTimeout(longDwellTimerRef.current);
+            longDwellTimerRef.current = null;
+          }
+          if (visibleSinceRef.current !== null && !dwellReportedRef.current) {
+            const elapsedMs = Date.now() - visibleSinceRef.current;
+            visibleSinceRef.current = null;
+            if (elapsedMs >= 500 && elapsedMs < 3000 && !interactedRef.current) {
+              dwellReportedRef.current = true;
+              onStoryDwell(story, elapsedMs, false);
+            } else if (elapsedMs >= 30000) {
+              dwellReportedRef.current = true;
+              onStoryDwell(story, elapsedMs, interactedRef.current);
+            }
+          }
+        }
+      },
+      { threshold: 0.45 }
+    );
+
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+      if (longDwellTimerRef.current !== null) {
+        window.clearTimeout(longDwellTimerRef.current);
+        longDwellTimerRef.current = null;
+      }
+    };
+  }, [onStoryDwell, defaultExpanded, story]);
 
   const cat = CATEGORY_MAP[story.category];
   const langInfo = LANGUAGE_META[story.lang];
@@ -72,11 +140,13 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   };
 
   const handleReactClick = (type: ReactionType) => {
+    interactedRef.current = true;
     triggerPop(type);
     onReact(story.id, type);
   };
 
   const handleMeTooClick = () => {
+    interactedRef.current = true;
     triggerPop('metoo');
     onMeToo(story.id);
   };
@@ -84,13 +154,18 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   const handleExpandToggle = () => {
     const next = !expanded;
     setExpanded(next);
-    if (next) onMarkRead(story.id);
+    if (next) {
+      interactedRef.current = true;
+      onMarkRead(story.id);
+      if (onStoryFullRead) onStoryFullRead(story);
+    }
   };
 
   const handleCommentSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const clean = commentText.trim();
     if (!clean) return;
+    interactedRef.current = true;
     onAddComment(story.id, clean);
     setCommentText('');
   };
@@ -104,10 +179,22 @@ export const StoryCard: React.FC<StoryCardProps> = ({
 
   return (
     <article
+      ref={cardRef}
       id={`story-${story.id}`}
       dir={langInfo.dir === 'rtl' ? 'rtl' : 'ltr'}
       className="animate-fade-up rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] dark:border-white/10 dark:bg-[#141018]"
     >
+      {/* Subtle transparent recommendation badge */}
+      {reasonBadge && (
+        <div
+          dir="ltr"
+          className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#FF2E7A] dark:text-[#FF8BB4]"
+        >
+          <Sparkles className="h-3 w-3 shrink-0" />
+          <span>{reasonBadge}</span>
+        </div>
+      )}
+
       {/* Top row: Category badge + timestamp • lang + share */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5">
@@ -123,7 +210,10 @@ export const StoryCard: React.FC<StoryCardProps> = ({
 
         <button
           type="button"
-          onClick={() => onShare(story)}
+          onClick={() => {
+            interactedRef.current = true;
+            onShare(story);
+          }}
           aria-label="Partager l'histoire"
           className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8B7B84] transition-colors hover:bg-[#FFF0F6] hover:text-[#FF2E7A] dark:text-zinc-400 dark:hover:bg-white/10"
         >
@@ -322,28 +412,50 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       </div>
 
       {/* Footer Meta */}
-      <div className="mt-2.5 flex items-center justify-between text-[11.5px] text-[#8A7B83] dark:text-zinc-500">
+      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#8A7B83] dark:text-zinc-500">
         <div className="flex items-center gap-2">
           <span>• Lecture {story.readTimeMinutes} min</span>
           <span aria-hidden="true">·</span>
           <button
             type="button"
-            onClick={() => onOpenDetail(story.id)}
+            onClick={() => {
+              interactedRef.current = true;
+              onOpenDetail(story.id);
+            }}
             className="hover:text-[#FF2E7A] hover:underline"
           >
             Ouvrir la page
           </button>
         </div>
 
-        <button
-          type="button"
-          disabled={isReported}
-          onClick={() => onReport(story.id)}
-          className="inline-flex items-center gap-1 hover:text-[#FF2E7A] disabled:opacity-50"
-        >
-          <Flag className="h-3 w-3" />
-          <span>{isReported ? 'Signalé' : 'Signaler'}</span>
-        </button>
+        <div className="flex items-center gap-3">
+          {onNotInterested && (
+            <button
+              type="button"
+              onClick={() => {
+                interactedRef.current = true;
+                onNotInterested(story);
+              }}
+              aria-label="Pas intéressé"
+              className="inline-flex items-center gap-1 hover:text-[#0A0A0A] dark:hover:text-zinc-200"
+            >
+              <EyeOff className="h-3 w-3" />
+              <span>Pas intéressé</span>
+            </button>
+          )}
+          <button
+            type="button"
+            disabled={isReported}
+            onClick={() => {
+              interactedRef.current = true;
+              onReport(story.id);
+            }}
+            className="inline-flex items-center gap-1 hover:text-[#FF2E7A] disabled:opacity-50"
+          >
+            <Flag className="h-3 w-3" />
+            <span>{isReported ? 'Signalé' : 'Signaler'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Inline Expandable Comments */}

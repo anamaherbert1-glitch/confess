@@ -10,6 +10,11 @@ interface SidebarProps {
   onlineCount: number;
   sessionMinutes: number;
   readCount: number;
+  adConfig?: {
+    enabled: boolean;
+    pubId: string;
+    slotSidebar: string;
+  };
   onOpenStory: (storyId: string) => void;
   onOpenConfess: () => void;
   onOpenProfile: () => void;
@@ -21,6 +26,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onlineCount,
   sessionMinutes,
   readCount,
+  adConfig,
   onOpenStory,
   onOpenConfess,
   onOpenProfile,
@@ -197,7 +203,12 @@ export const Sidebar: React.FC<SidebarProps> = ({
       </div>
 
       {/* 5. AdSense Sidebar Slot */}
-      <AdPlaceholder variant="sidebar" />
+      <AdPlaceholder
+        variant="sidebar"
+        enabled={adConfig?.enabled ?? false}
+        pubId={adConfig?.pubId ?? ''}
+        slot={adConfig?.slotSidebar ?? ''}
+      />
     </aside>
   );
 };

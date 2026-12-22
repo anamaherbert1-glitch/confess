@@ -18,20 +18,32 @@ interface ConfessModalProps {
   defaultLang: LanguageCode;
   userPseudo: string;
   userAvatarGradient: string;
+  maxAudioDurationSec?: number;
+  maxTextLength?: number;
+  forbiddenWords?: string[];
+  maintenancePublish?: boolean;
+  maintenanceMessage?: string;
+  isBanned?: boolean;
   onClose: () => void;
   onPublish: (story: Story, audioBlob?: Blob | null) => Promise<void>;
 }
-
-const MAX_RECORD_SEC = 180; // 3 minutes max
 
 export const ConfessModal: React.FC<ConfessModalProps> = ({
   isOpen,
   defaultLang,
   userPseudo,
   userAvatarGradient,
+  maxAudioDurationSec = 180,
+  maxTextLength = 5000,
+  forbiddenWords,
+  maintenancePublish = false,
+  maintenanceMessage = 'Les publications sont temporairement en pause pour maintenance.',
+  isBanned = false,
   onClose,
   onPublish,
 }) => {
+  const effectiveMaxRecordSec = Math.max(15, Math.min(600, maxAudioDurationSec));
+  const effectiveMaxTextLen = Math.max(200, Math.min(10000, maxTextLength));
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [lang, setLang] = useState<LanguageCode>(defaultLang);
@@ -135,11 +147,11 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 
       timerRef.current = window.setInterval(() => {
         setRecordSeconds((prev) => {
-          if (prev + 1 >= MAX_RECORD_SEC) {
+          if (prev + 1 >= effectiveMaxRecordSec) {
             if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
               mediaRecorderRef.current.stop();
             }
-            return MAX_RECORD_SEC;
+            return effectiveMaxRecordSec;
           }
           return prev + 1;
         });
@@ -188,6 +200,15 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
     e.preventDefault();
     setError(null);
 
+    if (isBanned) {
+      setError('Ton compte a été suspendu et ne peut plus publier.');
+      return;
+    }
+    if (maintenancePublish) {
+      setError(maintenanceMessage);
+      return;
+    }
+
     const cleanTitle = title.trim();
     const cleanText = text.trim();
 
@@ -200,8 +221,11 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
       return;
     }
 
-    // Client-side moderation: block emails, phone numbers, URLs, forbidden words, >= 5000 chars
-    const mod = checkContentModeration(cleanTitle, cleanText);
+    // Client-side moderation: block emails, phone numbers, URLs, dynamic forbidden words, maxTextLength
+    const mod = checkContentModeration(cleanTitle, cleanText, {
+      forbiddenWords,
+      maxTextLength: effectiveMaxTextLen,
+    });
     if (!mod.ok) {
       setError(mod.reason || 'Contenu bloqué par la modération.');
       return;
@@ -403,12 +427,12 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               value={text}
               onChange={(e) => setText(e.target.value)}
               rows={5}
-              maxLength={4999}
+              maxLength={Math.max(100, effectiveMaxTextLen - 1)}
               placeholder="Vide ton sac. Ici personne ne te juge..."
               className="mt-1.5 w-full resize-none rounded-[16px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[14.5px] leading-relaxed text-[#0A0A0A] placeholder:text-[#96868F] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
             />
             <div className="mt-1 text-right text-[11px] tabular-nums text-[#8E7D86] dark:text-zinc-500">
-              {text.length} / 4999
+              {text.length} / {effectiveMaxTextLen - 1}
             </div>
           </div>
 
@@ -428,11 +452,13 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
                   </span>
                   <div>
                     <p className="text-[13px] font-bold text-[#0A0A0A] dark:text-white">
-                      {isRecording ? 'Enregistrement en cours...' : 'Enregistrer un vocal (max 3 min)'}
+                      {isRecording
+                        ? 'Enregistrement en cours...'
+                        : `Enregistrer un vocal (max ${formatDuration(effectiveMaxRecordSec)})`}
                     </p>
                     <p className="text-[11.5px] tabular-nums text-[#6B5F66] dark:text-zinc-400">
                       {isRecording
-                        ? `${formatDuration(recordSeconds)} / 3:00`
+                        ? `${formatDuration(recordSeconds)} / ${formatDuration(effectiveMaxRecordSec)}`
                         : 'Optionnel — ajoute ta vraie voix'}
                     </p>
                   </div>
@@ -597,6 +623,18 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               </div>
             )}
 
+            {isBanned && (
+              <p className="rounded-[12px] bg-[#FFE6F0] px-3.5 py-2 text-[12.5px] font-semibold text-[#C81255] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
+                Ton compte est suspendu : la publication est désactivée.
+              </p>
+            )}
+
+            {!isBanned && maintenancePublish && (
+              <p className="rounded-[12px] bg-amber-50 px-3.5 py-2 text-[12.5px] font-semibold text-amber-800 dark:bg-amber-950/50 dark:text-amber-200">
+                {maintenanceMessage}
+              </p>
+            )}
+
             {error && (
               <p className="rounded-[12px] bg-[#FFE6F0] px-3.5 py-2 text-[12.5px] font-semibold text-[#C81255] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
                 {error}
@@ -605,7 +643,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting}
+              disabled={isSubmitting || isBanned || maintenancePublish}
               className="bg-pink-gradient shadow-pink-btn flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-extrabold text-white transition-transform hover:scale-[1.01] active:scale-[0.98] disabled:opacity-60"
             >
               {isSubmitting ? (

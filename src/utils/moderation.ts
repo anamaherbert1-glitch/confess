@@ -14,7 +14,7 @@ const URL_REGEX =
 const PHONE_REGEX = /(\+?\d[\d\s.\-()]{7,}\d)/;
 
 // Multilingual blocklist (hate speech, violence, scams, doxxing, extreme abuse)
-const FORBIDDEN_WORDS = [
+export const DEFAULT_FORBIDDEN_WORDS = [
   'connard',
   'salope',
   'encule',
@@ -45,13 +45,25 @@ function normalizeText(raw: string): string {
   return raw.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 }
 
-export function checkContentModeration(title: string, text: string): ModerationResult {
+export function checkContentModeration(
+  title: string,
+  text: string,
+  dynamicConfig?: { forbiddenWords?: string[]; maxTextLength?: number }
+): ModerationResult {
   const combined = `${title} ${text}`.trim();
+  const maxLen =
+    dynamicConfig?.maxTextLength && dynamicConfig.maxTextLength >= 200
+      ? dynamicConfig.maxTextLength
+      : 5000;
+  const wordList =
+    dynamicConfig?.forbiddenWords && dynamicConfig.forbiddenWords.length > 0
+      ? dynamicConfig.forbiddenWords
+      : DEFAULT_FORBIDDEN_WORDS;
 
-  if (text.length >= 5000) {
+  if (text.length > maxLen) {
     return {
       ok: false,
-      reason: 'Le texte doit faire moins de 5 000 caractères.',
+      reason: `Le texte doit faire moins de ${maxLen.toLocaleString('fr-FR')} caractères.`,
     };
   }
 
@@ -72,14 +84,18 @@ export function checkContentModeration(title: string, text: string): ModerationR
   if (PHONE_REGEX.test(combined)) {
     return {
       ok: false,
-      reason: "Pour protéger ta vie privée, les numéros de téléphone sont bloqués.",
+      reason: 'Pour protéger ta vie privée, les numéros de téléphone sont bloqués.',
     };
   }
 
   const normalized = normalizeText(combined);
-  for (const bad of FORBIDDEN_WORDS) {
-    const cleanBad = normalizeText(bad);
-    const wordRegex = new RegExp(`(^|[^a-z0-9])${cleanBad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`, 'i');
+  for (const bad of wordList) {
+    const cleanBad = normalizeText(bad).trim();
+    if (!cleanBad) continue;
+    const wordRegex = new RegExp(
+      `(^|[^a-z0-9])${cleanBad.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^a-z0-9]|$)`,
+      'i'
+    );
     if (wordRegex.test(normalized)) {
       return {
         ok: false,

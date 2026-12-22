@@ -1,10 +1,90 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 
 interface AdPlaceholderProps {
   variant?: 'feed' | 'sidebar';
+  enabled?: boolean;
+  pubId?: string;
+  slot?: string;
 }
 
-export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({ variant = 'feed' }) => {
+const ADSENSE_SCRIPT_ID = 'confess-adsense-script';
+
+function ensureAdSenseScript(pubId: string) {
+  if (typeof document === 'undefined') return;
+  const existing = document.getElementById(ADSENSE_SCRIPT_ID) as HTMLScriptElement | null;
+  const expectedSrc = `https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${encodeURIComponent(pubId)}`;
+  if (existing) {
+    if (existing.src === expectedSrc) return;
+    existing.remove();
+  }
+  const script = document.createElement('script');
+  script.id = ADSENSE_SCRIPT_ID;
+  script.async = true;
+  script.src = expectedSrc;
+  script.crossOrigin = 'anonymous';
+  document.head.appendChild(script);
+}
+
+declare global {
+  interface Window {
+    adsbygoogle?: Array<Record<string, unknown>>;
+  }
+}
+
+export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
+  variant = 'feed',
+  enabled = false,
+  pubId = '',
+  slot = '',
+}) => {
+  const insRef = useRef<HTMLModElement | null>(null);
+  const cleanPubId = pubId.trim();
+  const cleanSlot = slot.trim();
+  const hasRealUnit = Boolean(enabled && cleanPubId && cleanSlot);
+
+  useEffect(() => {
+    if (!enabled || !cleanPubId) return;
+    ensureAdSenseScript(cleanPubId);
+  }, [enabled, cleanPubId]);
+
+  useEffect(() => {
+    if (!hasRealUnit || !insRef.current) return;
+    try {
+      (window.adsbygoogle = window.adsbygoogle || []).push({});
+    } catch {
+      // AdSense may skip duplicate pushes in strict mode or before script loads
+    }
+  }, [hasRealUnit, cleanPubId, cleanSlot]);
+
+  // Do not render anything when ads are explicitly disabled in siteConfig/global
+  if (!enabled) return null;
+
+  if (hasRealUnit) {
+    return (
+      <div
+        aria-label="Publicité"
+        className={
+          variant === 'sidebar'
+            ? 'overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white p-2 dark:border-white/10 dark:bg-[#141018]'
+            : 'overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141018]'
+        }
+      >
+        <div className="mb-1 text-right text-[10px] font-semibold uppercase tracking-wider text-[#9A8991] dark:text-zinc-500">
+          Publicité
+        </div>
+        <ins
+          ref={insRef}
+          className="adsbygoogle"
+          style={{ display: 'block' }}
+          data-ad-client={cleanPubId}
+          data-ad-slot={cleanSlot}
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        />
+      </div>
+    );
+  }
+
   if (variant === 'sidebar') {
     return (
       <div
@@ -17,7 +97,9 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({ variant = 'feed' }
         <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73] dark:text-zinc-400">
           Espace publicitaire AdSense
         </p>
-        <span className="mt-1 text-[11px] text-[#9A8991] dark:text-zinc-500">300 × 250 responsive</span>
+        <span className="mt-1 text-[11px] text-[#9A8991] dark:text-zinc-500">
+          {cleanPubId ? 'Renseigne adSlot Sidebar dans /admin' : '300 × 250 responsive'}
+        </span>
       </div>
     );
   }
@@ -32,7 +114,9 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({ variant = 'feed' }
           AD PLACEHOLDER
         </span>
         <p className="mt-0.5 text-[13px] font-medium text-[#6B5F66] dark:text-zinc-400">
-          Espace sponsorisé discret • Format natif AdSense
+          {cleanPubId
+            ? 'Emplacement Feed prêt — renseigne adSlot Feed dans /admin'
+            : 'Espace sponsorisé discret • Format natif AdSense'}
         </p>
       </div>
       <span className="shrink-0 rounded-full bg-[#F7ECF1] px-3 py-1 text-[11px] font-semibold text-[#8A7780] dark:bg-white/10 dark:text-zinc-400">

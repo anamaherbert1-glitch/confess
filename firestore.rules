@@ -34,12 +34,26 @@ service cloud.firestore {
         && request.auth.token.email_verified == true;
     }
 
+    function isBanned() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/bannedUsers/$(request.auth.uid));
+    }
+
     function isValidLang(lang) {
       return lang is string && lang in ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'];
     }
 
     function isValidCategory(cat) {
       return cat is string && cat in ['drole', 'triste', 'amour', 'famille', 'secrets', 'nuit', 'argent', 'travail'];
+    }
+
+    function autoHideThreshold() {
+      let cfgPath = /databases/$(database)/documents/siteConfig/global;
+      return exists(cfgPath)
+        && get(cfgPath).data.autoHideThreshold is number
+        && get(cfgPath).data.autoHideThreshold >= 1
+        ? get(cfgPath).data.autoHideThreshold
+        : 5;
     }
 
     function isValidReactionsMap(r) {
@@ -54,7 +68,7 @@ service cloud.firestore {
 
     function isValidStoryFields(data) {
       return data.title is string && data.title.size() >= 1 && data.title.size() <= 120
-        && data.text is string && data.text.size() >= 0 && data.text.size() < 5000
+        && data.text is string && data.text.size() >= 0 && data.text.size() <= 10000
         && isValidLang(data.lang)
         && isValidCategory(data.category)
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 40
@@ -63,7 +77,7 @@ service cloud.firestore {
         && data.avatarGradient is string && data.avatarGradient.size() <= 160
         && data.audioUrl is string && data.audioUrl.size() <= 1200
         && (data.audioUrl == '' || data.audioUrl.matches('^https://.*'))
-        && data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 180
+        && data.audioDurationSec is number && data.audioDurationSec >= 0 && data.audioDurationSec <= 600
         && data.views is number && data.views >= 0
         && data.moiAussi is number && data.moiAussi >= 0
         && isValidReactionsMap(data.reactions)
@@ -135,8 +149,8 @@ service cloud.firestore {
         isAdmin() ||
         // Actions on visible stories only
         (existing().isHidden == false && (
-          // Tier 2: Owner can edit their own story text/title/category/lang
-          (isOwner(existing().authorId) && affected.hasOnly(['title', 'text', 'lang', 'category'])) ||
+          // Tier 2: Owner can edit their own story text/title/category/lang (if not banned)
+          (isOwner(existing().authorId) && !isBanned() && affected.hasOnly(['title', 'text', 'lang', 'category'])) ||
           // Action: View counter (+1)
           (isSignedIn() && affected.hasOnly(['views']) && incoming().views == existing().views + 1) ||
           // Action: Moi aussi (+1 / -1) synced atomically with reaction subcollection
@@ -156,14 +170,14 @@ service cloud.firestore {
             isSingleReactionDelta(storyId, 'hug')
           )) ||
           // Action: Comment counter (+1)
-          (isSignedIn() && affected.hasOnly(['commentsCount']) && incoming().commentsCount == existing().commentsCount + 1) ||
-          // Action: Report counter (+1) synced atomically with report doc, auto-hide at 5
+          (isSignedIn() && !isBanned() && affected.hasOnly(['commentsCount']) && incoming().commentsCount == existing().commentsCount + 1) ||
+          // Action: Report counter (+1) synced atomically with report doc, auto-hide at configured threshold
           (isSignedIn()
             && affected.hasOnly(['reportsCount', 'isHidden'])
             && incoming().reportsCount == existing().reportsCount + 1
             && !exists(/databases/$(database)/documents/stories/$(storyId)/reports/$(request.auth.uid))
             && existsAfter(/databases/$(database)/documents/stories/$(storyId)/reports/$(request.auth.uid))
-            && incoming().isHidden == (existing().isHidden || incoming().reportsCount >= 5)
+            && incoming().isHidden == (existing().isHidden || incoming().reportsCount >= autoHideThreshold())
           )
         ))
       );
@@ -198,17 +212,192 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isBoundedScore(val) {
+      return val is number && val >= 0 && val <= 500;
+    }
+
+    function isValidCategoryScores(s) {
+      return s is map
+        && s.keys().hasOnly(['Amour', 'Famille', 'Drôle', 'Triste', 'Secret', 'Argent', 'Travail', 'École', 'Amitié', 'Nuit'])
+        && (!('Amour' in s) || isBoundedScore(s.Amour))
+        && (!('Famille' in s) || isBoundedScore(s.Famille))
+        && (!('Drôle' in s) || isBoundedScore(s['Drôle']))
+        && (!('Triste' in s) || isBoundedScore(s.Triste))
+        && (!('Secret' in s) || isBoundedScore(s.Secret))
+        && (!('Argent' in s) || isBoundedScore(s.Argent))
+        && (!('Travail' in s) || isBoundedScore(s.Travail))
+        && (!('École' in s) || isBoundedScore(s['École']))
+        && (!('Amitié' in s) || isBoundedScore(s['Amitié']))
+        && (!('Nuit' in s) || isBoundedScore(s.Nuit));
+    }
+
+    function isValidEmotionScores(e) {
+      return e is map
+        && e.keys().hasOnly(['tristesse', 'joie', 'honte', 'colere'])
+        && (!('tristesse' in e) || isBoundedScore(e.tristesse))
+        && (!('joie' in e) || isBoundedScore(e.joie))
+        && (!('honte' in e) || isBoundedScore(e.honte))
+        && (!('colere' in e) || isBoundedScore(e.colere));
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list
+        && arr.size() <= maxLen
+        && (arr.size() < 1 || (arr[0] is string && arr[0].size() <= 64));
+    }
+
+    function isValidUserTaste(t) {
+      return t is map
+        && t.keys().hasOnly([
+          'langue', 'intention', 'humeur', 'scoresCategories', 'scoresEmotions',
+          'prefereVocal', 'histoiresVues', 'histoiresLikees', 'onboardingCompleted',
+          'lastActiveAt', 'lastDecayAt', 'lastReturnPromptAt', 'returnPromptCount',
+          'dislikedIds', 'likedTags', 'vocalListenCount'
+        ])
+        && (!('langue' in t) || t.langue in ['fr', 'en', 'es', 'pt', 'ar', 'zh'])
+        && (!('intention' in t) || t.intention in ['pleurer', 'rire', 'vider', 'lire', 'ecouter'])
+        && (!('humeur' in t) || t.humeur in ['triste', 'detendu', 'pensif', 'secret', 'curieux'])
+        && (!('scoresCategories' in t) || isValidCategoryScores(t.scoresCategories))
+        && (!('scoresEmotions' in t) || isValidEmotionScores(t.scoresEmotions))
+        && (!('prefereVocal' in t) || t.prefereVocal is bool)
+        && (!('histoiresVues' in t) || isValidStringList(t.histoiresVues, 180))
+        && (!('histoiresLikees' in t) || isValidStringList(t.histoiresLikees, 100))
+        && (!('onboardingCompleted' in t) || t.onboardingCompleted is bool)
+        && (!('lastActiveAt' in t) || (t.lastActiveAt is number && t.lastActiveAt >= 0))
+        && (!('lastDecayAt' in t) || (t.lastDecayAt is number && t.lastDecayAt >= 0))
+        && (!('lastReturnPromptAt' in t) || (t.lastReturnPromptAt is number && t.lastReturnPromptAt >= 0))
+        && (!('returnPromptCount' in t) || (t.returnPromptCount is number && t.returnPromptCount >= 0 && t.returnPromptCount <= 100000))
+        && (!('dislikedIds' in t) || isValidStringList(t.dislikedIds, 80))
+        && (!('likedTags' in t) || isValidStringList(t.likedTags, 40))
+        && (!('vocalListenCount' in t) || (t.vocalListenCount is number && t.vocalListenCount >= 0 && t.vocalListenCount <= 1000000));
+    }
+
     function isValidUserProfile(data) {
-      return data.keys().hasAll(['pseudo', 'avatarGradient', 'updatedAt'])
-        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'updatedAt'])
-        && data.pseudo is string && data.pseudo.size() <= 32
-        && data.avatarGradient is string && data.avatarGradient.size() <= 160
+      return data.keys().hasAll(['updatedAt'])
+        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'userTaste', 'updatedAt'])
+        && (!('pseudo' in data) || (data.pseudo is string && data.pseudo.size() <= 32))
+        && (!('avatarGradient' in data) || (data.avatarGradient is string && data.avatarGradient.size() <= 160))
+        && (!('userTaste' in data) || isValidUserTaste(data.userTaste))
         && data.updatedAt == request.time;
+    }
+
+    function isValidSiteConfig(data) {
+      return data.keys().hasAll(['updatedAt'])
+        && data.keys().hasOnly([
+          'heroMode', 'heroStoryId', 'announcementEnabled', 'announcementText',
+          'announcementLink', 'maintenancePublish', 'maintenanceMessage', 'forbiddenWords',
+          'autoHideThreshold', 'maxAudioDurationSec', 'maxTextLength', 'adFeedFrequency',
+          'adsEnabled', 'adsensePubId', 'adsenseSlotFeed', 'adsenseSlotSidebar', 'adsTxt',
+          'algoPersonalizedPct', 'algoDiscoveryPct', 'algoTrendingPct', 'algoVocalBonus',
+          'launchModeEnabled', 'launchOnlineBaseline', 'launchListeningBaseline',
+          'launchStoriesTodayBaseline', 'updatedAt'
+        ])
+        && (!('heroMode' in data) || data.heroMode in ['auto', 'pinned'])
+        && (!('heroStoryId' in data) || (data.heroStoryId is string && data.heroStoryId.size() <= 128))
+        && (!('announcementEnabled' in data) || data.announcementEnabled is bool)
+        && (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240))
+        && (!('announcementLink' in data) || (data.announcementLink is string && data.announcementLink.size() <= 300))
+        && (!('maintenancePublish' in data) || data.maintenancePublish is bool)
+        && (!('maintenanceMessage' in data) || (data.maintenanceMessage is string && data.maintenanceMessage.size() <= 300))
+        && (!('forbiddenWords' in data) || isValidStringList(data.forbiddenWords, 200))
+        && (!('autoHideThreshold' in data) || (data.autoHideThreshold is number && data.autoHideThreshold >= 1 && data.autoHideThreshold <= 100))
+        && (!('maxAudioDurationSec' in data) || (data.maxAudioDurationSec is number && data.maxAudioDurationSec >= 15 && data.maxAudioDurationSec <= 600))
+        && (!('maxTextLength' in data) || (data.maxTextLength is number && data.maxTextLength >= 200 && data.maxTextLength <= 10000))
+        && (!('adFeedFrequency' in data) || (data.adFeedFrequency is number && data.adFeedFrequency >= 1 && data.adFeedFrequency <= 50))
+        && (!('adsEnabled' in data) || data.adsEnabled is bool)
+        && (!('adsensePubId' in data) || (data.adsensePubId is string && data.adsensePubId.size() <= 64))
+        && (!('adsenseSlotFeed' in data) || (data.adsenseSlotFeed is string && data.adsenseSlotFeed.size() <= 64))
+        && (!('adsenseSlotSidebar' in data) || (data.adsenseSlotSidebar is string && data.adsenseSlotSidebar.size() <= 64))
+        && (!('adsTxt' in data) || (data.adsTxt is string && data.adsTxt.size() <= 4000))
+        && (!('algoPersonalizedPct' in data) || (data.algoPersonalizedPct is number && data.algoPersonalizedPct >= 0 && data.algoPersonalizedPct <= 100))
+        && (!('algoDiscoveryPct' in data) || (data.algoDiscoveryPct is number && data.algoDiscoveryPct >= 0 && data.algoDiscoveryPct <= 100))
+        && (!('algoTrendingPct' in data) || (data.algoTrendingPct is number && data.algoTrendingPct >= 0 && data.algoTrendingPct <= 100))
+        && (!('algoVocalBonus' in data) || (data.algoVocalBonus is number && data.algoVocalBonus >= 0 && data.algoVocalBonus <= 100))
+        && (!('launchModeEnabled' in data) || data.launchModeEnabled is bool)
+        && (!('launchOnlineBaseline' in data) || (data.launchOnlineBaseline is number && data.launchOnlineBaseline >= 0 && data.launchOnlineBaseline <= 1000000))
+        && (!('launchListeningBaseline' in data) || (data.launchListeningBaseline is number && data.launchListeningBaseline >= 0 && data.launchListeningBaseline <= 1000000))
+        && (!('launchStoriesTodayBaseline' in data) || (data.launchStoriesTodayBaseline is number && data.launchStoriesTodayBaseline >= 0 && data.launchStoriesTodayBaseline <= 1000000))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidContactMessageCreate(data) {
+      return data.keys().hasAll(['email', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['email', 'message', 'status', 'createdAt'])
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 3000
+        && data.status == 'nouveau'
+        && data.createdAt == request.time;
+    }
+
+    function isValidContactMessageUpdate(data) {
+      return data.status in ['nouveau', 'traite', 'archive']
+        && data.email == existing().email
+        && data.message == existing().message
+        && data.createdAt == existing().createdAt;
+    }
+
+    function isValidBannedUser(data, uid) {
+      return data.keys().hasAll(['userId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'reason', 'bannedBy', 'createdAt'])
+        && data.userId == uid && isValidId(uid)
+        && data.reason is string && data.reason.size() <= 240
+        && (!('bannedBy' in data) || (data.bannedBy is string && data.bannedBy.size() <= 160))
+        && data.createdAt == request.time;
+    }
+
+    function isValidPresence(data) {
+      return data.keys().hasAll(['userId', 'mode', 'lang', 'updatedAt'])
+        && data.keys().hasOnly(['userId', 'mode', 'lang', 'updatedAt'])
+        && data.userId == request.auth.uid && isValidId(data.userId)
+        && data.mode in ['reading', 'listening']
+        && isValidLang(data.lang)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnalyticsMap(m, allowedKeys) {
+      return m is map && m.keys().hasOnly(allowedKeys);
+    }
+
+    function isValidAnalyticsFields(data, dateKey) {
+      return data.keys().hasAll(['date', 'pageViews', 'storyReads', 'audioPlays', 'shares', 'publishes', 'updatedAt'])
+        && data.keys().hasOnly(['date', 'pageViews', 'storyReads', 'audioPlays', 'shares', 'publishes', 'byLang', 'byCategory', 'updatedAt'])
+        && data.date == dateKey
+        && data.pageViews is number && data.pageViews >= 0
+        && data.storyReads is number && data.storyReads >= 0
+        && data.audioPlays is number && data.audioPlays >= 0
+        && data.shares is number && data.shares >= 0
+        && data.publishes is number && data.publishes >= 0
+        && (!('byLang' in data) || isValidAnalyticsMap(data.byLang, ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH']))
+        && (!('byCategory' in data) || isValidAnalyticsMap(data.byCategory, ['drole', 'triste', 'amour', 'famille', 'secrets', 'nuit', 'argent', 'travail']))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidAnalyticsStep(key) {
+      return incoming()[key] == existing()[key] || incoming()[key] == existing()[key] + 1;
+    }
+
+    function isValidAdminLog(data) {
+      return data.keys().hasAll(['action', 'target', 'details', 'adminEmail', 'createdAt'])
+        && data.keys().hasOnly(['action', 'target', 'details', 'adminEmail', 'createdAt'])
+        && data.action is string && data.action.size() >= 1 && data.action.size() <= 80
+        && data.target is string && data.target.size() <= 160
+        && data.details is string && data.details.size() <= 400
+        && data.adminEmail == request.auth.token.email
+        && data.createdAt == request.time;
     }
 
     // ─── Startup Connection Check ─────────────────────────────────────────
     match /test/connection {
       allow get: if true;
+    }
+
+    // ─── Admin Collection Group Reads (comments & reports queues) ─────────
+    match /{path=**}/comments/{commentId} {
+      allow list: if isAdmin();
+    }
+
+    match /{path=**}/reports/{reportId} {
+      allow list: if isAdmin();
     }
 
     // ─── Stories Collection ───────────────────────────────────────────────
@@ -217,8 +406,8 @@ service cloud.firestore {
       allow get: if isValidId(storyId) && (existing().isHidden == false || isOwner(existing().authorId) || isAdmin());
       allow list: if existing().isHidden == false || isAdmin();
 
-      // Signed-in users (including Anonymous Auth) can publish valid stories
-      allow create: if isSignedIn() && isValidId(storyId) && isValidStoryCreate(incoming());
+      // Signed-in, non-banned users can publish valid stories
+      allow create: if isSignedIn() && !isBanned() && isValidId(storyId) && isValidStoryCreate(incoming());
 
       // Action-based update wrapped in full validation helper
       allow update: if isValidId(storyId) && isValidStoryUpdate(storyId);
@@ -234,7 +423,7 @@ service cloud.firestore {
         allow list: if isValidId(storyId)
           && exists(/databases/$(database)/documents/stories/$(storyId))
           && (get(/databases/$(database)/documents/stories/$(storyId)).data.isHidden == false || isAdmin());
-        allow create: if isSignedIn() && isValidId(storyId) && isValidId(commentId)
+        allow create: if isSignedIn() && !isBanned() && isValidId(storyId) && isValidId(commentId)
           && isValidCommentCreate(incoming())
           && exists(/databases/$(database)/documents/stories/$(storyId))
           && get(/databases/$(database)/documents/stories/$(storyId)).data.isHidden == false;
@@ -268,8 +457,71 @@ service cloud.firestore {
     // ─── Private User Profile Preferences ─────────────────────────────────
     match /users/{userId} {
       allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
       allow create, update: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming());
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+    }
+
+    // ─── Global Site Configuration (public read, admin-only write) ────────
+    match /siteConfig/{configId} {
+      allow get: if configId == 'global';
+      allow list: if isAdmin();
+      allow create, update, delete: if isAdmin() && isValidId(configId)
+        && (request.method == 'delete' || isValidSiteConfig(incoming()));
+    }
+
+    // ─── Contact Messages (public create, admin-only read/update/delete) ───
+    match /contactMessages/{messageId} {
+      allow create: if isValidId(messageId) && isValidContactMessageCreate(incoming());
+      allow get, list: if isAdmin();
+      allow update: if isAdmin() && isValidId(messageId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && isValidContactMessageUpdate(incoming());
+      allow delete: if isAdmin() && isValidId(messageId);
+    }
+
+    // ─── Banned Users (owner/admin get, admin-only list/write) ─────────────
+    match /bannedUsers/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isAdmin() && isValidId(userId) && isValidBannedUser(incoming(), userId);
+      allow delete: if isAdmin() && isValidId(userId);
+    }
+
+    // ─── Presence Heartbeats (protected: owner write, admin list) ─────────
+    match /presence/{sessionId} {
+      allow get, delete: if isValidId(sessionId) && (isOwner(existing().userId) || isAdmin());
+      allow list: if isAdmin();
+      allow create, update: if isSignedIn() && isValidId(sessionId) && isValidPresence(incoming());
+    }
+
+    // ─── Daily Internal Analytics (admin read, controlled +1 writes) ──────
+    match /analyticsDaily/{dateKey} {
+      allow get, list: if isAdmin();
+      allow create: if isSignedIn()
+        && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidAnalyticsFields(incoming(), dateKey)
+        && incoming().pageViews <= 1
+        && incoming().storyReads <= 1
+        && incoming().audioPlays <= 1
+        && incoming().shares <= 1
+        && incoming().publishes <= 1;
+      allow update: if isSignedIn()
+        && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$')
+        && isValidAnalyticsFields(incoming(), dateKey)
+        && isValidAnalyticsStep('pageViews')
+        && isValidAnalyticsStep('storyReads')
+        && isValidAnalyticsStep('audioPlays')
+        && isValidAnalyticsStep('shares')
+        && isValidAnalyticsStep('publishes');
+      allow delete: if isAdmin() && dateKey.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // ─── Admin Audit Logs (admin-only) ────────────────────────────────────
+    match /adminLogs/{logId} {
+      allow get, list: if isAdmin();
+      allow create: if isAdmin() && isValidId(logId) && isValidAdminLog(incoming());
+      allow delete: if isAdmin() && isValidId(logId);
     }
   }
 }

@@ -1,12 +1,14 @@
 import React from 'react';
 import { ArrowRight, Heart, Pause, Play } from 'lucide-react';
 import { HERO_AVATARS } from '../data/stories';
-import { Story } from '../types';
+import { CATEGORY_MAP, Story } from '../types';
 import { formatCompact, formatDuration, formatNumberFR } from '../utils/audio';
 import { Waveform } from './Waveform';
 
 interface HeroProps {
   featuredStory: Story;
+  totalStories?: number;
+  langCount?: number;
   onlineCount: number;
   listeningCount: number;
   storiesToday: number;
@@ -23,6 +25,8 @@ interface HeroProps {
 
 export const Hero: React.FC<HeroProps> = ({
   featuredStory,
+  totalStories,
+  langCount = 6,
   onlineCount,
   listeningCount,
   storiesToday,
@@ -37,6 +41,10 @@ export const Hero: React.FC<HeroProps> = ({
   onOpenVocal,
 }) => {
   const duration = featuredStory.audioDurationSec || 47;
+  const featuredCategoryLabel = CATEGORY_MAP[featuredStory.category]?.label || featuredStory.category;
+  const featuredQuote = featuredStory.title.trim()
+    ? featuredStory.title.trim()
+    : featuredStory.text.trim().slice(0, 110);
 
   return (
     <section className="mx-auto max-w-[1260px] px-4 pt-6 pb-5 md:px-6 md:pt-8 md:pb-7">
@@ -81,14 +89,14 @@ export const Hero: React.FC<HeroProps> = ({
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 text-[13.5px] font-medium text-[#52484E] dark:text-zinc-300">
             <span>
               <strong className="font-display font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
-                128 473
+                {formatNumberFR(totalStories ?? 0)}
               </strong>{' '}
               histoires
             </span>
             <span className="h-3.5 w-[1px] bg-[#E2CFD9] dark:bg-white/20" aria-hidden="true" />
             <span>
               <strong className="font-display font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
-                4
+                {langCount}
               </strong>{' '}
               langues
             </span>
@@ -119,9 +127,9 @@ export const Hero: React.FC<HeroProps> = ({
               <span>
                 Lu par{' '}
                 <strong className="font-semibold tabular-nums text-[#0A0A0A] dark:text-white">
-                  {Math.floor(onlineCount / 1000)}k
+                  {onlineCount >= 1000 ? `${Math.floor(onlineCount / 1000)}k` : formatNumberFR(onlineCount)}
                 </strong>{' '}
-                personnes en direct
+                personne{onlineCount > 1 ? 's' : ''} en direct
               </span>
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
             </span>
@@ -147,8 +155,8 @@ export const Hero: React.FC<HeroProps> = ({
               <span className="text-[11px] font-semibold text-zinc-400">{featuredStory.lang}</span>
             </div>
 
-            <blockquote className="relative mt-4 font-display text-[20px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:text-[22px]">
-              &ldquo;J&apos;ai jamais dit à personne que je pleurais encore pour lui...&rdquo;
+            <blockquote className="relative mt-4 line-clamp-3 font-display text-[20px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:text-[22px]">
+              &ldquo;{featuredQuote}&rdquo;
             </blockquote>
 
             {/* Embedded dark waveform player */}
@@ -184,7 +192,7 @@ export const Hero: React.FC<HeroProps> = ({
                 </span>
                 <span className="mt-0.5 inline-flex items-center gap-1 text-[#FF6B9D]">
                   <Heart className="h-3 w-3 fill-[#FF2E7A] text-[#FF2E7A]" />
-                  {formatCompact(featuredStory.reactions.love + featuredStory.meTooCount + 340)}
+                  {formatCompact(featuredStory.reactions.love + featuredStory.meTooCount)}
                 </span>
               </div>
             </div>
@@ -204,7 +212,7 @@ export const Hero: React.FC<HeroProps> = ({
                   ))}
                 </div>
                 <span className="text-[12px] text-zinc-300">
-                  {featuredStory.author} • {featuredStory.createdAtLabel} • Amour
+                  {featuredStory.author} • {featuredStory.createdAtLabel} • {featuredCategoryLabel}
                 </span>
               </div>
 

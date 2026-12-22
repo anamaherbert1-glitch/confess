@@ -1,0 +1,483 @@
+import {
+  collection,
+  collectionGroup,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  increment,
+  limit,
+  orderBy,
+  query,
+  serverTimestamp,
+  setDoc,
+  Timestamp,
+  updateDoc,
+} from 'firebase/firestore';
+import { auth, db, handleFirestoreError, OperationType } from '../firebase';
+import { LanguageCode, Story, StoryCategory } from '../types';
+import { formatRelativeTimeFR } from './storiesService';
+
+export const CONTACT_COLLECTION = 'contactMessages';
+export const BANNED_COLLECTION = 'bannedUsers';
+export const PRESENCE_COLLECTION = 'presence';
+export const ANALYTICS_COLLECTION = 'analyticsDaily';
+export const ADMIN_LOGS_COLLECTION = 'adminLogs';
+
+export interface AdminCommentItem {
+  id: string;
+  storyId: string;
+  author: string;
+  authorId: string;
+  avatarGradient: string;
+  text: string;
+  createdAtLabel: string;
+  createdAtMs: number;
+}
+
+export interface AdminReportItem {
+  id: string;
+  storyId: string;
+  userId: string;
+  reason: string;
+  createdAtLabel: string;
+  createdAtMs: number;
+}
+
+export interface ContactMessageItem {
+  id: string;
+  email: string;
+  message: string;
+  status: 'nouveau' | 'traite' | 'archive';
+  createdAtLabel: string;
+  createdAtMs: number;
+}
+
+export interface BannedUserItem {
+  userId: string;
+  reason: string;
+  bannedBy: string;
+  createdAtLabel: string;
+  createdAtMs: number;
+}
+
+export interface AdminUserSummary {
+  uid: string;
+  pseudo: string;
+  avatarGradient: string;
+  onboardingCompleted: boolean;
+  langue: string;
+  lastActiveMs: number;
+  lastActiveLabel: string;
+  isBanned: boolean;
+}
+
+export interface AnalyticsDailyDoc {
+  date: string;
+  pageViews: number;
+  storyReads: number;
+  audioPlays: number;
+  shares: number;
+  publishes: number;
+  byLang: Record<string, number>;
+  byCategory: Record<string, number>;
+}
+
+export interface AdminLogItem {
+  id: string;
+  action: string;
+  target: string;
+  details: string;
+  adminEmail: string;
+  createdAtLabel: string;
+  createdAtMs: number;
+}
+
+export interface PresenceSnapshot {
+  onlineCount: number;
+  listeningCount: number;
+}
+
+// ── Public helpers: Contact, Ban check, Presence, Analytics ─────────────────
+
+export async function submitContactMessage(email: string, message: string): Promise<void> {
+  const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+  const path = `${CONTACT_COLLECTION}/${id}`;
+  try {
+    await setDoc(doc(db, CONTACT_COLLECTION, id), {
+      email: email.trim().slice(0, 160),
+      message: message.trim().slice(0, 3000),
+      status: 'nouveau',
+      createdAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function checkIsUserBanned(uid: string): Promise<boolean> {
+  try {
+    const snap = await getDoc(doc(db, BANNED_COLLECTION, uid));
+    return snap.exists();
+  } catch {
+    return false;
+  }
+}
+
+const SESSION_KEY = 'confess_presence_session_v1';
+function getOrCreateSessionId(): string {
+  try {
+    const existing = sessionStorage.getItem(SESSION_KEY);
+    if (existing && /^[a-zA-Z0-9_-]{4,64}$/.test(existing)) return existing;
+    const next = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+    sessionStorage.setItem(SESSION_KEY, next);
+    return next;
+  } catch {
+    return `s_${Date.now().toString(36)}`;
+  }
+}
+
+export async function touchPresenceSession(
+  mode: 'reading' | 'listening',
+  lang: LanguageCode
+): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  const sessionId = getOrCreateSessionId();
+  try {
+    await setDoc(doc(db, PRESENCE_COLLECTION, sessionId), {
+      userId: uid,
+      mode,
+      lang,
+      updatedAt: serverTimestamp(),
+    });
+  } catch {
+    // Non-blocking heartbeat
+  }
+}
+
+export function getTodayDateKey(): string {
+  const now = new Date();
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(now.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export type AnalyticsEventType =
+  | 'pageViews'
+  | 'storyReads'
+  | 'audioPlays'
+  | 'shares'
+  | 'publishes';
+
+export async function trackAnalyticsEvent(
+  event: AnalyticsEventType,
+  lang?: LanguageCode,
+  category?: StoryCategory
+): Promise<void> {
+  if (!auth.currentUser) return;
+  const dateKey = getTodayDateKey();
+  const ref = doc(db, ANALYTICS_COLLECTION, dateKey);
+  try {
+    const payload: Record<string, unknown> = {
+      date: dateKey,
+      pageViews: increment(event === 'pageViews' ? 1 : 0),
+      storyReads: increment(event === 'storyReads' ? 1 : 0),
+      audioPlays: increment(event === 'audioPlays' ? 1 : 0),
+      shares: increment(event === 'shares' ? 1 : 0),
+      publishes: increment(event === 'publishes' ? 1 : 0),
+      updatedAt: serverTimestamp(),
+    };
+    if (lang) {
+      payload.byLang = { [lang]: increment(1) };
+    }
+    if (category) {
+      payload.byCategory = { [category]: increment(1) };
+    }
+    await setDoc(ref, payload, { merge: true });
+  } catch {
+    // Non-blocking internal analytics
+  }
+}
+
+// ── Admin-only operations ───────────────────────────────────────────────────
+
+export async function logAdminAction(
+  action: string,
+  target: string,
+  details: string
+): Promise<void> {
+  const email = auth.currentUser?.email;
+  if (!email) return;
+  const id = `log_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
+  try {
+    await setDoc(doc(db, ADMIN_LOGS_COLLECTION, id), {
+      action: action.slice(0, 80),
+      target: target.slice(0, 160),
+      details: details.slice(0, 400),
+      adminEmail: email.slice(0, 160),
+      createdAt: serverTimestamp(),
+    });
+  } catch {
+    // Keep moderation smooth even if log write fails transiently
+  }
+}
+
+export async function adminFetchLogs(maxItems = 80): Promise<AdminLogItem[]> {
+  const q = query(
+    collection(db, ADMIN_LOGS_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(maxItems)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => {
+    const data = d.data();
+    const ts = data.createdAt as Timestamp | undefined;
+    const date = ts?.toDate ? ts.toDate() : new Date();
+    return {
+      id: d.id,
+      action: String(data.action || ''),
+      target: String(data.target || ''),
+      details: String(data.details || ''),
+      adminEmail: String(data.adminEmail || ''),
+      createdAtLabel: formatRelativeTimeFR(date),
+      createdAtMs: date.getTime(),
+    };
+  });
+}
+
+export async function adminUpdateStoryCategory(
+  storyId: string,
+  category: StoryCategory,
+  detectedCategoryLabel: string
+): Promise<void> {
+  await updateDoc(doc(db, 'stories', storyId), {
+    category,
+    detectedCategory: detectedCategoryLabel.slice(0, 40),
+  });
+}
+
+export async function adminFetchStoryReports(storyId: string): Promise<AdminReportItem[]> {
+  try {
+    const q = query(collection(db, 'stories', storyId, 'reports'), limit(50));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        const ts = data.createdAt as Timestamp | undefined;
+        const date = ts?.toDate ? ts.toDate() : new Date();
+        return {
+          id: d.id,
+          storyId,
+          userId: String(data.userId || d.id),
+          reason: String(data.reason || 'Contenu inapproprié'),
+          createdAtLabel: formatRelativeTimeFR(date),
+          createdAtMs: date.getTime(),
+        };
+      })
+      .sort((a, b) => b.createdAtMs - a.createdAtMs);
+  } catch {
+    return [];
+  }
+}
+
+export async function adminFetchLatestComments(
+  storiesFallback: Story[],
+  maxItems = 80
+): Promise<AdminCommentItem[]> {
+  try {
+    const q = query(
+      collectionGroup(db, 'comments'),
+      orderBy('createdAt', 'desc'),
+      limit(maxItems)
+    );
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => {
+      const data = d.data();
+      const ts = data.createdAt as Timestamp | undefined;
+      const date = ts?.toDate ? ts.toDate() : new Date();
+      const parentStoryId = d.ref.parent.parent?.id || '';
+      return {
+        id: d.id,
+        storyId: parentStoryId,
+        author: String(data.author || 'Anonyme'),
+        authorId: String(data.authorId || ''),
+        avatarGradient: String(
+          data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+        ),
+        text: String(data.text || ''),
+        createdAtLabel: formatRelativeTimeFR(date),
+        createdAtMs: date.getTime(),
+      };
+    });
+  } catch {
+    // Fallback if collectionGroup composite index is not ready yet: pull from top 15 stories
+    const out: AdminCommentItem[] = [];
+    const slice = storiesFallback.slice(0, 15);
+    await Promise.all(
+      slice.map(async (s) => {
+        try {
+          const snap = await getDocs(query(collection(db, 'stories', s.id, 'comments'), limit(20)));
+          snap.docs.forEach((d) => {
+            const data = d.data();
+            const ts = data.createdAt as Timestamp | undefined;
+            const date = ts?.toDate ? ts.toDate() : new Date();
+            out.push({
+              id: d.id,
+              storyId: s.id,
+              author: String(data.author || 'Anonyme'),
+              authorId: String(data.authorId || ''),
+              avatarGradient: String(
+                data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+              ),
+              text: String(data.text || ''),
+              createdAtLabel: formatRelativeTimeFR(date),
+              createdAtMs: date.getTime(),
+            });
+          });
+        } catch {
+          // skip
+        }
+      })
+    );
+    return out.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, maxItems);
+  }
+}
+
+export async function adminFetchContactMessages(maxItems = 100): Promise<ContactMessageItem[]> {
+  const q = query(
+    collection(db, CONTACT_COLLECTION),
+    orderBy('createdAt', 'desc'),
+    limit(maxItems)
+  );
+  const snap = await getDocs(q);
+  return snap.docs.map((d) => {
+    const data = d.data();
+    const ts = data.createdAt as Timestamp | undefined;
+    const date = ts?.toDate ? ts.toDate() : new Date();
+    const st = data.status === 'traite' || data.status === 'archive' ? data.status : 'nouveau';
+    return {
+      id: d.id,
+      email: String(data.email || ''),
+      message: String(data.message || ''),
+      status: st,
+      createdAtLabel: formatRelativeTimeFR(date),
+      createdAtMs: date.getTime(),
+    };
+  });
+}
+
+export async function adminUpdateContactStatus(
+  id: string,
+  status: 'nouveau' | 'traite' | 'archive'
+): Promise<void> {
+  await updateDoc(doc(db, CONTACT_COLLECTION, id), { status });
+}
+
+export async function adminDeleteContactMessage(id: string): Promise<void> {
+  await deleteDoc(doc(db, CONTACT_COLLECTION, id));
+}
+
+export async function adminFetchBannedUsers(): Promise<BannedUserItem[]> {
+  const snap = await getDocs(query(collection(db, BANNED_COLLECTION), limit(200)));
+  return snap.docs
+    .map((d) => {
+      const data = d.data();
+      const ts = data.createdAt as Timestamp | undefined;
+      const date = ts?.toDate ? ts.toDate() : new Date();
+      return {
+        userId: d.id,
+        reason: String(data.reason || 'Non-respect des règles'),
+        bannedBy: String(data.bannedBy || ''),
+        createdAtLabel: formatRelativeTimeFR(date),
+        createdAtMs: date.getTime(),
+      };
+    })
+    .sort((a, b) => b.createdAtMs - a.createdAtMs);
+}
+
+export async function adminBanUser(userId: string, reason: string): Promise<void> {
+  const email = auth.currentUser?.email || 'admin';
+  await setDoc(doc(db, BANNED_COLLECTION, userId), {
+    userId,
+    reason: reason.trim().slice(0, 240) || 'Non-respect des règles',
+    bannedBy: email.slice(0, 160),
+    createdAt: serverTimestamp(),
+  });
+}
+
+export async function adminUnbanUser(userId: string): Promise<void> {
+  await deleteDoc(doc(db, BANNED_COLLECTION, userId));
+}
+
+export async function adminFetchUsers(bannedSet: Set<string>, maxItems = 200): Promise<AdminUserSummary[]> {
+  const snap = await getDocs(query(collection(db, 'users'), limit(maxItems)));
+  return snap.docs
+    .map((d) => {
+      const data = d.data();
+      const ts = data.updatedAt as Timestamp | undefined;
+      const taste = (data.userTaste || {}) as Record<string, unknown>;
+      const tasteActive = Number(taste.lastActiveAt || 0);
+      const docUpdated = ts?.toDate ? ts.toDate().getTime() : 0;
+      const lastActiveMs = Math.max(tasteActive, docUpdated);
+      return {
+        uid: d.id,
+        pseudo: String(data.pseudo || ''),
+        avatarGradient: String(
+          data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+        ),
+        onboardingCompleted: Boolean(taste.onboardingCompleted),
+        langue: typeof taste.langue === 'string' ? taste.langue.toUpperCase() : 'FR',
+        lastActiveMs,
+        lastActiveLabel: lastActiveMs > 0 ? formatRelativeTimeFR(new Date(lastActiveMs)) : '—',
+        isBanned: bannedSet.has(d.id),
+      };
+    })
+    .sort((a, b) => b.lastActiveMs - a.lastActiveMs);
+}
+
+export async function adminFetchPresence(): Promise<PresenceSnapshot> {
+  try {
+    const snap = await getDocs(query(collection(db, PRESENCE_COLLECTION), limit(300)));
+    const cutoff = Date.now() - 5 * 60 * 1000; // active in last 5 minutes
+    let onlineCount = 0;
+    let listeningCount = 0;
+    snap.docs.forEach((d) => {
+      const data = d.data();
+      const ts = data.updatedAt as Timestamp | undefined;
+      const ms = ts?.toDate ? ts.toDate().getTime() : 0;
+      if (ms >= cutoff) {
+        onlineCount += 1;
+        if (data.mode === 'listening') listeningCount += 1;
+      }
+    });
+    return { onlineCount, listeningCount };
+  } catch {
+    return { onlineCount: 0, listeningCount: 0 };
+  }
+}
+
+export async function adminFetchAnalyticsDaily(maxDays = 90): Promise<AnalyticsDailyDoc[]> {
+  try {
+    const q = query(collection(db, ANALYTICS_COLLECTION), orderBy('date', 'desc'), limit(maxDays));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => {
+        const data = d.data();
+        return {
+          date: String(data.date || d.id),
+          pageViews: Number(data.pageViews || 0),
+          storyReads: Number(data.storyReads || 0),
+          audioPlays: Number(data.audioPlays || 0),
+          shares: Number(data.shares || 0),
+          publishes: Number(data.publishes || 0),
+          byLang: (data.byLang || {}) as Record<string, number>,
+          byCategory: (data.byCategory || {}) as Record<string, number>,
+        };
+      })
+      .sort((a, b) => a.date.localeCompare(b.date));
+  } catch {
+    return [];
+  }
+}

@@ -439,13 +439,14 @@ export async function addCommentInFirestore(
 export async function reportStoryInFirestore(
   storyId: string,
   currentReportsCount: number,
-  reason = 'Contenu inapproprié'
+  reason = 'Contenu inapproprié',
+  autoHideThreshold = 5
 ): Promise<{ autoHidden: boolean }> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Connexion requise.');
   const storyRef = doc(db, STORIES_COLLECTION, storyId);
   const reportRef = doc(db, STORIES_COLLECTION, storyId, 'reports', uid);
-  const willHide = currentReportsCount + 1 >= 5;
+  const willHide = currentReportsCount + 1 >= Math.max(1, autoHideThreshold);
 
   const batch = writeBatch(db);
   batch.set(reportRef, {
@@ -488,9 +489,30 @@ export async function saveUserProfileInFirestore(
   }
 }
 
+export async function saveUserTasteInFirestore(userTaste: Record<string, unknown>): Promise<void> {
+  const uid = auth.currentUser?.uid;
+  if (!uid) return;
+  try {
+    await setDoc(
+      doc(db, USERS_COLLECTION, uid),
+      {
+        userTaste,
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    console.warn('userTaste sync skipped:', error);
+  }
+}
+
 export async function loadUserProfileFromFirestore(
   uid: string
-): Promise<{ pseudo: string; avatarGradient: string } | null> {
+): Promise<{
+  pseudo: string;
+  avatarGradient: string;
+  userTaste?: Record<string, unknown> | null;
+} | null> {
   try {
     const snap = await getDoc(doc(db, USERS_COLLECTION, uid));
     if (!snap.exists()) return null;
@@ -498,6 +520,10 @@ export async function loadUserProfileFromFirestore(
     return {
       pseudo: String(data.pseudo || ''),
       avatarGradient: String(data.avatarGradient || ''),
+      userTaste:
+        data.userTaste && typeof data.userTaste === 'object'
+          ? (data.userTaste as Record<string, unknown>)
+          : null,
     };
   } catch {
     return null;

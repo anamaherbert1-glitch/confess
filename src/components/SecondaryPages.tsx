@@ -17,6 +17,7 @@ import {
   UserRound,
 } from 'lucide-react';
 import { LIVE_COMMUNITY_EVENTS } from '../data/stories';
+import { submitContactMessage } from '../services/adminService';
 import { subscribeStoryComments } from '../services/storiesService';
 import {
   AVATAR_GRADIENTS,
@@ -874,6 +875,8 @@ export const LegalPage: React.FC<{
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
   return (
     <div className="mx-auto max-w-[780px] px-4 py-6 md:px-6 md:py-10">
@@ -963,17 +966,31 @@ export const LegalPage: React.FC<{
               </div>
             ) : (
               <form
-                onSubmit={(e) => {
+                onSubmit={async (e) => {
                   e.preventDefault();
-                  if (!email.trim() || !msg.trim()) return;
-                  setSent(true);
-                  onNotify('Message envoyé avec succès');
+                  if (!email.trim() || !msg.trim() || submitting) return;
+                  setSubmitError(null);
+                  setSubmitting(true);
+                  try {
+                    await submitContactMessage(email, msg);
+                    setSent(true);
+                    setEmail('');
+                    setMsg('');
+                    onNotify('Message envoyé avec succès');
+                  } catch {
+                    setSubmitError(
+                      "Impossible d'envoyer le message pour le moment. Réessaie dans un instant."
+                    );
+                  } finally {
+                    setSubmitting(false);
+                  }
                 }}
                 className="mt-5 space-y-4"
               >
                 <input
                   type="email"
                   required
+                  maxLength={160}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="Ton adresse e-mail"
@@ -982,16 +999,23 @@ export const LegalPage: React.FC<{
                 <textarea
                   required
                   rows={4}
+                  maxLength={3000}
                   value={msg}
                   onChange={(e) => setMsg(e.target.value)}
                   placeholder="Explique-nous comment nous pouvons t'aider..."
                   className="w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[14px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
                 />
+                {submitError && (
+                  <p className="rounded-[12px] bg-[#FFE6F0] px-3.5 py-2 text-[12.5px] font-semibold text-[#C81255] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
+                    {submitError}
+                  </p>
+                )}
                 <button
                   type="submit"
-                  className="bg-pink-gradient shadow-pink-btn rounded-full px-6 py-3 text-[14px] font-bold text-white"
+                  disabled={submitting}
+                  className="bg-pink-gradient shadow-pink-btn rounded-full px-6 py-3 text-[14px] font-bold text-white disabled:opacity-60"
                 >
-                  Envoyer le message
+                  {submitting ? 'Envoi en cours...' : 'Envoyer le message'}
                 </button>
               </form>
             )}
@@ -1026,9 +1050,6 @@ export const Footer: React.FC<{ onNavigate: (path: string) => void }> = ({ onNav
         </button>
         <button type="button" onClick={() => onNavigate('/contact')} className="hover:text-[#FF2E7A]">
           Contact
-        </button>
-        <button type="button" onClick={() => onNavigate('/admin')} className="hover:text-[#FF2E7A]">
-          Admin
         </button>
         <a href="/sitemap.xml" className="hover:text-[#FF2E7A]">
           Sitemap
