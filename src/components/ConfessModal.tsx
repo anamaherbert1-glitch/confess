@@ -320,7 +320,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
       aria-modal="true"
       aria-labelledby="confess-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full flex-col overflow-hidden rounded-t-[26px] border border-[#F3E4EC] bg-white shadow-2xl sm:max-w-[600px] sm:rounded-[26px] dark:border-white/15 dark:bg-[#141018]">
+      <div className="flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-[26px] border border-[#F3E4EC] bg-white shadow-2xl sm:max-w-[600px] sm:rounded-[26px] dark:border-white/15 dark:bg-[#141018]">
         {/* Fixed Header */}
         <div className="flex shrink-0 items-start justify-between gap-3 border-b border-[#F4E6ED] px-5 pb-3.5 pt-5 sm:px-6 dark:border-white/10">
           <div>
@@ -360,7 +360,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               onChange={(e) => setTitle(e.target.value)}
               maxLength={120}
               placeholder="Ex. J'ai jamais osé lui avouer..."
-              className="mt-1.5 w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-2.5 text-[14px] text-[#0A0A0A] placeholder:text-[#96868F] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
+              className="mt-1.5 w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-2.5 text-[16px] text-[#0A0A0A] placeholder:text-[#96868F] focus:border-[#FF2E7A] focus:outline-none sm:text-[14px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
             />
           </div>
 
@@ -436,7 +436,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               rows={5}
               maxLength={Math.max(100, effectiveMaxTextLen - 1)}
               placeholder="Vide ton sac. Ici personne ne te juge..."
-              className="mt-1.5 w-full resize-none rounded-[16px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[14.5px] leading-relaxed text-[#0A0A0A] placeholder:text-[#96868F] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
+              className="mt-1.5 w-full resize-none rounded-[16px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[16px] leading-relaxed text-[#0A0A0A] placeholder:text-[#96868F] focus:border-[#FF2E7A] focus:outline-none sm:text-[14.5px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
             />
             <div className="mt-1 text-right text-[11px] tabular-nums text-[#8E7D86] dark:text-zinc-500">
               {text.length} / {effectiveMaxTextLen - 1}
@@ -589,14 +589,14 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               onChange={(e) => setCustomPseudo(e.target.value)}
               maxLength={32}
               placeholder="Ton pseudo (ex. LuneCalme)"
-              className="w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-2 text-[13.5px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
+              className="w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-2.5 text-[16px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none sm:py-2 sm:text-[13.5px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
             />
           )}
 
           </div>
 
           {/* Fixed Footer: Live classification + Publish button always visible without scrolling */}
-          <div className="shrink-0 space-y-2.5 border-t border-[#F4E6ED] bg-white px-5 py-3.5 sm:px-6 dark:border-white/10 dark:bg-[#141018]">
+          <div className="shrink-0 space-y-2.5 border-t border-[#F4E6ED] bg-white px-5 pb-[max(0.875rem,env(safe-area-inset-bottom))] pt-3.5 sm:px-6 sm:py-3.5 dark:border-white/10 dark:bg-[#141018]">
             {hasDraft && (
               <div
                 aria-live="polite"

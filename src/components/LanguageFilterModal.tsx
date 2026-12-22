@@ -32,7 +32,7 @@ export const LanguageFilterModal: React.FC<LanguageFilterModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full rounded-t-[24px] border border-[#F3E4EC] bg-white p-5 shadow-2xl sm:max-w-[440px] sm:rounded-[24px] dark:border-white/15 dark:bg-[#141018]"
+        className="w-full rounded-t-[24px] border border-[#F3E4EC] bg-white p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl sm:max-w-[440px] sm:rounded-[24px] sm:pb-5 dark:border-white/15 dark:bg-[#141018]"
       >
         <div className="flex items-center justify-between">
           <h2 className="font-display text-[18px] font-extrabold text-[#0A0A0A] dark:text-white">

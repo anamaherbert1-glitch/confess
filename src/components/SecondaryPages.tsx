@@ -726,19 +726,19 @@ export const StoryDetailPage: React.FC<{
               onChange={(e) => setCommentInput(e.target.value)}
               maxLength={1000}
               placeholder="Écrire un commentaire..."
-              className="min-w-0 flex-1 rounded-full border border-[#EED8E3] bg-white px-3.5 py-2 text-[13px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#141018] dark:text-white dark:placeholder:text-zinc-500"
+              className="min-w-0 flex-1 rounded-full border border-[#EED8E3] bg-white px-3.5 py-2.5 text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:border-[#FF2E7A] focus:outline-none sm:py-2 sm:text-[13px] dark:border-white/15 dark:bg-[#141018] dark:text-white dark:placeholder:text-zinc-500"
             />
             <button
               type="submit"
               aria-label="Envoyer le commentaire"
-              className="bg-pink-gradient shadow-pink-btn flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white transition-transform hover:scale-105 active:scale-95"
+              className="bg-pink-gradient shadow-pink-btn flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white transition-transform hover:scale-105 active:scale-95 sm:h-9 sm:w-9"
             >
               <Send className="h-3.5 w-3.5" />
             </button>
           </form>
 
           {/* Clean hairline-separated comment list, scrollable without making the page tall */}
-          <div className="max-h-[420px] divide-y divide-[#F0DCE6] overflow-y-auto pr-1 lg:max-h-[calc(100vh-225px)] dark:divide-white/10">
+          <div className="max-h-[360px] divide-y divide-[#F0DCE6] overflow-y-auto pr-1 lg:max-h-[calc(100vh-225px)] dark:divide-white/10">
             {loadingComments ? (
               <p className="py-6 text-center text-[13px] text-[#7D6E76] dark:text-zinc-400">
                 Chargement des commentaires...

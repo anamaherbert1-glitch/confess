@@ -26,7 +26,7 @@ export const CookieBanner: React.FC<CookieBannerProps> = ({
       role="dialog"
       aria-live="polite"
       aria-label={copy.title}
-      className="fixed inset-x-3 bottom-[76px] z-50 mx-auto max-w-[680px] rounded-[20px] border border-[#F0DCE6] bg-white/95 p-4 shadow-[0_18px_45px_-16px_rgba(10,10,10,0.28)] backdrop-blur-md md:bottom-5 md:px-5 md:py-4 dark:border-white/15 dark:bg-[#141018]/95"
+      className="fixed inset-x-3 bottom-[calc(74px+env(safe-area-inset-bottom,0px))] z-50 mx-auto max-w-[680px] rounded-[20px] border border-[#F0DCE6] bg-white/95 p-4 shadow-[0_18px_45px_-16px_rgba(10,10,10,0.28)] backdrop-blur-md md:bottom-5 md:px-5 md:py-4 dark:border-white/15 dark:bg-[#141018]/95"
     >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-3">

@@ -75,7 +75,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       </div>
 
-      <div className="mx-auto flex h-16 max-w-[1260px] items-center justify-between gap-3 px-4 md:h-[68px] md:px-6">
+      <div className="mx-auto flex h-[58px] max-w-[1260px] items-center justify-between gap-2.5 px-3.5 md:h-[68px] md:gap-3 md:px-6">
         <BrandLogo onClick={() => onNavigate('/')} />
 
         {/* Desktop center nav */}
@@ -126,18 +126,18 @@ export const Header: React.FC<HeaderProps> = ({
             type="button"
             onClick={() => onToggleSearch(!searchOpen)}
             aria-label="Rechercher une histoire"
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1A1A] transition-colors hover:bg-[#FCECF3] dark:text-zinc-200 dark:hover:bg-white/10"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1A1A1A] transition-colors hover:bg-[#FCECF3] active:scale-95 md:h-9 md:w-9 dark:text-zinc-200 dark:hover:bg-white/10"
           >
-            <Search className="h-[18px] w-[18px]" />
+            <Search className="h-[19px] w-[19px] md:h-[18px] md:w-[18px]" />
           </button>
 
           <button
             type="button"
             onClick={onToggleDarkMode}
             aria-label={darkMode ? 'Passer en mode clair' : 'Passer en mode nuit'}
-            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1A1A] transition-colors hover:bg-[#FCECF3] dark:text-zinc-200 dark:hover:bg-white/10"
+            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-[#1A1A1A] transition-colors hover:bg-[#FCECF3] active:scale-95 md:h-9 md:w-9 dark:text-zinc-200 dark:hover:bg-white/10"
           >
-            {darkMode ? <Sun className="h-[18px] w-[18px]" /> : <Moon className="h-[18px] w-[18px]" />}
+            {darkMode ? <Sun className="h-[19px] w-[19px] md:h-[18px] md:w-[18px]" /> : <Moon className="h-[19px] w-[19px] md:h-[18px] md:w-[18px]" />}
           </button>
 
           <button
@@ -172,7 +172,7 @@ export const Header: React.FC<HeaderProps> = ({
               onChange={(e) => onSearchChange(e.target.value)}
               autoFocus
               placeholder="Rechercher une émotion, un mot..."
-              className="w-full bg-transparent text-[14px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none dark:text-white dark:placeholder:text-zinc-500"
+              className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none sm:text-[14px] dark:text-white dark:placeholder:text-zinc-500"
             />
             {searchQuery && (
               <button

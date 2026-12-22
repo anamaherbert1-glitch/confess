@@ -1591,7 +1591,7 @@ export default function App() {
           </div>
         )}
 
-      <main className={isAdminRoute ? '' : activeStory ? 'pb-20 md:pb-24' : 'pb-6'}>
+      <main className={isAdminRoute ? '' : activeStory ? 'pb-[148px] md:pb-24' : 'pb-[82px] md:pb-6'}>
         {route.page === 'home' && (
           <>
             <Hero
@@ -1626,12 +1626,12 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Rechercher une émotion, un mot..."
-                  className="w-full bg-transparent text-[13.5px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none dark:text-white"
+                  className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none sm:text-[13.5px] dark:text-white"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-3">
-                <div className="no-scrollbar flex flex-1 items-center gap-2 overflow-x-auto py-1">
+              <div className="flex items-center justify-between gap-2 md:gap-3">
+                <div className="no-scrollbar touch-scroll-x flex flex-1 snap-x items-center gap-2 overflow-x-auto py-1">
                   {CATEGORIES.map((cat) => {
                     const active = selectedCategory === cat.id;
                     return (
@@ -1663,7 +1663,7 @@ export default function App() {
                             learnTaste('rubriqueClick', undefined, tasteCat);
                           }
                         }}
-                        className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-bold transition-all active:scale-95 ${
+                        className={`inline-flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-bold transition-all active:scale-95 ${
                           active
                             ? 'bg-[#0A0A0A] text-white shadow-sm dark:bg-[#FF2E7A] dark:text-white'
                             : 'border border-[#EFE0E8] bg-white text-[#3F373B] hover:border-[#FF6B9D] hover:text-[#0A0A0A] dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-300 dark:hover:text-white'
@@ -1675,6 +1675,22 @@ export default function App() {
                     );
                   })}
                 </div>
+
+                <button
+                  type="button"
+                  onClick={() => setLangModalOpen(true)}
+                  aria-label={
+                    selectedLang === 'ALL' ? 'Filtrer par langue' : `Langue : ${selectedLang}`
+                  }
+                  className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-bold transition-all active:scale-95 md:hidden ${
+                    selectedLang !== 'ALL'
+                      ? 'border-[#FF2E7A] bg-[#FFF0F6] text-[#D8155E] dark:bg-[#3A1427] dark:text-[#FF8BB4]'
+                      : 'border-[#EFE0E8] bg-white text-[#0A0A0A] dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-200'
+                  }`}
+                >
+                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                  <span>{selectedLang === 'ALL' ? 'Langue' : selectedLang}</span>
+                </button>
 
                 <button
                   type="button"
@@ -1693,7 +1709,7 @@ export default function App() {
             <div className="mx-auto mt-5 grid max-w-[1260px] grid-cols-1 gap-6 px-4 md:px-6 lg:grid-cols-[1fr_336px]">
               <div className="min-w-0">
                 {/* 4 Clickable Language Blocks */}
-                <div className="no-scrollbar mb-5 grid grid-flow-col auto-cols-[185px] gap-3 overflow-x-auto pb-1 sm:grid-flow-row sm:auto-cols-auto sm:grid-cols-2 md:grid-cols-4">
+                <div className="no-scrollbar touch-scroll-x mb-5 grid auto-cols-[176px] grid-flow-col snap-x snap-mandatory gap-3 overflow-x-auto pb-1 sm:auto-cols-auto sm:grid-flow-row sm:snap-none sm:grid-cols-2 md:grid-cols-4">
                   {HEADER_LANGUAGES.map((code) => {
                     const meta = LANGUAGE_META[code];
                     const active = selectedLang === code;
@@ -1702,7 +1718,7 @@ export default function App() {
                         key={code}
                         type="button"
                         onClick={() => handleSelectLangBlock(code)}
-                        className={`group flex items-center justify-between gap-2 rounded-[18px] border px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 ${
+                        className={`group flex snap-start items-center justify-between gap-2 rounded-[18px] border px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
                           active
                             ? 'border-[#FF2E7A] bg-[#FFF0F6] shadow-pink-soft dark:bg-[#2F1322]'
                             : 'border-[#F3E4EC] bg-white shadow-pink-soft hover:border-[#FF8BB4] dark:border-white/10 dark:bg-[#141018]'

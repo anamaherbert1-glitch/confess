@@ -182,7 +182,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       ref={cardRef}
       id={`story-${story.id}`}
       dir={langInfo.dir === 'rtl' ? 'rtl' : 'ltr'}
-      className="animate-fade-up rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] dark:border-white/10 dark:bg-[#141018]"
+      className="animate-fade-up rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] sm:p-5 dark:border-white/10 dark:bg-[#141018]"
     >
       {/* Subtle transparent recommendation badge */}
       {reasonBadge && (
@@ -215,9 +215,9 @@ export const StoryCard: React.FC<StoryCardProps> = ({
             onShare(story);
           }}
           aria-label="Partager l'histoire"
-          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-[#8B7B84] transition-colors hover:bg-[#FFF0F6] hover:text-[#FF2E7A] dark:text-zinc-400 dark:hover:bg-white/10"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#8B7B84] transition-colors hover:bg-[#FFF0F6] hover:text-[#FF2E7A] active:scale-95 sm:h-8 sm:w-8 dark:text-zinc-400 dark:hover:bg-white/10"
         >
-          <Share2 className="h-3.5 w-3.5" />
+          <Share2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </button>
       </div>
 
@@ -360,7 +360,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
                 type="button"
                 onClick={() => handleReactClick(btn.type)}
                 aria-label={`${btn.label} (${btn.count})`}
-                className={`inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-colors ${
+                className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-all active:scale-95 sm:h-9 ${
                   active
                     ? 'bg-[#FFE6F0] text-[#D8155E] ring-1 ring-[#FF2E7A]/40 dark:bg-[#3F1629] dark:text-[#FF8BB4]'
                     : 'bg-[#FAF3F6] text-[#4E4449] hover:bg-[#FFEBF3] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
@@ -382,7 +382,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               if (next && onLoadComments) onLoadComments(story.id);
             }}
             aria-label="Commentaires"
-            className={`inline-flex h-9 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-colors ${
+            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-all active:scale-95 sm:h-9 ${
               showComments
                 ? 'bg-[#0A0A0A] text-white dark:bg-white dark:text-[#0A0A0A]'
                 : 'bg-[#FAF3F6] text-[#4E4449] hover:bg-[#FFEBF3] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
@@ -396,7 +396,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
         <button
           type="button"
           onClick={handleMeTooClick}
-          className={`inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[12.5px] font-bold transition-all active:scale-95 ${
+          className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[12.5px] font-bold transition-all active:scale-95 sm:h-9 ${
             poppedKey === 'metoo' ? 'animate-pop' : ''
           } ${
             isMeToo
@@ -505,14 +505,14 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Répondre avec bienveillance (anonyme)..."
-              className="flex-1 rounded-full border border-[#ECD8E2] bg-white px-3.5 py-2 text-[13px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
+              className="min-w-0 flex-1 rounded-full border border-[#ECD8E2] bg-white px-3.5 py-2.5 text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:border-[#FF2E7A] focus:outline-none sm:py-2 sm:text-[13px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
             />
             <button
               type="submit"
               aria-label="Envoyer le commentaire"
-              className="bg-pink-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition-transform hover:scale-105 active:scale-95"
+              className="bg-pink-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm transition-transform hover:scale-105 active:scale-95 sm:h-9 sm:w-9"
             >
-              <Send className="h-3.5 w-3.5" />
+              <Send className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
             </button>
           </form>
         </div>

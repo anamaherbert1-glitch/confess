@@ -44,16 +44,19 @@ export const MobileNav: React.FC<MobileNavProps> = ({ route, onNavigate, onOpenC
       aria-label="Navigation mobile"
       className="pb-safe fixed bottom-0 left-0 right-0 z-40 border-t border-[#F0DFE8] bg-white/95 backdrop-blur-md md:hidden dark:border-white/10 dark:bg-[#100C14]/95"
     >
-      <div className="grid h-[62px] grid-cols-5 items-center px-1">
+      <div className="grid h-[64px] grid-cols-5 items-center px-1">
         {items.map((item) => (
           <button
             key={item.path}
             type="button"
             onClick={() => onNavigate(item.path)}
-            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] font-bold transition-all active:scale-95 ${
               item.active ? 'text-[#FF2E7A]' : 'text-[#6C6067] dark:text-zinc-400'
             }`}
           >
+            {item.active && (
+              <span className="absolute top-1 h-[3px] w-5 rounded-full bg-[#FF2E7A]" />
+            )}
             {item.icon}
             <span>{item.label}</span>
           </button>
@@ -79,10 +82,13 @@ export const MobileNav: React.FC<MobileNavProps> = ({ route, onNavigate, onOpenC
             key={item.path}
             type="button"
             onClick={() => onNavigate(item.path)}
-            className={`flex min-h-[44px] flex-col items-center justify-center gap-0.5 text-[10px] font-bold transition-colors ${
+            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] font-bold transition-all active:scale-95 ${
               item.active ? 'text-[#FF2E7A]' : 'text-[#6C6067] dark:text-zinc-400'
             }`}
           >
+            {item.active && (
+              <span className="absolute top-1 h-[3px] w-5 rounded-full bg-[#FF2E7A]" />
+            )}
             {item.icon}
             <span>{item.label}</span>
           </button>

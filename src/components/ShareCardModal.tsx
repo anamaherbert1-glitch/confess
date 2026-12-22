@@ -183,20 +183,20 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       role="dialog"
       aria-modal="true"
       aria-label="Partager en image"
-      className="fixed inset-0 z-[90] flex items-center justify-center bg-[#0A0A0A]/75 p-3 backdrop-blur-sm sm:p-5"
+      className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0A0A0A]/75 backdrop-blur-sm sm:items-center sm:p-5"
       onClick={onClose}
     >
       <div
-        className="animate-fade-up flex max-h-[94vh] w-full max-w-[920px] flex-col overflow-hidden rounded-[26px] bg-white text-[#0A0A0A] shadow-2xl md:grid md:grid-cols-[1fr_340px] dark:bg-[#141018] dark:text-white"
+        className="animate-fade-up flex max-h-[92dvh] w-full max-w-[920px] flex-col overflow-hidden rounded-t-[26px] bg-white text-[#0A0A0A] shadow-2xl sm:rounded-[26px] md:grid md:grid-cols-[1fr_340px] dark:bg-[#141018] dark:text-white"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Left: Exact Canvas Preview */}
-        <div className="relative flex min-h-[300px] flex-col items-center justify-center bg-[#F6F0F3] p-4 sm:p-6 dark:bg-[#0D0A11]">
+        <div className="relative flex min-h-[220px] shrink-0 flex-col items-center justify-center bg-[#F6F0F3] p-4 sm:min-h-[300px] sm:p-6 dark:bg-[#0D0A11]">
           <button
             type="button"
             onClick={onClose}
             aria-label="Fermer"
-            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#0A0A0A] shadow-sm transition-transform hover:scale-105 md:hidden dark:bg-white/10 dark:text-white"
+            className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-[#0A0A0A] shadow-sm transition-transform hover:scale-105 active:scale-95 md:hidden dark:bg-white/10 dark:text-white"
           >
             <X className="h-4 w-4" />
           </button>
@@ -204,8 +204,8 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
           <div
             className={`relative flex items-center justify-center overflow-hidden rounded-[18px] shadow-[0_24px_60px_-20px_rgba(10,10,10,0.35)] transition-all duration-300 ${
               format === 'story'
-                ? 'aspect-[9/16] max-h-[54vh] md:max-h-[76vh]'
-                : 'aspect-square max-h-[48vh] w-full max-w-[440px] md:max-h-[68vh]'
+                ? 'aspect-[9/16] max-h-[38dvh] sm:max-h-[48dvh] md:max-h-[76vh]'
+                : 'aspect-square max-h-[36dvh] w-full max-w-[340px] sm:max-w-[440px] md:max-h-[68vh]'
             }`}
           >
             {previewUrl ? (
@@ -229,14 +229,14 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             )}
           </div>
 
-          <p className="mt-3 text-[11.5px] font-semibold text-[#7A6B73] dark:text-zinc-400">
+          <p className="mt-2.5 text-[11px] font-semibold text-[#7A6B73] sm:mt-3 sm:text-[11.5px] dark:text-zinc-400">
             {format === 'story' ? '1080 × 1920 px · Story' : '1080 × 1080 px · Post avec QR code'} ·{' '}
             {theme.label}
           </p>
         </div>
 
         {/* Right: Controls & Share Actions */}
-        <div className="flex flex-col justify-between gap-5 overflow-y-auto p-5 sm:p-6">
+        <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:gap-5 sm:p-6">
           <div>
             <div className="flex items-start justify-between gap-3">
               <div>

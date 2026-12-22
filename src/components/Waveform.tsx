@@ -43,7 +43,7 @@ export const Waveform: React.FC<WaveformProps> = ({
         if (e.key === 'ArrowLeft') onSeek(Math.max(0, progress - 0.1));
       }}
       style={{ height }}
-      className={`flex w-full items-center justify-between gap-[2px] ${onSeek ? 'cursor-pointer select-none' : ''}`}
+      className={`flex w-full items-center justify-between gap-[2px] overflow-hidden ${onSeek ? 'cursor-pointer select-none touch-manipulation' : ''}`}
     >
       {displayBars.map((val, idx) => {
         const barRatio = idx / Math.max(1, displayBars.length - 1);
@@ -57,7 +57,7 @@ export const Waveform: React.FC<WaveformProps> = ({
               height: `${barHeightPx}px`,
               animationDelay: `${(idx % 7) * 95}ms`,
             }}
-            className={`w-[2.5px] shrink-0 rounded-full transition-colors duration-150 ${
+            className={`min-w-[1.5px] max-w-[3.5px] flex-1 rounded-full transition-colors duration-150 ${
               isPlaying && active ? 'animate-wave-bar' : ''
             } ${
               active

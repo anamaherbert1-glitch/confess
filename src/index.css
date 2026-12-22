@@ -23,6 +23,8 @@
     font-family: var(--font-body);
     background-color: var(--canvas);
     color: var(--ink);
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -33,6 +35,11 @@
     overflow-x: hidden;
     background-color: var(--canvas);
     color: var(--ink);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button, a, [role="button"] {
+    touch-action: manipulation;
   }
 }
 
@@ -65,6 +72,13 @@
 .no-scrollbar {
   -ms-overflow-style: none;
   scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+
+.touch-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
 }
 
 @keyframes popBounce {

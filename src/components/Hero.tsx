@@ -47,12 +47,12 @@ export const Hero: React.FC<HeroProps> = ({
     : featuredStory.text.trim().slice(0, 110);
 
   return (
-    <section className="mx-auto max-w-[1260px] px-4 pt-6 pb-5 md:px-6 md:pt-8 md:pb-7">
-      <div className="grid grid-cols-1 items-center gap-7 lg:grid-cols-12 lg:gap-8">
+    <section className="mx-auto max-w-[1260px] px-3.5 pt-4 pb-4 sm:px-4 md:px-6 md:pt-8 md:pb-7">
+      <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12 lg:gap-8">
         {/* Left Hero Copy */}
         <div className="lg:col-span-7">
           <h1
-            className="font-display text-[36px] font-extrabold leading-[1.06] tracking-[-0.03em] text-[#0A0A0A] sm:text-[46px] lg:text-[52px] dark:text-white"
+            className="font-display text-[31px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0A0A0A] sm:text-[46px] lg:text-[52px] dark:text-white"
             style={{ textWrap: 'balance' }}
           >
             Ici, personne ne te juge.
@@ -60,27 +60,27 @@ export const Hero: React.FC<HeroProps> = ({
             Tout le monde <span className="text-pink-gradient">te comprend.</span>
           </h1>
 
-          <p className="mt-4 max-w-[540px] text-[15px] leading-[1.58] text-[#4E464B] sm:text-[16px] dark:text-zinc-300">
+          <p className="mt-3 max-w-[540px] text-[14.5px] leading-[1.55] text-[#4E464B] sm:mt-4 sm:text-[16px] dark:text-zinc-300">
             Des confessions et histoires de vie anonymes, à lire et à écouter. Quand tu veux, sans jamais dire qui tu es.
           </p>
 
           {/* 2 Action Buttons */}
-          <div className="mt-6 flex flex-wrap items-center gap-3">
+          <div className="mt-5 grid grid-cols-2 gap-2.5 sm:mt-6 sm:flex sm:flex-wrap sm:items-center sm:gap-3">
             <button
               type="button"
               onClick={onReadFirst}
-              className="bg-pink-gradient shadow-pink-btn inline-flex items-center gap-2 whitespace-nowrap rounded-full px-6 py-3.5 text-[14px] font-bold text-white transition-transform hover:scale-[1.02] active:scale-[0.98]"
+              className="bg-pink-gradient shadow-pink-btn inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full px-4 py-3 text-[13px] font-bold text-white transition-transform hover:scale-[1.02] active:scale-[0.98] sm:gap-2 sm:px-6 sm:py-3.5 sm:text-[14px]"
             >
               <span>Lire une histoire</span>
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 shrink-0" />
             </button>
 
             <button
               type="button"
               onClick={onOpenVocal}
-              className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[#E6D6DE] bg-white px-6 py-3.5 text-[14px] font-bold text-[#0A0A0A] shadow-sm transition-colors hover:border-[#FF2E7A] hover:bg-[#FFF2F7] dark:border-white/15 dark:bg-[#18131E] dark:text-white dark:hover:bg-[#231B2B]"
+              className="inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#E6D6DE] bg-white px-4 py-3 text-[13px] font-bold text-[#0A0A0A] shadow-sm transition-colors hover:border-[#FF2E7A] hover:bg-[#FFF2F7] active:scale-[0.98] sm:gap-2 sm:px-6 sm:py-3.5 sm:text-[14px] dark:border-white/15 dark:bg-[#18131E] dark:text-white dark:hover:bg-[#231B2B]"
             >
-              <Play className="h-4 w-4 fill-current" />
+              <Play className="h-3.5 w-3.5 shrink-0 fill-current sm:h-4 sm:w-4" />
               <span>Écouter en vocal</span>
             </button>
           </div>
@@ -138,7 +138,7 @@ export const Hero: React.FC<HeroProps> = ({
 
         {/* Right Live Black Audio Card */}
         <div className="lg:col-span-5">
-          <div className="relative overflow-hidden rounded-[22px] bg-[#0B0A0D] p-5 text-white shadow-[0_24px_55px_-20px_rgba(255,46,122,0.34)] ring-1 ring-white/10 sm:p-6">
+          <div className="relative overflow-hidden rounded-[22px] bg-[#0B0A0D] p-4 text-white shadow-[0_24px_55px_-20px_rgba(255,46,122,0.34)] ring-1 ring-white/10 sm:p-6">
             {/* Subtle rose glow */}
             <div
               aria-hidden="true"
@@ -155,7 +155,7 @@ export const Hero: React.FC<HeroProps> = ({
               <span className="text-[11px] font-semibold text-zinc-400">{featuredStory.lang}</span>
             </div>
 
-            <blockquote className="relative mt-4 line-clamp-3 font-display text-[20px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:text-[22px]">
+            <blockquote className="relative mt-3.5 line-clamp-3 font-display text-[18.5px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:mt-4 sm:text-[22px]">
               &ldquo;{featuredQuote}&rdquo;
             </blockquote>
 
