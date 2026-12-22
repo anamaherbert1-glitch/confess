@@ -2,6 +2,7 @@ export type ConsentStatus = 'accepted' | 'refused' | null;
 
 const CONSENT_STORAGE_KEY = 'confess_cookie_consent_v1';
 const CONSENT_EVENT_NAME = 'confess:consent-change';
+const CONSENT_COOKIE_MAX_AGE = 60 * 60 * 24 * 180; // 180 days
 
 declare global {
   interface Window {
@@ -10,15 +11,41 @@ declare global {
   }
 }
 
+function readConsentCookie(): ConsentStatus {
+  if (typeof document === 'undefined' || !document.cookie) return null;
+  const parts = document.cookie.split(';');
+  for (const part of parts) {
+    const [rawKey, ...rest] = part.trim().split('=');
+    if (rawKey === CONSENT_STORAGE_KEY) {
+      const val = decodeURIComponent(rest.join('='));
+      if (val === 'accepted' || val === 'refused') return val;
+    }
+  }
+  return null;
+}
+
+function writeConsentCookie(status: 'accepted' | 'refused'): void {
+  if (typeof document === 'undefined') return;
+  try {
+    document.cookie = `${CONSENT_STORAGE_KEY}=${encodeURIComponent(
+      status
+    )}; path=/; max-age=${CONSENT_COOKIE_MAX_AGE}; SameSite=Lax`;
+  } catch {
+    // Ignore cookie write errors
+  }
+}
+
 export function getCookieConsent(): ConsentStatus {
   if (typeof window === 'undefined') return null;
   try {
     const val = localStorage.getItem(CONSENT_STORAGE_KEY);
     if (val === 'accepted' || val === 'refused') return val;
-    return null;
   } catch {
-    return null;
+    // Fallback to cookie below
   }
+  const cookieVal = readConsentCookie();
+  if (cookieVal) return cookieVal;
+  return null;
 }
 
 export function applyGoogleConsentMode(status: ConsentStatus): void {
@@ -46,6 +73,7 @@ export function setCookieConsent(status: 'accepted' | 'refused'): void {
   } catch {
     // Ignore storage quota error
   }
+  writeConsentCookie(status);
   applyGoogleConsentMode(status);
   window.dispatchEvent(new CustomEvent(CONSENT_EVENT_NAME, { detail: status }));
 }

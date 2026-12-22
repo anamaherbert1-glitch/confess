@@ -823,8 +823,13 @@ async function injectSeo(
   }
 
   // 2. Private / noindex routes
-  if (cleanPath === '/admin' || cleanPath === '/profil') {
-    const isAdminRoute = cleanPath === '/admin';
+  const lowerPath = cleanPath.toLowerCase();
+  const isAdminPath =
+    lowerPath === '/admin' ||
+    lowerPath.startsWith('/admin/') ||
+    /^\/(fr|en|es|pt|ar|zh)\/admin(?:\/|$)/.test(lowerPath);
+  if (isAdminPath || lowerPath === '/profil') {
+    const isAdminRoute = isAdminPath;
     return {
       status: 200,
       html: applyHeadMeta(html, {
@@ -835,7 +840,7 @@ async function injectSeo(
           ? 'Espace de modération et pilotage confess.'
           : 'Tes lectures et confessions locales sur confess.',
         robots: 'noindex,nofollow',
-        canonical: `${baseUrl}${cleanPath}`,
+        canonical: `${baseUrl}${isAdminRoute ? '/admin' : '/profil'}`,
         ogType: 'website',
         ogImage: defaultOgImage,
         extraHead: '',

@@ -80,7 +80,7 @@ import {
   applyGoogleConsentMode,
   ConsentStatus,
   getCookieConsent,
-  setCookieConsent,
+  setCookieConsent as saveCookieConsent,
   subscribeCookieConsent,
 } from './utils/consent';
 import { checkContentModeration } from './utils/moderation';
@@ -131,19 +131,34 @@ const DEFAULT_PROFILE: UserProfile = {
   likedCommentIds: [],
 };
 
-function parseRoute(pathname: string): AppRoute {
-  const clean = pathname.replace(/\/+$/, '') || '/';
+function parseRoute(pathname: string, hash = ''): AppRoute {
+  const cleanHash = (hash || '').replace(/^#/, '').trim().replace(/\/+$/, '');
+  const raw = pathname.replace(/\/+$/, '') || '/';
+  const lower = raw.toLowerCase();
+  const lowerHash = cleanHash.toLowerCase();
+
+  // Support /admin, /admin/, /Admin, /admin/*, /:lang/admin, and #/admin on any host
+  if (
+    lower === '/admin' ||
+    lower.startsWith('/admin/') ||
+    /^\/(fr|en|es|pt|ar|zh)\/admin(?:\/|$)/.test(lower) ||
+    lowerHash === '/admin' ||
+    lowerHash.startsWith('/admin/')
+  ) {
+    return { page: 'admin' };
+  }
+
+  const clean = lower;
   if (clean === '/tendances') return { page: 'tendances' };
   if (clean === '/vocal') return { page: 'vocal' };
   if (clean === '/communaute') return { page: 'communaute' };
   if (clean === '/profil') return { page: 'profil' };
-  if (clean === '/admin') return { page: 'admin' };
   if (clean === '/regles') return { page: 'regles' };
   if (clean === '/confidentialite') return { page: 'confidentialite' };
   if (clean === '/conditions') return { page: 'conditions' };
   if (clean === '/a-propos') return { page: 'a-propos' };
   if (clean === '/contact') return { page: 'contact' };
-  const storyMatch = clean.match(/^\/histoire\/([^/]+)$/);
+  const storyMatch = raw.match(/^\/histoire\/([^/]+)$/i);
   if (storyMatch) {
     const seg = storyMatch[1];
     return { page: 'histoire', id: parseStoryIdFromSegment(seg), slug: seg };
@@ -192,7 +207,9 @@ function loadStoredCustomStories(): Story[] {
 }
 
 export default function App() {
-  const [route, setRoute] = useState<AppRoute>(() => parseRoute(window.location.pathname));
+  const [route, setRoute] = useState<AppRoute>(() =>
+    parseRoute(window.location.pathname, window.location.hash)
+  );
 
   // Auth state (anonymous silently in background, optional Google)
   const [authUser, setAuthUser] = useState<User | null>(null);
@@ -325,7 +342,13 @@ export default function App() {
         }
       }
     });
-    return () => unsub();
+    const safetyTimer = window.setTimeout(() => {
+      setAuthReady(true);
+    }, 4000);
+    return () => {
+      window.clearTimeout(safetyTimer);
+      unsub();
+    };
   }, []);
 
   // Subscribe to global admin configuration (siteConfig/global)
@@ -536,7 +559,7 @@ export default function App() {
   // Browser back/forward routing (syncs language & category URLs cleanly)
   useEffect(() => {
     const onPop = () => {
-      const next = parseRoute(window.location.pathname);
+      const next = parseRoute(window.location.pathname, window.location.hash);
       setRoute(next);
       if (next.page === 'home') {
         setSelectedLang(next.lang || 'ALL');
@@ -544,7 +567,11 @@ export default function App() {
       }
     };
     window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
+    window.addEventListener('hashchange', onPop);
+    return () => {
+      window.removeEventListener('popstate', onPop);
+      window.removeEventListener('hashchange', onPop);
+    };
   }, []);
 
   const navigate = useCallback((path: string) => {
@@ -2107,13 +2134,19 @@ export default function App() {
         )}
 
       <CookieBanner
-        isOpen={route.page !== 'admin' && cookieBannerOpen}
+        isOpen={
+          route.page !== 'admin' &&
+          cookieBannerOpen &&
+          (isLegalPage(route.page) || (userTaste.onboardingCompleted && !returnPromptOpen))
+        }
         lang={activeLang}
         onAccept={() => {
+          saveCookieConsent('accepted');
           setCookieConsent('accepted');
           setCookieBannerOpen(false);
         }}
         onRefuse={() => {
+          saveCookieConsent('refused');
           setCookieConsent('refused');
           setCookieBannerOpen(false);
         }}
