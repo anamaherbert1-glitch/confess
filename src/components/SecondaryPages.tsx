@@ -1051,9 +1051,6 @@ export const Footer: React.FC<{ onNavigate: (path: string) => void }> = ({ onNav
         <button type="button" onClick={() => onNavigate('/contact')} className="hover:text-[#FF2E7A]">
           Contact
         </button>
-        <a href="/sitemap.xml" className="hover:text-[#FF2E7A]">
-          Sitemap
-        </a>
       </div>
     </div>
   </footer>
