@@ -23,6 +23,9 @@ export interface SiteConfig {
   adsenseSlotFeed: string;
   adsenseSlotSidebar: string;
   adsTxt: string;
+  ga4MeasurementId: string;
+  publishCooldownSec: number;
+  maxAudioSizeMB: number;
   algoPersonalizedPct: number;
   algoDiscoveryPct: number;
   algoTrendingPct: number;
@@ -45,12 +48,15 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   autoHideThreshold: 5,
   maxAudioDurationSec: 180,
   maxTextLength: 5000,
-  adFeedFrequency: 3,
+  adFeedFrequency: 5,
   adsEnabled: false,
   adsensePubId: '',
   adsenseSlotFeed: '',
   adsenseSlotSidebar: '',
   adsTxt: '',
+  ga4MeasurementId: '',
+  publishCooldownSec: 30,
+  maxAudioSizeMB: 10,
   algoPersonalizedPct: 70,
   algoDiscoveryPct: 20,
   algoTrendingPct: 10,
@@ -97,7 +103,7 @@ export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfi
     autoHideThreshold: clampInt(raw.autoHideThreshold, 5, 1, 100),
     maxAudioDurationSec: clampInt(raw.maxAudioDurationSec, 180, 15, 600),
     maxTextLength: clampInt(raw.maxTextLength, 5000, 200, 10000),
-    adFeedFrequency: clampInt(raw.adFeedFrequency, 3, 1, 50),
+    adFeedFrequency: clampInt(raw.adFeedFrequency, 5, 1, 50),
     adsEnabled: Boolean(raw.adsEnabled),
     adsensePubId: typeof raw.adsensePubId === 'string' ? raw.adsensePubId.trim().slice(0, 64) : '',
     adsenseSlotFeed:
@@ -105,6 +111,10 @@ export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfi
     adsenseSlotSidebar:
       typeof raw.adsenseSlotSidebar === 'string' ? raw.adsenseSlotSidebar.trim().slice(0, 64) : '',
     adsTxt: typeof raw.adsTxt === 'string' ? raw.adsTxt.slice(0, 4000) : '',
+    ga4MeasurementId:
+      typeof raw.ga4MeasurementId === 'string' ? raw.ga4MeasurementId.trim().slice(0, 40) : '',
+    publishCooldownSec: clampInt(raw.publishCooldownSec, 30, 0, 3600),
+    maxAudioSizeMB: clampInt(raw.maxAudioSizeMB, 10, 1, 25),
     algoPersonalizedPct: clampInt(raw.algoPersonalizedPct, 70, 0, 100),
     algoDiscoveryPct: clampInt(raw.algoDiscoveryPct, 20, 0, 100),
     algoTrendingPct: clampInt(raw.algoTrendingPct, 10, 0, 100),

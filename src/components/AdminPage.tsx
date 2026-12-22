@@ -89,6 +89,7 @@ type AdminTab =
 
 interface AdminPageProps {
   authUser: User | null;
+  authReady?: boolean;
   onGoogleSignIn: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onBack: () => void;
@@ -138,6 +139,7 @@ function formatShortDate(dateKey: string): string {
 
 export const AdminPage: React.FC<AdminPageProps> = ({
   authUser,
+  authReady = true,
   onGoogleSignIn,
   onSignOut,
   onBack,
@@ -513,55 +515,74 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  // ── Session restoring state (avoids flashing login gate online) ───────────
+  if (!authReady) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#FFF9FB] px-4 text-[#0A0A0A]">
+        <div className="flex flex-col items-center gap-3 text-center">
+          <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#0A0A0A] text-white shadow-sm">
+            <span className="text-[18px] font-black leading-none">“</span>
+          </span>
+          <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#5C5157]">
+            <RefreshCw className="h-4 w-4 animate-spin text-[#FF2E7A]" />
+            <span>Chargement du tableau de bord...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   // ── Login Gate if not verified admin ──────────────────────────────────────
   if (!isVerifiedAdmin) {
     return (
-      <div className="mx-auto max-w-[520px] px-4 py-12">
-        <button
-          type="button"
-          onClick={onBack}
-          className="mb-5 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#5C5157] hover:text-[#FF2E7A]"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          <span>Retour au site</span>
-        </button>
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#FFF9FB] px-4 py-12 text-[#0A0A0A]">
+        <div className="w-full max-w-[460px]">
+          <button
+            type="button"
+            onClick={onBack}
+            className="mb-5 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#5C5157] hover:text-[#FF2E7A]"
+          >
+            <ArrowLeft className="h-4 w-4" />
+            <span>Retour au site</span>
+          </button>
 
-        <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-8 text-center shadow-pink-soft">
-          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFE6F0] text-[#FF2E7A]">
-            <Shield className="h-6 w-6" />
-          </span>
-          <h1 className="mt-4 font-display text-[26px] font-extrabold text-[#0A0A0A]">
-            Admin <span className="text-pink-gradient">confess.</span>
-          </h1>
-          <p className="mt-2 text-[14px] text-[#6B5F66]">
-            Connecte-toi avec le compte Google administrateur autorisé pour accéder au tableau de bord.
-          </p>
-
-          {authUser && !authUser.isAnonymous && authUser.email !== ADMIN_EMAIL && (
-            <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255]">
-              Connecté en tant que {authUser.email} — accès non autorisé.
+          <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-8 text-center shadow-pink-soft">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFE6F0] text-[#FF2E7A]">
+              <Shield className="h-6 w-6" />
+            </span>
+            <h1 className="mt-4 font-display text-[26px] font-extrabold text-[#0A0A0A]">
+              Admin <span className="text-pink-gradient">confess.</span>
+            </h1>
+            <p className="mt-2 text-[14px] text-[#6B5F66]">
+              Connecte-toi avec le compte Google administrateur autorisé pour accéder au tableau de bord.
             </p>
-          )}
 
-          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
-            <button
-              type="button"
-              onClick={() => void onGoogleSignIn()}
-              className="bg-pink-gradient shadow-pink-btn inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[14px] font-bold text-white"
-            >
-              <LogIn className="h-4 w-4" />
-              <span>Se connecter avec Google</span>
-            </button>
-            {authUser && !authUser.isAnonymous && (
+            {authUser && !authUser.isAnonymous && authUser.email !== ADMIN_EMAIL && (
+              <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255]">
+                Connecté en tant que {authUser.email} — accès non autorisé.
+              </p>
+            )}
+
+            <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
               <button
                 type="button"
-                onClick={() => void onSignOut()}
-                className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E6D6DE] bg-white px-5 py-3 text-[13.5px] font-bold text-[#0A0A0A]"
+                onClick={() => void onGoogleSignIn()}
+                className="bg-pink-gradient shadow-pink-btn inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[14px] font-bold text-white"
               >
-                <LogOut className="h-4 w-4" />
-                <span>Déconnexion</span>
+                <LogIn className="h-4 w-4" />
+                <span>Se connecter avec Google</span>
               </button>
-            )}
+              {authUser && !authUser.isAnonymous && (
+                <button
+                  type="button"
+                  onClick={() => void onSignOut()}
+                  className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E6D6DE] bg-white px-5 py-3 text-[13.5px] font-bold text-[#0A0A0A]"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Déconnexion</span>
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -653,7 +674,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   };
 
   return (
-    <div className="min-h-[calc(100vh-76px)] bg-[#FFF9FB] text-[#0A0A0A] lg:grid lg:grid-cols-[248px_1fr]">
+    <div className="min-h-screen w-full bg-[#FFF9FB] text-[#0A0A0A] lg:grid lg:grid-cols-[248px_1fr]">
       {/* Mobile Sidebar Overlay */}
       {mobileMenuOpen && (
         <div
@@ -664,7 +685,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
       {/* Left Sidebar matching validated mockup */}
       <aside
-        className={`fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col justify-between border-r border-[#F2E4EC] bg-white p-4 transition-transform lg:sticky lg:top-[72px] lg:z-auto lg:h-[calc(100vh-72px)] lg:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-50 flex w-[248px] flex-col justify-between border-r border-[#F2E4EC] bg-white p-4 transition-transform lg:sticky lg:top-0 lg:z-auto lg:h-screen lg:translate-x-0 ${
           mobileMenuOpen ? 'translate-x-0' : '-translate-x-full'
         }`}
       >
@@ -768,7 +789,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       </aside>
 
       {/* Main Workspace */}
-      <div className="min-w-0 px-4 py-5 sm:px-6 md:px-8 md:py-6">
+      <div className="mx-auto w-full min-w-0 max-w-[1320px] px-4 py-5 sm:px-6 md:px-8 md:py-6">
         {/* Top Bar */}
         <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
@@ -1711,7 +1732,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     max={50}
                     value={config.adFeedFrequency}
                     onChange={(e) =>
-                      setConfig((c) => ({ ...c, adFeedFrequency: Number(e.target.value) || 3 }))
+                      setConfig((c) => ({ ...c, adFeedFrequency: Number(e.target.value) || 5 }))
                     }
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
                   />
@@ -1735,6 +1756,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     placeholder="Ex. 9876543210"
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
                   />
+                </label>
+                <label className="block text-[12.5px] font-bold sm:col-span-2">
+                  Google Analytics 4 — Measurement ID (désactivé si vide)
+                  <input
+                    type="text"
+                    value={config.ga4MeasurementId}
+                    onChange={(e) => setConfig((c) => ({ ...c, ga4MeasurementId: e.target.value }))}
+                    placeholder="G-XXXXXXXXXX"
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal focus:border-[#FF2E7A] focus:outline-none"
+                  />
+                  <span className="mt-1 block text-[11px] font-normal text-[#7A6B73]">
+                    Chargé uniquement après acceptation des cookies. Aucun texte de confession envoyé.
+                  </span>
                 </label>
               </div>
 
@@ -1936,6 +1970,38 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     value={config.maxTextLength}
                     onChange={(e) =>
                       setConfig((c) => ({ ...c, maxTextLength: Number(e.target.value) || 5000 }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  Délai anti-spam publication (s)
+                  <input
+                    type="number"
+                    min={0}
+                    max={3600}
+                    value={config.publishCooldownSec}
+                    onChange={(e) =>
+                      setConfig((c) => ({
+                        ...c,
+                        publishCooldownSec: Math.max(0, Number(e.target.value) || 0),
+                      }))
+                    }
+                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
+                  />
+                </label>
+                <label className="block text-[12.5px] font-bold">
+                  Taille audio max (Mo)
+                  <input
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={config.maxAudioSizeMB}
+                    onChange={(e) =>
+                      setConfig((c) => ({
+                        ...c,
+                        maxAudioSizeMB: Math.max(1, Math.min(25, Number(e.target.value) || 10)),
+                      }))
                     }
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
                   />

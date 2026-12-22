@@ -211,6 +211,8 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             {previewUrl ? (
               <img
                 src={previewUrl}
+                loading="lazy"
+                decoding="async"
                 alt={`Aperçu de la carte ${theme.label}`}
                 className="block h-full w-full select-none object-contain"
               />

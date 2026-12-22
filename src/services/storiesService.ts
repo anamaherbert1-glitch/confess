@@ -121,7 +121,15 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
   };
 }
 
-export async function uploadStoryAudio(storyId: string, blob: Blob): Promise<string> {
+export async function uploadStoryAudio(
+  storyId: string,
+  blob: Blob,
+  maxSizeMB = 10
+): Promise<string> {
+  const maxBytes = Math.max(1, Math.min(25, maxSizeMB)) * 1024 * 1024;
+  if (blob.size > maxBytes) {
+    throw new Error(`Le vocal dépasse la taille maximale autorisée (${maxSizeMB} Mo).`);
+  }
   const mime = blob.type || 'audio/webm';
   const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
   const storageRef = ref(storage, `audios/${storyId}.${ext}`);
@@ -243,7 +251,7 @@ export async function createStoryInFirestore(params: {
     isAnonymous: params.isAnonymous,
     avatarGradient: params.avatarGradient.slice(0, 160),
     audioUrl: params.audioUrl.slice(0, 1200),
-    audioDurationSec: Math.max(0, Math.min(180, Math.round(params.audioDurationSec))),
+    audioDurationSec: Math.max(0, Math.min(600, Math.round(params.audioDurationSec))),
     views: 0,
     moiAussi: 0,
     reactions: { love: 0, laugh: 0, sad: 0, hug: 0 },

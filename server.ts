@@ -30,12 +30,437 @@ try {
   // Keep defaults
 }
 
+type LangCode = 'FR' | 'EN' | 'ES' | 'PT' | 'AR' | 'ZH';
+type StoryCat =
+  | 'amour'
+  | 'drole'
+  | 'triste'
+  | 'famille'
+  | 'secrets'
+  | 'nuit'
+  | 'argent'
+  | 'travail';
+
+const LANG_SLUGS = ['fr', 'en', 'es', 'pt', 'ar', 'zh'] as const;
+
+const CATEGORY_SLUGS_BY_LANG: Record<LangCode, Record<StoryCat, string>> = {
+  FR: {
+    amour: 'amour',
+    drole: 'drole',
+    triste: 'triste',
+    famille: 'famille',
+    secrets: 'secrets',
+    nuit: 'nuit',
+    argent: 'argent',
+    travail: 'travail',
+  },
+  EN: {
+    amour: 'love',
+    drole: 'funny',
+    triste: 'sad',
+    famille: 'family',
+    secrets: 'secrets',
+    nuit: 'night',
+    argent: 'money',
+    travail: 'work',
+  },
+  ES: {
+    amour: 'amor',
+    drole: 'gracioso',
+    triste: 'triste',
+    famille: 'familia',
+    secrets: 'secretos',
+    nuit: 'noche',
+    argent: 'dinero',
+    travail: 'trabajo',
+  },
+  PT: {
+    amour: 'amor',
+    drole: 'engracado',
+    triste: 'triste',
+    famille: 'familia',
+    secrets: 'segredos',
+    nuit: 'noite',
+    argent: 'dinheiro',
+    travail: 'trabalho',
+  },
+  AR: {
+    amour: 'amour',
+    drole: 'drole',
+    triste: 'triste',
+    famille: 'famille',
+    secrets: 'secrets',
+    nuit: 'nuit',
+    argent: 'argent',
+    travail: 'travail',
+  },
+  ZH: {
+    amour: 'love',
+    drole: 'funny',
+    triste: 'sad',
+    famille: 'family',
+    secrets: 'secrets',
+    nuit: 'night',
+    argent: 'money',
+    travail: 'work',
+  },
+};
+
+const CATEGORY_LABELS: Record<LangCode, Record<StoryCat, string>> = {
+  FR: {
+    amour: 'amour',
+    drole: 'drôles',
+    triste: 'tristes',
+    famille: 'famille',
+    secrets: 'secrets',
+    nuit: 'nuit',
+    argent: 'argent',
+    travail: 'travail',
+  },
+  EN: {
+    amour: 'love',
+    drole: 'funny',
+    triste: 'sad',
+    famille: 'family',
+    secrets: 'secret',
+    nuit: 'late-night',
+    argent: 'money',
+    travail: 'work',
+  },
+  ES: {
+    amour: 'amor',
+    drole: 'divertidas',
+    triste: 'tristes',
+    famille: 'familia',
+    secrets: 'secretos',
+    nuit: 'noche',
+    argent: 'dinero',
+    travail: 'trabajo',
+  },
+  PT: {
+    amour: 'amor',
+    drole: 'engraçadas',
+    triste: 'tristes',
+    famille: 'família',
+    secrets: 'segredos',
+    nuit: 'noite',
+    argent: 'dinheiro',
+    travail: 'trabalho',
+  },
+  AR: {
+    amour: 'الحب',
+    drole: 'مضحكة',
+    triste: 'حزينة',
+    famille: 'العائلة',
+    secrets: 'أسرار',
+    nuit: 'الليل',
+    argent: 'المال',
+    travail: 'العمل',
+  },
+  ZH: {
+    amour: '爱情',
+    drole: '搞笑',
+    triste: '伤感',
+    famille: '家庭',
+    secrets: '秘密',
+    nuit: '深夜',
+    argent: '金钱',
+    travail: '工作',
+  },
+};
+
+const HOME_SEO_COPY: Record<
+  LangCode,
+  { title: string; description: string; heading: string; intro: string }
+> = {
+  FR: {
+    title: 'confess. - Confessions anonymes et histoires de vie',
+    description:
+      'Lis et écoute des confessions anonymes et histoires vraies en texte et vocal. Amour, famille, secrets, humour — sans inscription et sans jugement.',
+    heading: 'Confessions anonymes et histoires vraies en français',
+    intro:
+      'Sur confess., découvre chaque jour des confessions anonymes écrites et enregistrées en vocal par la communauté francophone. Amour, ruptures, famille, secrets, argent ou travail : partage librement ce que tu ressens, sans jugement.',
+  },
+  EN: {
+    title: 'confess. - Anonymous confessions and real life stories',
+    description:
+      'Read and listen to anonymous confessions and true life stories in text and voice. Love, family, secrets, funny moments — no sign-up required.',
+    heading: 'Anonymous confessions and true life stories in English',
+    intro:
+      'Explore authentic anonymous confessions written and spoken by the English-speaking community. Share love, family, secrets, money, or work stories safely and without judgment.',
+  },
+  ES: {
+    title: 'confess. - Confesiones anónimas e historias reales',
+    description:
+      'Lee y escucha confesiones anónimas e historias de vida en texto y audio. Amor, familia, secretos y humor, sin registro ni juicios.',
+    heading: 'Confesiones anónimas e historias de vida en español',
+    intro:
+      'Descubre confesiones reales compartidas de forma anónima en texto y voz por la comunidad hispanohablante. Habla de amor, familia, secretos, trabajo o dinero en un espacio respetuoso.',
+  },
+  PT: {
+    title: 'confess. - Confissões anônimas e histórias reais',
+    description:
+      'Leia e ouça confissões anônimas e histórias de vida em texto e áudio. Amor, família, segredos e humor, sem cadastro e sem julgamentos.',
+    heading: 'Confissões anônimas e histórias de vida em português',
+    intro:
+      'Encontre confissões verdadeiras compartilhadas anonimamente em texto e voz pela comunidade lusófona. Compartilhe sentimentos sobre amor, família, segredos, dinheiro ou trabalho com empatia.',
+  },
+  AR: {
+    title: 'confess. - اعترافات مجهولة وقصص حياة حقيقية',
+    description:
+      'اقرأ واستمع إلى اعترافات مجهولة وقصص حياة حقيقية نصاً وصوتاً. حب، عائلة، أسرار ولحظات صادقة بدون تسجيل وبدون أحكام.',
+    heading: 'اعترافات مجهولة وقصص حياة بالعربية',
+    intro:
+      'مساحة آمنة ومجهولة لقراءة ومشاركة القصص والاعترافات الحقيقية نصاً وصوتاً حول الحب والعائلة والأسرار والعمل والحياة اليومية دون أحكام مسبقة.',
+  },
+  ZH: {
+    title: 'confess. - 匿名树洞与真实生活故事',
+    description:
+      '阅读和收听文字与语音匿名倾诉和真实人生故事。爱情、家庭、秘密与职场，无需注册，安心倾吐。',
+    heading: '中文匿名倾诉与真实生活故事',
+    intro:
+      '在 confess. 匿名阅读与收听来自中文社区的真实故事与语音倾诉。无论关于爱情、家庭、秘密、金钱还是工作，这里都是安全、无评判的倾诉空间。',
+  },
+};
+
+function getCategorySeoCopy(
+  lang: LangCode,
+  cat: StoryCat
+): { title: string; description: string; heading: string; intro: string } {
+  const label = CATEGORY_LABELS[lang][cat];
+  if (lang === 'EN') {
+    return {
+      title: `Anonymous ${label} confessions | confess.`,
+      description: `Read and listen to anonymous ${label} confessions and true stories on confess. Safe, honest, judgment-free.`,
+      heading: `Anonymous ${label} confessions`,
+      intro: `Browse real anonymous ${label} confessions in text and voice. React with empathy or share your own anonymously.`,
+    };
+  }
+  if (lang === 'ES') {
+    return {
+      title: `Confesiones de ${label} anónimas | confess.`,
+      description: `Lee y escucha confesiones de ${label} anónimas e historias reales en texto y audio en confess.`,
+      heading: `Confesiones de ${label} anónimas`,
+      intro: `Explora historias reales y confesiones de ${label} escritas o grabadas en voz de forma anónima.`,
+    };
+  }
+  if (lang === 'PT') {
+    return {
+      title: `Confissões de ${label} anônimas | confess.`,
+      description: `Leia e ouça confissões de ${label} anônimas e histórias reais em texto e áudio no confess.`,
+      heading: `Confissões de ${label} anônimas`,
+      intro: `Descubra histórias verdadeiras e confissões de ${label} em texto e voz, sem cadastro e com respeito.`,
+    };
+  }
+  if (lang === 'AR') {
+    return {
+      title: `اعترافات ${label} مجهولة | confess.`,
+      description: `اقرأ واستمع إلى اعترافات وقصص ${label} مجهولة وحقيقية نصاً وصوتاً على confess.`,
+      heading: `اعترافات ${label} مجهولة`,
+      intro: `مجموعة من القصص والاعترافات الحقيقية حول ${label} مكتوبة ومسجلة بصوت مجهول في بيئة آمنة.`,
+    };
+  }
+  if (lang === 'ZH') {
+    return {
+      title: `匿名${label}倾诉 | confess.`,
+      description: `在 confess. 阅读和收听匿名${label}故事与真实语音倾诉，无需注册。`,
+      heading: `匿名${label}倾诉`,
+      intro: `浏览由社区成员匿名分享的真实${label}故事与语音倾诉。`,
+    };
+  }
+  return {
+    title: `Confessions ${label} anonymes | confess.`,
+    description: `Lis et écoute des confessions ${label} anonymes et des histoires vraies en texte et vocal sur confess.`,
+    heading: `Confessions ${label} anonymes`,
+    intro: `Découvre des confessions ${label} anonymes et sincères partagées en texte et en audio sur confess. Sans inscription et sans jugement.`,
+  };
+}
+
+// Mirror exact SHARE_CARD_THEMES palette from src/utils/shareCard.ts for /og/story/:id.svg
+interface OgTheme {
+  bg: string;
+  text: string;
+  accent: string;
+  pillBg: string;
+  pillText: string;
+  label: string;
+}
+
+const OG_THEMES: Record<string, OgTheme> = {
+  amour: {
+    bg: '#FFE4EE',
+    text: '#0A0A0A',
+    accent: '#FF2E7A',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'Amour',
+  },
+  triste: {
+    bg: '#0F172A',
+    text: '#FFFFFF',
+    accent: '#8CB4FF',
+    pillBg: '#FFFFFF',
+    pillText: '#0F172A',
+    label: 'Triste',
+  },
+  tristesse: {
+    bg: '#0F172A',
+    text: '#FFFFFF',
+    accent: '#8CB4FF',
+    pillBg: '#FFFFFF',
+    pillText: '#0F172A',
+    label: 'Tristesse',
+  },
+  famille: {
+    bg: '#FDF6E9',
+    text: '#0A0A0A',
+    accent: '#C96A3A',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'Famille',
+  },
+  drole: {
+    bg: '#FEF3C7',
+    text: '#0A0A0A',
+    accent: '#D97706',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'Drôle',
+  },
+  colere: {
+    bg: '#FEE2E2',
+    text: '#0A0A0A',
+    accent: '#DC2626',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'Colère',
+  },
+  secrets: {
+    bg: '#1A102B',
+    text: '#FFFFFF',
+    accent: '#C084FC',
+    pillBg: '#FFFFFF',
+    pillText: '#1A102B',
+    label: 'Secret',
+  },
+  secret: {
+    bg: '#1A102B',
+    text: '#FFFFFF',
+    accent: '#C084FC',
+    pillBg: '#FFFFFF',
+    pillText: '#1A102B',
+    label: 'Secret',
+  },
+  nuit: {
+    bg: '#0F172A',
+    text: '#FFFFFF',
+    accent: '#8CB4FF',
+    pillBg: '#FFFFFF',
+    pillText: '#0F172A',
+    label: 'Nuit',
+  },
+  argent: {
+    bg: '#E2F6EA',
+    text: '#0A0A0A',
+    accent: '#15803D',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'Argent',
+  },
+  travail: {
+    bg: '#E2F6EA',
+    text: '#0A0A0A',
+    accent: '#15803D',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'École / Travail',
+  },
+  default: {
+    bg: '#FFE4EE',
+    text: '#0A0A0A',
+    accent: '#FF2E7A',
+    pillBg: '#0A0A0A',
+    pillText: '#FFFFFF',
+    label: 'Confession',
+  },
+};
+
+function resolveOgTheme(category: string, emotion?: string): OgTheme {
+  const normCat = category
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+  if (OG_THEMES[normCat]) return OG_THEMES[normCat];
+  if (normCat.includes('amour')) return OG_THEMES.amour;
+  if (normCat.includes('trist')) return OG_THEMES.triste;
+  if (normCat.includes('famill')) return OG_THEMES.famille;
+  if (normCat.includes('drol')) return OG_THEMES.drole;
+  if (normCat.includes('secret')) return OG_THEMES.secret;
+  if (normCat.includes('coler')) return OG_THEMES.colere;
+  if (normCat.includes('travail') || normCat.includes('ecole') || normCat.includes('argent')) {
+    return OG_THEMES.travail;
+  }
+  const normEmo = (emotion || '').toLowerCase();
+  if (normEmo.includes('trist')) return OG_THEMES.tristesse;
+  if (normEmo.includes('coler')) return OG_THEMES.colere;
+  return OG_THEMES.default;
+}
+
+function slugifyText(input: string, maxLen = 48): string {
+  return input
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9\s-]/g, ' ')
+    .trim()
+    .replace(/\s+/g, '-')
+    .replace(/-+/g, '-')
+    .slice(0, maxLen)
+    .replace(/^-|-$/g, '');
+}
+
+function parseStoryIdFromSegment(segment: string): string {
+  const clean = decodeURIComponent(segment).trim();
+  const firestoreMatch = clean.match(/^(s_\d+_[a-z0-9]+)(?:-|$)/i);
+  if (firestoreMatch) return firestoreMatch[1];
+  const sampleMatch = clean.match(/^([a-z]{2}-\d+)(?:-|$)/i);
+  if (sampleMatch) return sampleMatch[1];
+  return clean;
+}
+
+function buildStoryPath(storyId: string, title?: string): string {
+  const slug = title ? slugifyText(title, 48) : '';
+  return slug ? `/histoire/${storyId}-${slug}` : `/histoire/${storyId}`;
+}
+
+function slugToLang(slug: string): LangCode | null {
+  const up = slug.toUpperCase();
+  if (up === 'FR' || up === 'EN' || up === 'ES' || up === 'PT' || up === 'AR' || up === 'ZH') {
+    return up;
+  }
+  return null;
+}
+
+function slugToCategory(lang: LangCode, slug: string): StoryCat | null {
+  const clean = slug.toLowerCase();
+  const entries = Object.entries(CATEGORY_SLUGS_BY_LANG[lang]) as Array<[StoryCat, string]>;
+  for (const [cat, catSlug] of entries) {
+    if (catSlug === clean) return cat;
+  }
+  return null;
+}
+
 interface DynamicStorySeo {
   id: string;
   title: string;
   snippet: string;
   lang: string;
   category: string;
+  detectedCategory: string;
+  emotion: string;
+  author: string;
+  isAnonymous: boolean;
+  createdAtIso: string;
 }
 
 const FIRESTORE_BASE = `https://firestore.googleapis.com/v1/projects/${fbConfig.projectId}/databases/${fbConfig.firestoreDatabaseId}/documents`;
@@ -45,8 +470,45 @@ let cachedAdsTxt: { ts: number; text: string } = { ts: 0, text: '' };
 const storyDetailCache = new Map<string, { ts: number; item: DynamicStorySeo | null }>();
 const CACHE_TTL_MS = 60 * 1000;
 
-function readStringField(fields: Record<string, { stringValue?: string; booleanValue?: boolean }> | undefined, key: string): string {
+interface FirestoreFields {
+  [key: string]:
+    | {
+        stringValue?: string;
+        booleanValue?: boolean;
+        integerValue?: string;
+        timestampValue?: string;
+      }
+    | undefined;
+}
+
+function readStringField(fields: FirestoreFields | undefined, key: string): string {
   return fields?.[key]?.stringValue || '';
+}
+
+function mapDocToStorySeo(id: string, fields: FirestoreFields): DynamicStorySeo {
+  const createdMsRaw = fields.createdAtMs?.integerValue;
+  let createdAtIso = '';
+  if (createdMsRaw && Number.isFinite(Number(createdMsRaw))) {
+    createdAtIso = new Date(Number(createdMsRaw)).toISOString();
+  } else if (fields.createdAt?.timestampValue) {
+    createdAtIso = fields.createdAt.timestampValue;
+  }
+  const rawText = readStringField(fields, 'text').replace(/\s+/g, ' ').trim();
+  return {
+    id,
+    title: readStringField(fields, 'title') || 'Confession anonyme',
+    snippet: rawText.slice(0, 180),
+    lang: (readStringField(fields, 'lang') || 'FR').toLowerCase(),
+    category: readStringField(fields, 'category') || 'secrets',
+    detectedCategory:
+      readStringField(fields, 'detectedCategory') ||
+      readStringField(fields, 'category') ||
+      'Confession',
+    emotion: readStringField(fields, 'emotion') || '',
+    author: readStringField(fields, 'author') || 'Anonyme',
+    isAnonymous: fields.isAnonymous?.booleanValue !== false,
+    createdAtIso,
+  };
 }
 
 async function fetchPublicStoriesForSeo(): Promise<DynamicStorySeo[]> {
@@ -74,10 +536,7 @@ async function fetchPublicStoriesForSeo(): Promise<DynamicStorySeo[]> {
     });
     if (!res.ok) return cachedStories.items;
     const rows = (await res.json()) as Array<{
-      document?: {
-        name: string;
-        fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
-      };
+      document?: { name: string; fields?: FirestoreFields };
     }>;
 
     const items: DynamicStorySeo[] = [];
@@ -85,15 +544,7 @@ async function fetchPublicStoriesForSeo(): Promise<DynamicStorySeo[]> {
       if (!row.document?.name || !row.document.fields) continue;
       const parts = row.document.name.split('/');
       const id = parts[parts.length - 1];
-      const title = readStringField(row.document.fields, 'title') || 'Confession anonyme';
-      const rawText = readStringField(row.document.fields, 'text');
-      const snippet = rawText.replace(/\s+/g, ' ').trim().slice(0, 160);
-      const lang = (readStringField(row.document.fields, 'lang') || 'FR').toLowerCase();
-      const category =
-        readStringField(row.document.fields, 'detectedCategory') ||
-        readStringField(row.document.fields, 'category') ||
-        'confession';
-      items.push({ id, title, snippet, lang, category });
+      items.push(mapDocToStorySeo(id, row.document.fields));
     }
     cachedStories = { ts: Date.now(), items };
     return items;
@@ -114,23 +565,12 @@ async function fetchSingleStoryForSeo(storyId: string): Promise<DynamicStorySeo 
       storyDetailCache.set(storyId, { ts: Date.now(), item: null });
       return null;
     }
-    const doc = (await res.json()) as {
-      fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
-    };
+    const doc = (await res.json()) as { fields?: FirestoreFields };
     if (!doc.fields || doc.fields.isHidden?.booleanValue === true) {
       storyDetailCache.set(storyId, { ts: Date.now(), item: null });
       return null;
     }
-    const item: DynamicStorySeo = {
-      id: storyId,
-      title: readStringField(doc.fields, 'title') || 'Confession anonyme',
-      snippet: readStringField(doc.fields, 'text').replace(/\s+/g, ' ').trim().slice(0, 160),
-      lang: (readStringField(doc.fields, 'lang') || 'FR').toLowerCase(),
-      category:
-        readStringField(doc.fields, 'detectedCategory') ||
-        readStringField(doc.fields, 'category') ||
-        'confession',
-    };
+    const item = mapDocToStorySeo(storyId, doc.fields);
     storyDetailCache.set(storyId, { ts: Date.now(), item });
     return item;
   } catch {
@@ -146,9 +586,7 @@ async function fetchAdsTxtFromConfig(): Promise<string> {
   try {
     const res = await fetch(`${FIRESTORE_BASE}/siteConfig/global`);
     if (!res.ok) return cachedAdsTxt.text;
-    const doc = (await res.json()) as {
-      fields?: Record<string, { stringValue?: string; booleanValue?: boolean }>;
-    };
+    const doc = (await res.json()) as { fields?: FirestoreFields };
     const text = readStringField(doc.fields, 'adsTxt').trim();
     cachedAdsTxt = { ts: Date.now(), text };
     return text;
@@ -174,103 +612,375 @@ function escapeHtml(str: string): string {
     .replace(/"/g, '&quot;');
 }
 
-async function injectSeo(html: string, reqPath: string, baseUrl: string): Promise<string> {
-  const storyMatch = reqPath.match(/^\/histoire\/([a-zA-Z0-9_-]+)/);
+function wrapSvgLines(text: string, maxCharsPerLine: number, maxLines: number): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let current = '';
+  for (const w of words) {
+    const candidate = current ? `${current} ${w}` : w;
+    if (candidate.length <= maxCharsPerLine) {
+      current = candidate;
+    } else {
+      if (current) lines.push(current);
+      current = w;
+      if (lines.length === maxLines - 1) break;
+    }
+  }
+  if (lines.length < maxLines && current) {
+    lines.push(current);
+  }
+  const joinedLen = lines.join(' ').length;
+  if (joinedLen < text.length && lines.length > 0) {
+    const last = lines[lines.length - 1];
+    lines[lines.length - 1] = last.replace(/[.,;:!?-]*$/, '') + '…';
+  }
+  return lines;
+}
+
+function buildHreflangTags(baseUrl: string, category?: StoryCat): string {
+  const tags: string[] = [];
+  for (const slug of LANG_SLUGS) {
+    const lang = slug.toUpperCase() as LangCode;
+    const href = category
+      ? `${baseUrl}/${slug}/${CATEGORY_SLUGS_BY_LANG[lang][category]}`
+      : `${baseUrl}/${slug}`;
+    tags.push(`<link rel="alternate" hreflang="${slug}" href="${escapeHtml(href)}" />`);
+  }
+  const defaultHref = category
+    ? `${baseUrl}/fr/${CATEGORY_SLUGS_BY_LANG.FR[category]}`
+    : `${baseUrl}/`;
+  tags.push(`<link rel="alternate" hreflang="x-default" href="${escapeHtml(defaultHref)}" />`);
+  return tags.join('');
+}
+
+function buildBaseJsonLd(baseUrl: string): string {
+  return JSON.stringify([
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'confess.',
+      url: baseUrl,
+      inLanguage: ['fr', 'en', 'es', 'pt', 'ar', 'zh'],
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${baseUrl}/?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'confess.',
+      url: baseUrl,
+      logo: `${baseUrl}/pwa-512x512.png`,
+    },
+  ]);
+}
+
+function applyHeadMeta(
+  html: string,
+  opts: {
+    lang: string;
+    dir: 'ltr' | 'rtl';
+    title: string;
+    description: string;
+    robots: string;
+    canonical: string;
+    ogType: string;
+    ogImage: string;
+    extraHead: string;
+    fallbackBody: string;
+  }
+): string {
+  let out = html
+    .replace(/<html[^>]*>/i, `<html lang="${escapeHtml(opts.lang)}" dir="${opts.dir}">`)
+    .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(opts.title)}</title>`)
+    .replace(
+      /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="description" content="${escapeHtml(opts.description)}" />`
+    )
+    .replace(
+      /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="robots" content="${escapeHtml(opts.robots)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:type"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:type" content="${escapeHtml(opts.ogType)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:title" content="${escapeHtml(opts.title)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:description" content="${escapeHtml(opts.description)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:image" content="${escapeHtml(opts.ogImage)}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:title" content="${escapeHtml(opts.title)}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:description"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:description" content="${escapeHtml(opts.description)}" />`
+    )
+    .replace(
+      /<meta\s+name="twitter:image"\s+content="[^"]*"\s*\/?>/i,
+      `<meta name="twitter:image" content="${escapeHtml(opts.ogImage)}" />`
+    )
+    .replace(
+      '</head>',
+      `<link rel="canonical" href="${escapeHtml(opts.canonical)}" /><meta property="og:url" content="${escapeHtml(opts.canonical)}" />${opts.extraHead}</head>`
+    );
+
+  if (opts.fallbackBody) {
+    out = out.replace(
+      /<div id="root">[\s\S]*?<\/div>\s*<script/,
+      `<div id="root">${opts.fallbackBody}</div><script`
+    );
+  }
+  return out;
+}
+
+async function injectSeo(
+  html: string,
+  reqPath: string,
+  baseUrl: string
+): Promise<{ html: string; status: number; redirectTo?: string }> {
+  const cleanPath = reqPath.replace(/\/+$/, '') || '/';
+  const defaultOgImage = `${baseUrl}/og-default.jpg`;
+
+  // 1. Story detail route: /histoire/:segment
+  const storyMatch = cleanPath.match(/^\/histoire\/([^/]+)$/);
   if (storyMatch) {
-    const storyId = storyMatch[1];
+    const rawSeg = storyMatch[1];
+    const storyId = parseStoryIdFromSegment(rawSeg);
     const found = await fetchSingleStoryForSeo(storyId);
-    if (found) {
-      const title = `${found.title} — confess.`;
-      const description = `${found.snippet} Lis et écoute cette confession anonyme (${found.category}) sur confess.`;
-      const jsonLd = JSON.stringify({
-        '@context': 'https://schema.org',
-        '@type': 'Article',
-        headline: found.title,
-        description: found.snippet,
-        inLanguage: found.lang,
-        articleSection: found.category,
-        author: { '@type': 'Person', name: 'Anonyme' },
-        publisher: { '@type': 'Organization', name: 'confess.' },
-        mainEntityOfPage: `${baseUrl}/histoire/${found.id}`,
-      });
 
-      let out = html
-        .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(title)}</title>`)
-        .replace(
-          /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-          `<meta name="description" content="${escapeHtml(description)}" />`
-        )
-        .replace(
-          /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-          `<meta property="og:title" content="${escapeHtml(title)}" />`
-        )
-        .replace(
-          /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-          `<meta property="og:description" content="${escapeHtml(description)}" />`
-        )
-        .replace(
-          '</head>',
-          `<link rel="canonical" href="${escapeHtml(baseUrl + '/histoire/' + found.id)}" /><script type="application/ld+json">${jsonLd}</script></head>`
-        );
+    if (!found) {
+      return {
+        status: 404,
+        html: applyHeadMeta(html, {
+          lang: 'fr',
+          dir: 'ltr',
+          title: 'Histoire introuvable — confess.',
+          description: "Cette confession n'est plus disponible ou a été masquée.",
+          robots: 'noindex,nofollow',
+          canonical: `${baseUrl}/histoire/${encodeURIComponent(storyId)}`,
+          ogType: 'website',
+          ogImage: defaultOgImage,
+          extraHead: '',
+          fallbackBody:
+            '<main style="max-width:720px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>Histoire introuvable</h1><p>Cette confession n\'est plus disponible.</p><a href="/">Retour à confess.</a></main>',
+        }),
+      };
+    }
 
-      out = out.replace(
-        /<div id="root">[\s\S]*?<\/div>\s*<script/,
-        `<div id="root"><article style="max-width:720px;margin:40px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(found.title)}</h1><p>${escapeHtml(found.snippet)}</p><p>Confession anonyme · ${escapeHtml(found.category)} · ${escapeHtml(found.lang.toUpperCase())}</p></article></div><script`
-      );
-      return out;
+    const canonicalPath = buildStoryPath(found.id, found.title);
+    if (cleanPath !== canonicalPath) {
+      return { status: 301, html: '', redirectTo: canonicalPath };
+    }
+
+    const ogImage = `${baseUrl}/og/story/${encodeURIComponent(found.id)}.svg`;
+    const title = `${found.title} — ${found.detectedCategory} | confess.`;
+    const description = found.snippet || `Lis et écoute cette confession anonyme sur confess.`;
+    const articleLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: found.title,
+      description,
+      inLanguage: found.lang,
+      articleSection: found.detectedCategory,
+      ...(found.createdAtIso ? { datePublished: found.createdAtIso } : {}),
+      author: { '@type': 'Person', name: found.isAnonymous ? 'Anonyme' : found.author },
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+      },
+      mainEntityOfPage: `${baseUrl}${canonicalPath}`,
+      image: ogImage,
+    });
+
+    return {
+      status: 200,
+      html: applyHeadMeta(html, {
+        lang: found.lang,
+        dir: found.lang === 'ar' ? 'rtl' : 'ltr',
+        title,
+        description,
+        robots: 'index,follow',
+        canonical: `${baseUrl}${canonicalPath}`,
+        ogType: 'article',
+        ogImage,
+        extraHead: `<script type="application/ld+json">${articleLd}</script>`,
+        fallbackBody: `<main style="max-width:760px;margin:40px auto;padding:20px;font-family:sans-serif"><article><h1>${escapeHtml(found.title)}</h1><p>${escapeHtml(found.snippet)}</p><p>Confession anonyme · ${escapeHtml(found.detectedCategory)} · ${escapeHtml(found.lang.toUpperCase())}</p></article></main>`,
+      }),
+    };
+  }
+
+  // 2. Private / noindex routes
+  if (cleanPath === '/admin' || cleanPath === '/profil') {
+    const isAdminRoute = cleanPath === '/admin';
+    return {
+      status: 200,
+      html: applyHeadMeta(html, {
+        lang: 'fr',
+        dir: 'ltr',
+        title: isAdminRoute ? 'Administration — confess.' : 'Mon profil — confess.',
+        description: isAdminRoute
+          ? 'Espace de modération et pilotage confess.'
+          : 'Tes lectures et confessions locales sur confess.',
+        robots: 'noindex,nofollow',
+        canonical: `${baseUrl}${cleanPath}`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        extraHead: '',
+        fallbackBody: '',
+      }),
+    };
+  }
+
+  // 3. Language + Category routes: /:lang or /:lang/:catSlug
+  const langCatMatch = cleanPath.match(/^\/(fr|en|es|pt|ar|zh)(?:\/([a-z-]+))?$/i);
+  if (langCatMatch) {
+    const lang = slugToLang(langCatMatch[1]);
+    const catSlug = langCatMatch[2];
+    if (lang) {
+      if (catSlug) {
+        const cat = slugToCategory(lang, catSlug);
+        if (cat) {
+          const copy = getCategorySeoCopy(lang, cat);
+          const canonical = `${baseUrl}/${lang.toLowerCase()}/${CATEGORY_SLUGS_BY_LANG[lang][cat]}`;
+          return {
+            status: 200,
+            html: applyHeadMeta(html, {
+              lang: lang.toLowerCase(),
+              dir: lang === 'AR' ? 'rtl' : 'ltr',
+              title: copy.title,
+              description: copy.description,
+              robots: 'index,follow',
+              canonical,
+              ogType: 'website',
+              ogImage: defaultOgImage,
+              extraHead: `${buildHreflangTags(baseUrl, cat)}<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+              fallbackBody: `<main style="max-width:960px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(copy.heading)}</h1><p>${escapeHtml(copy.intro)}</p></main>`,
+            }),
+          };
+        }
+      } else {
+        const copy = HOME_SEO_COPY[lang];
+        const canonical = `${baseUrl}/${lang.toLowerCase()}`;
+        return {
+          status: 200,
+          html: applyHeadMeta(html, {
+            lang: lang.toLowerCase(),
+            dir: lang === 'AR' ? 'rtl' : 'ltr',
+            title: copy.title,
+            description: copy.description,
+            robots: 'index,follow',
+            canonical,
+            ogType: 'website',
+            ogImage: defaultOgImage,
+            extraHead: `${buildHreflangTags(baseUrl)}<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+            fallbackBody: `<main style="max-width:960px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(copy.heading)}</h1><p>${escapeHtml(copy.intro)}</p></main>`,
+          }),
+        };
+      }
     }
   }
 
-  const routeMeta: Record<string, { title: string; description: string }> = {
+  // 4. Static public routes (sections & legal pages)
+  const routeMeta: Record<string, { title: string; description: string; heading: string; body: string }> = {
     '/tendances': {
       title: 'Tendances — confessions les plus lues | confess.',
-      description: 'Les confessions et histoires anonymes les plus écoutées et partagées du moment sur confess.',
+      description: 'Les confessions et histoires anonymes les plus lues et partagées sur confess.',
+      heading: 'Confessions tendances',
+      body: 'Découvre les histoires anonymes les plus lues, écoutées et partagées du moment.',
     },
     '/vocal': {
-      title: 'Vocal — confessions audio en continu | confess.',
-      description: 'Écoute des histoires vraies et confessions anonymes en audio, enchaînées sans interruption.',
+      title: 'Vocal — confessions audio anonymes | confess.',
+      description: 'Écoute des histoires vraies et confessions anonymes en audio en continu sur confess.',
+      heading: 'Confessions vocales anonymes',
+      body: 'Écoute des témoignages audio anonymes partagés par la communauté en continu.',
     },
     '/communaute': {
       title: 'Communauté en direct — confess.',
-      description: "Rejoins des lecteurs et auditeurs anonymes en direct sur confess.",
-    },
-    '/regles': {
-      title: 'Règles de la communauté — confess.',
-      description: "Bienveillance, anonymat et sécurité : découvre les règles d'utilisation de confess.",
+      description: 'Rejoins des lecteurs et auditeurs anonymes bienveillants sur confess.',
+      heading: 'Communauté confess.',
+      body: 'Un espace bienveillant pour lire, écouter et répondre anonymement.',
     },
     '/confidentialite': {
       title: 'Politique de confidentialité — confess.',
-      description: 'Transparence sur les données locales, la modération, les cookies et la publicité sur confess.',
+      description: 'Transparence sur les données, Firebase, cookies, Google Analytics, AdSense et droits de suppression.',
+      heading: 'Politique de confidentialité',
+      body: 'Découvre comment confess. protège tes données, utilise Firebase, les cookies, Google Analytics et AdSense après ton consentement.',
+    },
+    '/conditions': {
+      title: "Conditions d'utilisation — confess.",
+      description: "Âge minimum 13 ans, contenus interdits, propriété des histoires, modération et suspension sur confess.",
+      heading: "Conditions d'utilisation",
+      body: "Règles d'utilisation de confess., âge minimum requis, modération et droits liés aux publications.",
+    },
+    '/regles': {
+      title: 'Règles de la communauté — confess.',
+      description: 'Pas de noms réels, téléphones, adresses, haine, harcèlement, spam ni contenus interdits sur confess.',
+      heading: 'Règles de la communauté',
+      body: 'Restons bienveillants : pas de données personnelles, pas de harcèlement, signalement et masquage automatique.',
+    },
+    '/a-propos': {
+      title: 'À propos — confess.',
+      description: 'Présentation de confess., plateforme multilingue de confessions et histoires anonymes texte et vocal.',
+      heading: 'À propos de confess.',
+      body: 'confess. permet de lire, écouter et partager des histoires de vie anonymes en texte et vocal dans 6 langues.',
     },
     '/contact': {
       title: 'Contact — confess.',
-      description: "Contacte l'équipe de confess. pour une question, un signalement ou une demande de partenariat.",
-    },
-    '/admin': {
-      title: 'Administration — confess.',
-      description: 'Tableau de bord de modération et de pilotage confess.',
+      description: "Contacte l'équipe confess. pour une question, un retrait de contenu ou un signalement.",
+      heading: 'Contacter confess.',
+      body: "Écris directement à l'équipe de modération via notre formulaire sécurisé.",
     },
   };
 
-  const meta = routeMeta[reqPath];
+  const meta = routeMeta[cleanPath];
   if (meta) {
-    return html
-      .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(meta.title)}</title>`)
-      .replace(
-        /<meta\s+name="description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta name="description" content="${escapeHtml(meta.description)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:title"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:title" content="${escapeHtml(meta.title)}" />`
-      )
-      .replace(
-        /<meta\s+property="og:description"\s+content="[^"]*"\s*\/?>/i,
-        `<meta property="og:description" content="${escapeHtml(meta.description)}" />`
-      );
+    return {
+      status: 200,
+      html: applyHeadMeta(html, {
+        lang: 'fr',
+        dir: 'ltr',
+        title: meta.title,
+        description: meta.description,
+        robots: 'index,follow',
+        canonical: `${baseUrl}${cleanPath}`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        extraHead: `<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+        fallbackBody: `<main style="max-width:780px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(meta.heading)}</h1><p>${escapeHtml(meta.body)}</p></main>`,
+      }),
+    };
   }
 
-  return html;
+  // 5. Default home /
+  const home = HOME_SEO_COPY.FR;
+  return {
+    status: 200,
+    html: applyHeadMeta(html, {
+      lang: 'fr',
+      dir: 'ltr',
+      title: home.title,
+      description: home.description,
+      robots: 'index,follow',
+      canonical: `${baseUrl}/`,
+      ogType: 'website',
+      ogImage: defaultOgImage,
+      extraHead: `${buildHreflangTags(baseUrl)}<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+      fallbackBody: `<main style="max-width:960px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(home.heading)}</h1><p>${escapeHtml(home.intro)}</p></main>`,
+    }),
+  };
 }
 
 async function startServer() {
@@ -286,39 +996,93 @@ async function startServer() {
       .send(content || '# ads.txt non configuré dans /admin\n');
   });
 
-  // Dynamic /sitemap.xml generated from real public Firestore stories
-  app.get('/sitemap.xml', async (req, res) => {
-    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    const staticRoutes = [
-      '/',
-      '/tendances',
-      '/vocal',
-      '/communaute',
-      '/profil',
-      '/regles',
-      '/confidentialite',
-      '/contact',
-    ];
-    const stories = await fetchPublicStoriesForSeo();
-    const urls = [
-      ...staticRoutes.map(
-        (route) =>
-          `<url><loc>${escapeXml(baseUrl + route)}</loc><changefreq>${route === '/' ? 'hourly' : 'daily'}</changefreq><priority>${route === '/' ? '1.0' : '0.8'}</priority></url>`
-      ),
-      ...stories.map(
-        (s) =>
-          `<url><loc>${escapeXml(`${baseUrl}/histoire/${s.id}`)}</loc><changefreq>weekly</changefreq><priority>0.7</priority></url>`
-      ),
-    ];
-    const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
-    res.set('Cache-Control', 'public, max-age=60');
-    res.header('Content-Type', 'application/xml');
-    res.send(xml);
+  // Dynamic /robots.txt protecting /admin and linking full sitemap URL
+  app.get('/robots.txt', (req, res) => {
+    const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    res
+      .type('text/plain; charset=utf-8')
+      .send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
   });
 
-  app.get('/robots.txt', (req, res) => {
-    const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-    res.type('text/plain').send(`User-agent: *\nAllow: /\nSitemap: ${baseUrl}/sitemap.xml\n`);
+  // Dynamic OG SVG card for each public story mirroring NGL theme colors
+  app.get('/og/story/:id.svg', async (req, res) => {
+    const storyId = parseStoryIdFromSegment(req.params.id || '');
+    const found = await fetchSingleStoryForSeo(storyId);
+    if (!found) {
+      res.status(404).type('text/plain').send('Not found');
+      return;
+    }
+
+    const theme = resolveOgTheme(found.detectedCategory || found.category, found.emotion);
+    const snippet = found.snippet || found.title;
+    const lines = wrapSvgLines(snippet, 34, 4);
+    const startY = 305 - (lines.length - 1) * 32;
+    const textElements = lines
+      .map(
+        (line, i) =>
+          `<text x="600" y="${startY + i * 62}" text-anchor="middle" fill="${theme.text}" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="44" font-weight="800">${escapeXml(line)}</text>`
+      )
+      .join('');
+
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <rect width="1200" height="630" fill="${theme.bg}" />
+  <text x="600" y="96" text-anchor="middle" fill="${theme.text}" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="38" font-weight="800" letter-spacing="-1">confess<tspan fill="${theme.accent}">.</tspan></text>
+  <rect x="495" y="122" width="210" height="42" rx="21" fill="${theme.accent}" fill-opacity="0.18" />
+  <text x="600" y="150" text-anchor="middle" fill="${theme.accent}" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="20" font-weight="700">${escapeXml(found.detectedCategory || theme.label)}</text>
+  ${textElements}
+  <rect x="420" y="502" width="360" height="62" rx="31" fill="${theme.pillBg}" />
+  <text x="600" y="541" text-anchor="middle" fill="${theme.pillText}" font-family="'Plus Jakarta Sans', 'Segoe UI', Arial, sans-serif" font-size="22" font-weight="700">Réponds anonymement</text>
+</svg>`;
+
+    res.set('Cache-Control', 'public, max-age=300');
+    res.type('image/svg+xml; charset=utf-8').send(svg);
+  });
+
+  // Dynamic /sitemap.xml generated from real public Firestore stories + multilingual routes
+  app.get('/sitemap.xml', async (req, res) => {
+    const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+    const coreRoutes = [
+      { path: '/', freq: 'hourly', priority: '1.0' },
+      { path: '/tendances', freq: 'daily', priority: '0.9' },
+      { path: '/vocal', freq: 'daily', priority: '0.9' },
+      { path: '/communaute', freq: 'daily', priority: '0.7' },
+      { path: '/confidentialite', freq: 'monthly', priority: '0.5' },
+      { path: '/conditions', freq: 'monthly', priority: '0.5' },
+      { path: '/regles', freq: 'monthly', priority: '0.5' },
+      { path: '/a-propos', freq: 'monthly', priority: '0.6' },
+      { path: '/contact', freq: 'monthly', priority: '0.5' },
+    ];
+
+    const langAndCatRoutes: Array<{ path: string; freq: string; priority: string }> = [];
+    for (const slug of LANG_SLUGS) {
+      const lang = slug.toUpperCase() as LangCode;
+      langAndCatRoutes.push({ path: `/${slug}`, freq: 'hourly', priority: '0.9' });
+      for (const catSlug of Object.values(CATEGORY_SLUGS_BY_LANG[lang])) {
+        langAndCatRoutes.push({
+          path: `/${slug}/${catSlug}`,
+          freq: 'daily',
+          priority: '0.8',
+        });
+      }
+    }
+
+    const stories = await fetchPublicStoriesForSeo();
+    const urls = [
+      ...[...coreRoutes, ...langAndCatRoutes].map(
+        (r) =>
+          `<url><loc>${escapeXml(baseUrl + r.path)}</loc><changefreq>${r.freq}</changefreq><priority>${r.priority}</priority></url>`
+      ),
+      ...stories.map((s) => {
+        const storyPath = buildStoryPath(s.id, s.title);
+        const lastmod = s.createdAtIso ? `<lastmod>${escapeXml(s.createdAtIso.slice(0, 10))}</lastmod>` : '';
+        return `<url><loc>${escapeXml(baseUrl + storyPath)}</loc>${lastmod}<changefreq>weekly</changefreq><priority>0.7</priority></url>`;
+      }),
+    ];
+
+    const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
+    res.set('Cache-Control', 'public, max-age=60');
+    res.header('Content-Type', 'application/xml; charset=utf-8');
+    res.send(xml);
   });
 
   if (!isProd) {
@@ -333,9 +1097,13 @@ async function startServer() {
         const url = req.originalUrl.split('?')[0];
         const template = fs.readFileSync(path.resolve(__dirname, 'index.html'), 'utf-8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, template);
-        const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-        const finalHtml = await injectSeo(transformed, url, baseUrl);
-        res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+        const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+        const result = await injectSeo(transformed, url, baseUrl);
+        if (result.redirectTo) {
+          res.redirect(result.status, result.redirectTo);
+          return;
+        }
+        res.status(result.status).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(result.html);
       } catch (e) {
         vite.ssrFixStacktrace(e as Error);
         next(e);
@@ -347,9 +1115,13 @@ async function startServer() {
     app.use('*', async (req, res) => {
       const url = req.originalUrl.split('?')[0];
       const template = fs.readFileSync(path.resolve(distPath, 'index.html'), 'utf-8');
-      const baseUrl = process.env.APP_URL || `${req.protocol}://${req.get('host')}`;
-      const finalHtml = await injectSeo(template, url, baseUrl);
-      res.status(200).set({ 'Content-Type': 'text/html' }).end(finalHtml);
+      const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+      const result = await injectSeo(template, url, baseUrl);
+      if (result.redirectTo) {
+        res.redirect(result.status, result.redirectTo);
+        return;
+      }
+      res.status(result.status).set({ 'Content-Type': 'text/html; charset=utf-8' }).end(result.html);
     });
   }
 

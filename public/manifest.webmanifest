@@ -1,0 +1,32 @@
+{
+  "id": "/",
+  "name": "confess.",
+  "short_name": "confess.",
+  "description": "Confessions et histoires de vie 100% anonymes, à lire et à écouter en FR, EN, ES, PT, AR et ZH.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFF9FB",
+  "theme_color": "#FF2E7A",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/pwa-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/pwa-maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
+  ]
+}

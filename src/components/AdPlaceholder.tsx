@@ -3,6 +3,7 @@ import React, { useEffect, useRef } from 'react';
 interface AdPlaceholderProps {
   variant?: 'feed' | 'sidebar';
   enabled?: boolean;
+  consentAccepted?: boolean;
   pubId?: string;
   slot?: string;
 }
@@ -34,18 +35,20 @@ declare global {
 export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
   variant = 'feed',
   enabled = false,
+  consentAccepted = false,
   pubId = '',
   slot = '',
 }) => {
   const insRef = useRef<HTMLModElement | null>(null);
   const cleanPubId = pubId.trim();
   const cleanSlot = slot.trim();
-  const hasRealUnit = Boolean(enabled && cleanPubId && cleanSlot);
+  const canInjectScript = Boolean(enabled && cleanPubId && consentAccepted);
+  const hasRealUnit = Boolean(canInjectScript && cleanSlot);
 
   useEffect(() => {
-    if (!enabled || !cleanPubId) return;
+    if (!canInjectScript) return;
     ensureAdSenseScript(cleanPubId);
-  }, [enabled, cleanPubId]);
+  }, [canInjectScript, cleanPubId]);
 
   useEffect(() => {
     if (!hasRealUnit || !insRef.current) return;
@@ -56,8 +59,8 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
     }
   }, [hasRealUnit, cleanPubId, cleanSlot]);
 
-  // Do not render anything when ads are explicitly disabled in siteConfig/global
-  if (!enabled) return null;
+  // Do not display ads when disabled in /admin or before cookie consent is granted
+  if (!enabled || !consentAccepted) return null;
 
   if (hasRealUnit) {
     return (
@@ -65,8 +68,8 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
         aria-label="Publicité"
         className={
           variant === 'sidebar'
-            ? 'overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white p-2 dark:border-white/10 dark:bg-[#141018]'
-            : 'overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141018]'
+            ? 'min-h-[250px] overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white p-2 dark:border-white/10 dark:bg-[#141018]'
+            : 'min-h-[96px] overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141018]'
         }
       >
         <div className="mb-1 text-right text-[10px] font-semibold uppercase tracking-wider text-[#9A8991] dark:text-zinc-500">
@@ -75,7 +78,7 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
         <ins
           ref={insRef}
           className="adsbygoogle"
-          style={{ display: 'block' }}
+          style={{ display: 'block', minHeight: variant === 'sidebar' ? '220px' : '72px' }}
           data-ad-client={cleanPubId}
           data-ad-slot={cleanSlot}
           data-ad-format="auto"
@@ -89,10 +92,10 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
     return (
       <div
         aria-label="Emplacement publicitaire AdSense"
-        className="flex min-h-[180px] flex-col items-center justify-center rounded-[20px] border border-dashed border-[#E6CFD9] bg-white/75 p-5 text-center dark:border-white/15 dark:bg-[#141018]/70"
+        className="flex min-h-[250px] flex-col items-center justify-center rounded-[20px] border border-dashed border-[#E6CFD9] bg-white/75 p-5 text-center dark:border-white/15 dark:bg-[#141018]/70"
       >
         <span className="text-[10px] font-bold tracking-[0.14em] text-[#9A8991] dark:text-zinc-500">
-          AD PLACEHOLDER
+          PUBLICITÉ
         </span>
         <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73] dark:text-zinc-400">
           Espace publicitaire AdSense
@@ -107,11 +110,11 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
   return (
     <div
       aria-label="Emplacement publicitaire AdSense"
-      className="flex items-center justify-between gap-4 rounded-[20px] border border-dashed border-[#E6CFD9] bg-white/75 px-5 py-4 dark:border-white/15 dark:bg-[#141018]/70"
+      className="flex min-h-[96px] items-center justify-between gap-4 rounded-[20px] border border-dashed border-[#E6CFD9] bg-white/75 px-5 py-4 dark:border-white/15 dark:bg-[#141018]/70"
     >
       <div>
         <span className="text-[10px] font-bold tracking-[0.14em] text-[#9A8991] dark:text-zinc-500">
-          AD PLACEHOLDER
+          PUBLICITÉ
         </span>
         <p className="mt-0.5 text-[13px] font-medium text-[#6B5F66] dark:text-zinc-400">
           {cleanPubId

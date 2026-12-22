@@ -19,6 +19,7 @@ interface ConfessModalProps {
   userPseudo: string;
   userAvatarGradient: string;
   maxAudioDurationSec?: number;
+  maxAudioSizeMB?: number;
   maxTextLength?: number;
   forbiddenWords?: string[];
   maintenancePublish?: boolean;
@@ -34,6 +35,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   userPseudo,
   userAvatarGradient,
   maxAudioDurationSec = 180,
+  maxAudioSizeMB = 10,
   maxTextLength = 5000,
   forbiddenWords,
   maintenancePublish = false,
@@ -44,6 +46,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 }) => {
   const effectiveMaxRecordSec = Math.max(15, Math.min(600, maxAudioDurationSec));
   const effectiveMaxTextLen = Math.max(200, Math.min(10000, maxTextLength));
+  const effectiveMaxAudioBytes = Math.max(1, Math.min(25, maxAudioSizeMB)) * 1024 * 1024;
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
   const [lang, setLang] = useState<LanguageCode>(defaultLang);
@@ -218,6 +221,10 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
     }
     if (!cleanText && !audioBlob) {
       setError('Écris ton histoire ou enregistre un message vocal.');
+      return;
+    }
+    if (audioBlob && audioBlob.size > effectiveMaxAudioBytes) {
+      setError(`Ton vocal dépasse la taille maximale autorisée (${maxAudioSizeMB} Mo).`);
       return;
     }
 

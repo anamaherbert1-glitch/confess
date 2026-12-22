@@ -12,6 +12,7 @@ import { AdPlaceholder } from './components/AdPlaceholder';
 import { AdminPage } from './components/AdminPage';
 import { AudioPlayerBar } from './components/AudioPlayerBar';
 import { ConfessModal } from './components/ConfessModal';
+import { CookieBanner } from './components/CookieBanner';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
 import { LanguageFilterModal } from './components/LanguageFilterModal';
@@ -69,11 +70,31 @@ import {
   LanguageCode,
   ReactionType,
   Story,
+  StoryCategory,
   ToastItem,
   UserProfile,
 } from './types';
+import { trackGA4Event, trackGA4PageView, syncGA4 } from './utils/analytics';
 import { ambientAudio, formatNumberFR } from './utils/audio';
+import {
+  applyGoogleConsentMode,
+  ConsentStatus,
+  getCookieConsent,
+  setCookieConsent,
+  subscribeCookieConsent,
+} from './utils/consent';
 import { checkContentModeration } from './utils/moderation';
+import {
+  applyClientSeo,
+  buildCategoryPath,
+  buildLangPath,
+  buildStoryPath,
+  getCategorySeoCopy,
+  HOME_SEO_COPY,
+  parseStoryIdFromSegment,
+  slugToCategory,
+  slugToLangCode,
+} from './utils/seo';
 import {
   applyReturnQuestionAnswer,
   buildInitialTasteFromOnboarding,
@@ -97,6 +118,7 @@ import {
 const STORAGE_PROFILE_KEY = 'confess_profile_v1';
 const STORAGE_THEME_KEY = 'confess_dark_v1';
 const STORAGE_CUSTOM_STORIES_KEY = 'confess_local_stories_v1';
+const STORAGE_LAST_PUBLISH_KEY = 'confess_last_publish_at_v1';
 
 const DEFAULT_PROFILE: UserProfile = {
   pseudo: '',
@@ -118,10 +140,34 @@ function parseRoute(pathname: string): AppRoute {
   if (clean === '/admin') return { page: 'admin' };
   if (clean === '/regles') return { page: 'regles' };
   if (clean === '/confidentialite') return { page: 'confidentialite' };
+  if (clean === '/conditions') return { page: 'conditions' };
+  if (clean === '/a-propos') return { page: 'a-propos' };
   if (clean === '/contact') return { page: 'contact' };
-  const match = clean.match(/^\/histoire\/([a-zA-Z0-9_-]+)$/);
-  if (match) return { page: 'histoire', id: match[1] };
+  const storyMatch = clean.match(/^\/histoire\/([^/]+)$/);
+  if (storyMatch) {
+    const seg = storyMatch[1];
+    return { page: 'histoire', id: parseStoryIdFromSegment(seg), slug: seg };
+  }
+  const langCatMatch = clean.match(/^\/(fr|en|es|pt|ar|zh)(?:\/([a-z-]+))?$/i);
+  if (langCatMatch) {
+    const lang = slugToLangCode(langCatMatch[1]);
+    if (lang) {
+      const catSlug = langCatMatch[2];
+      const category = catSlug ? slugToCategory(lang, catSlug) || undefined : undefined;
+      return { page: 'home', lang, category };
+    }
+  }
   return { page: 'home' };
+}
+
+function isLegalPage(page: AppRoute['page']): boolean {
+  return (
+    page === 'regles' ||
+    page === 'confidentialite' ||
+    page === 'conditions' ||
+    page === 'a-propos' ||
+    page === 'contact'
+  );
 }
 
 function loadStoredProfile(): UserProfile {
@@ -185,14 +231,27 @@ export default function App() {
     }
   });
 
-  // Filtering & Search
-  const [selectedLang, setSelectedLang] = useState<LanguageCode | 'ALL'>('ALL');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId>('tout');
+  // Filtering & Search (hydrated from clean /:lang/:category URLs when present)
+  const [selectedLang, setSelectedLang] = useState<LanguageCode | 'ALL'>(() => {
+    const initial = parseRoute(window.location.pathname);
+    return initial.page === 'home' && initial.lang ? initial.lang : 'ALL';
+  });
+  const [selectedCategory, setSelectedCategory] = useState<CategoryId>(() => {
+    const initial = parseRoute(window.location.pathname);
+    return initial.page === 'home' && initial.category ? initial.category : 'tout';
+  });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [langModalOpen, setLangModalOpen] = useState(false);
   const [confessOpen, setConfessOpen] = useState(false);
   const [shareStory, setShareStory] = useState<Story | null>(null);
+
+  // Cookie consent state (Consent Mode v2 — gates GA4 & AdSense)
+  const [cookieConsent, setCookieConsent] = useState<ConsentStatus>(() => getCookieConsent());
+  const [cookieBannerOpen, setCookieBannerOpen] = useState<boolean>(
+    () => getCookieConsent() === null
+  );
+  const [missingStoryId, setMissingStoryId] = useState<string | null>(null);
 
   // Infinite scroll visible count (for sample fallback mode)
   const [visibleCount, setVisibleCount] = useState(10);
@@ -289,14 +348,34 @@ export default function App() {
     return () => window.clearInterval(id);
   }, [authReady, authUser, isAudioPlaying, selectedLang]);
 
-  // Track internal daily pageViews (once per route path per session)
+  // Subscribe to cookie consent changes & sync Google Consent Mode v2
   useEffect(() => {
+    if (cookieConsent !== null) {
+      applyGoogleConsentMode(cookieConsent);
+    }
+    return subscribeCookieConsent((status) => {
+      setCookieConsent(status);
+      if (status !== null) setCookieBannerOpen(false);
+    });
+  }, [cookieConsent]);
+
+  // Sync optional GA4 strictly when configured in /admin AND cookies accepted
+  useEffect(() => {
+    syncGA4(siteConfig.ga4MeasurementId, cookieConsent);
+  }, [siteConfig.ga4MeasurementId, cookieConsent]);
+
+  // Track internal daily pageViews + consent-gated GA4 page_view
+  useEffect(() => {
+    const pagePath = window.location.pathname || '/';
+    if (route.page !== 'admin') {
+      trackGA4PageView(pagePath, document.title);
+    }
     if (!authReady || !authUser || route.page === 'admin') return;
-    const key = route.page === 'histoire' ? `histoire:${route.id}` : route.page;
+    const key = route.page === 'histoire' ? `histoire:${route.id}` : `${route.page}:${pagePath}`;
     if (trackedPageViewsRef.current.has(key)) return;
     trackedPageViewsRef.current.add(key);
     void trackAnalyticsEvent('pageViews', selectedLang === 'ALL' ? undefined : selectedLang);
-  }, [authReady, authUser, route, selectedLang]);
+  }, [authReady, authUser, route, selectedLang, cookieConsent, siteConfig.ga4MeasurementId]);
 
   const handleGoogleSignIn = useCallback(async () => {
     try {
@@ -391,15 +470,15 @@ export default function App() {
     }
   }, [authUser?.uid, firestoreStories]);
 
-  // Sync dark mode class on <html>
+  // Sync dark mode class on <html> (keep /admin strictly in its clean light palette)
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', darkMode);
+    document.documentElement.classList.toggle('dark', route.page === 'admin' ? false : darkMode);
     try {
       localStorage.setItem(STORAGE_THEME_KEY, darkMode ? '1' : '0');
     } catch {
       // Ignore storage error
     }
-  }, [darkMode]);
+  }, [darkMode, route.page]);
 
   // Persist user profile locally
   useEffect(() => {
@@ -454,58 +533,55 @@ export default function App() {
     };
   }, []);
 
-  // Browser back/forward routing
+  // Browser back/forward routing (syncs language & category URLs cleanly)
   useEffect(() => {
     const onPop = () => {
-      setRoute(parseRoute(window.location.pathname));
+      const next = parseRoute(window.location.pathname);
+      setRoute(next);
+      if (next.page === 'home') {
+        setSelectedLang(next.lang || 'ALL');
+        setSelectedCategory(next.category || 'tout');
+      }
     };
     window.addEventListener('popstate', onPop);
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
-  const navigate = useCallback(
-    (path: string) => {
-      if (window.location.pathname !== path) {
-        window.history.pushState({}, '', path);
-      }
-      const nextRoute = parseRoute(path);
-      setRoute(nextRoute);
-      if (nextRoute.page === 'home') {
-        setFeedTasteSnapshot((prev) => {
-          const latest = loadUserTasteLocal();
-          return latest.lastActiveAt >= prev.lastActiveAt ? latest : prev;
-        });
-      }
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    },
-    []
-  );
-
-  // Dynamic document.title per route
-  useEffect(() => {
-    if (route.page === 'tendances') {
-      document.title = 'Tendances — confessions les plus lues | confess.';
-    } else if (route.page === 'vocal') {
-      document.title = 'Vocal — confessions audio en continu | confess.';
-    } else if (route.page === 'communaute') {
-      document.title = 'Communauté en direct — confess.';
-    } else if (route.page === 'profil') {
-      document.title = 'Mon profil — confess.';
-    } else if (route.page === 'admin') {
-      document.title = 'Admin — Modération | confess.';
-    } else if (route.page === 'histoire') {
-      const found = stories.find((s) => s.id === route.id);
-      document.title = found ? `${found.title} — confess.` : 'Histoire — confess.';
-    } else if (route.page === 'regles') {
-      document.title = 'Règles de la communauté — confess.';
-    } else if (route.page === 'confidentialite') {
-      document.title = 'Confidentialité — confess.';
-    } else if (route.page === 'contact') {
-      document.title = 'Contact — confess.';
-    } else {
-      document.title = 'confess. — Histoires anonymes et confessions en texte et vocal';
+  const navigate = useCallback((path: string) => {
+    if (window.location.pathname !== path) {
+      window.history.pushState({}, '', path);
     }
-  }, [route, stories]);
+    const nextRoute = parseRoute(path);
+    setRoute(nextRoute);
+    if (nextRoute.page === 'home') {
+      if (nextRoute.lang) setSelectedLang(nextRoute.lang);
+      if (nextRoute.category) setSelectedCategory(nextRoute.category);
+      else if (!nextRoute.lang && path === '/') {
+        setSelectedLang('ALL');
+        setSelectedCategory('tout');
+      }
+      setFeedTasteSnapshot((prev) => {
+        const latest = loadUserTasteLocal();
+        return latest.lastActiveAt >= prev.lastActiveAt ? latest : prev;
+      });
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, []);
+
+  const activeLang: LanguageCode = selectedLang === 'ALL' ? 'FR' : selectedLang;
+
+  // Dynamic SEO metadata, canonical, hreflang, OG/Twitter, JSON-LD per route
+  useEffect(() => {
+    const currentStory =
+      route.page === 'histoire' ? stories.find((s) => s.id === route.id) || null : null;
+    applyClientSeo({
+      route,
+      activeLang,
+      activeCategory: selectedCategory,
+      story: currentStory,
+      storyNotFound: route.page === 'histoire' && missingStoryId === route.id && !currentStory,
+    });
+  }, [route, activeLang, selectedCategory, stories, missingStoryId]);
 
   // Real story counts & optional launch mode baselines (disabled by default)
   const visibleStories = useMemo(() => stories.filter((s) => !s.isHidden), [stories]);
@@ -563,6 +639,11 @@ export default function App() {
     if (viewedIdsRef.current.has(story.id)) return;
     viewedIdsRef.current.add(story.id);
     void trackAnalyticsEvent('storyReads', story.lang, story.category);
+    trackGA4Event('story_view', {
+      lang: story.lang,
+      category: story.category,
+      is_audio: story.isAudio,
+    });
     if (story.isFromFirestore) {
       setFirestoreStories((prev) =>
         prev.map((s) => (s.id === story.id ? { ...s, views: s.views + 1 } : s))
@@ -655,6 +736,10 @@ export default function App() {
     if (audioElapsed / activeDuration >= 0.8) {
       vocalRewardedIdsRef.current.add(activeStory.id);
       learnTaste('vocal80', activeStory);
+      trackGA4Event('audio_80pct', {
+        lang: activeStory.lang,
+        category: activeStory.category,
+      });
     }
   }, [activeStory, isAudioPlaying, audioElapsed, activeDuration, learnTaste]);
 
@@ -668,6 +753,10 @@ export default function App() {
         setIsAudioPlaying(true);
         trackView(story);
         void trackAnalyticsEvent('audioPlays', story.lang, story.category);
+        trackGA4Event('audio_play', {
+          lang: story.lang,
+          category: story.category,
+        });
       }
     },
     [activeAudioId, trackView]
@@ -706,22 +795,36 @@ export default function App() {
     if (realAudioRef.current) realAudioRef.current.pause();
   }, []);
 
-  // Direct Firestore fetch when visiting /histoire/:id directly (shared links / SEO)
+  // Direct Firestore fetch when visiting /histoire/:id-slug directly (shared links / SEO)
   useEffect(() => {
     if (route.page !== 'histoire') return;
     const existsLocal =
       localCustomStories.some((s) => s.id === route.id) ||
       firestoreStories.some((s) => s.id === route.id) ||
       localSampleStories.some((s) => s.id === route.id);
-    if (existsLocal) return;
+    if (existsLocal) {
+      setMissingStoryId(null);
+      return;
+    }
+    let cancelled = false;
     void fetchStoryById(route.id)
       .then((fetched) => {
-        if (!fetched) return;
+        if (cancelled) return;
+        if (!fetched) {
+          setMissingStoryId(route.id);
+          return;
+        }
+        setMissingStoryId(null);
         setFirestoreStories((prev) =>
           prev.some((s) => s.id === fetched.id) ? prev : [fetched, ...prev]
         );
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setMissingStoryId(route.id);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, [route, localCustomStories, firestoreStories, localSampleStories]);
 
   // Load user reaction markers when opening a Firestore story detail page
@@ -823,6 +926,11 @@ export default function App() {
 
       if (!already && target) {
         learnTaste('like', target);
+        trackGA4Event('reaction', {
+          lang: target.lang,
+          category: target.category,
+          reaction_type: type,
+        });
       }
 
       if (target?.isFromFirestore) {
@@ -872,7 +980,13 @@ export default function App() {
         meTooIds: already ? prev.meTooIds.filter((id) => id !== storyId) : [...prev.meTooIds, storyId],
       }));
       if (!already) {
-        if (target) learnTaste('moiAussi', target);
+        if (target) {
+          learnTaste('moiAussi', target);
+          trackGA4Event('me_too', {
+            lang: target.lang,
+            category: target.category,
+          });
+        }
         pushToast(`${newCount} personnes ont dit « Moi aussi »`, 'Tu viens de te sentir moins seul·e', 'pink');
       }
 
@@ -1006,7 +1120,10 @@ export default function App() {
                   : s
               )
             );
-            if (target) learnTaste('comment', target);
+            if (target) {
+              learnTaste('comment', target);
+              trackGA4Event('comment', { lang: target.lang, category: target.category });
+            }
             pushToast('Réponse publiée anonymement', 'Merci pour ta bienveillance', 'success');
             return;
           } catch {
@@ -1016,7 +1133,10 @@ export default function App() {
       }
 
       appendLocalComment(`c-${Date.now()}`);
-      if (target) learnTaste('comment', target);
+      if (target) {
+        learnTaste('comment', target);
+        trackGA4Event('comment', { lang: target.lang, category: target.category });
+      }
       pushToast('Réponse publiée anonymement', 'Merci pour ta bienveillance', 'success');
     },
     [stories, profile.pseudo, profile.avatarGradient, ensureSignedIn, pushToast, learnTaste, isBanned, siteConfig.forbiddenWords, siteConfig.maxTextLength]
@@ -1127,6 +1247,22 @@ export default function App() {
         throw new Error(siteConfig.maintenanceMessage);
       }
 
+      // Anti-spam publish cooldown piloted from /admin
+      const cooldownMs = Math.max(0, (siteConfig.publishCooldownSec ?? 30) * 1000);
+      if (cooldownMs > 0) {
+        try {
+          const lastAt = Number(localStorage.getItem(STORAGE_LAST_PUBLISH_KEY) || 0);
+          const remainingSec = Math.ceil((lastAt + cooldownMs - Date.now()) / 1000);
+          if (remainingSec > 0) {
+            const msg = `Patiente encore ${remainingSec} s avant de publier une nouvelle histoire.`;
+            pushToast('Pause anti-spam', msg, 'dark');
+            throw new Error(msg);
+          }
+        } catch (err) {
+          if (err instanceof Error && err.message.startsWith('Patiente')) throw err;
+        }
+      }
+
       let publishedRemotely = false;
       const ok = await ensureSignedIn();
 
@@ -1134,7 +1270,11 @@ export default function App() {
         let remoteAudioUrl = '';
         if (audioBlob) {
           try {
-            remoteAudioUrl = await uploadStoryAudio(story.id, audioBlob);
+            remoteAudioUrl = await uploadStoryAudio(
+              story.id,
+              audioBlob,
+              siteConfig.maxAudioSizeMB ?? 10
+            );
           } catch {
             // Continue publishing story cleanly without blocking the user
             remoteAudioUrl = '';
@@ -1169,7 +1309,18 @@ export default function App() {
         setLocalCustomStories((prev) => [story, ...prev]);
       }
 
+      try {
+        localStorage.setItem(STORAGE_LAST_PUBLISH_KEY, String(Date.now()));
+      } catch {
+        // Ignore storage error
+      }
+
       void trackAnalyticsEvent('publishes', story.lang, story.category);
+      trackGA4Event('publish_story', {
+        lang: story.lang,
+        category: story.category,
+        is_audio: Boolean(audioBlob),
+      });
       setProfile((prev) => ({
         ...prev,
         myStoryIds: [story.id, ...prev.myStoryIds],
@@ -1180,17 +1331,50 @@ export default function App() {
       navigate('/');
       pushToast('Confession publiée !', 'Elle est déjà visible en haut du feed', 'pink');
     },
-    [ensureSignedIn, navigate, pushToast, isBanned, siteConfig.maintenancePublish, siteConfig.maintenanceMessage]
+    [
+      ensureSignedIn,
+      navigate,
+      pushToast,
+      isBanned,
+      siteConfig.maintenancePublish,
+      siteConfig.maintenanceMessage,
+      siteConfig.publishCooldownSec,
+      siteConfig.maxAudioSizeMB,
+    ]
+  );
+
+  const openStoryDetail = useCallback(
+    (id: string) => {
+      const target = stories.find((s) => s.id === id);
+      navigate(buildStoryPath(id, target?.title));
+    },
+    [stories, navigate]
   );
 
   const handleSelectLangBlock = (code: LanguageCode) => {
-    setSelectedLang((prev) => (prev === code ? 'ALL' : code));
+    const nextLang = selectedLang === code ? 'ALL' : code;
+    setSelectedLang(nextLang);
     setVisibleCount(10);
+    if (nextLang === 'ALL') {
+      window.history.pushState({}, '', '/');
+      setRoute({ page: 'home' });
+    } else {
+      const nextPath =
+        selectedCategory !== 'tout'
+          ? buildCategoryPath(nextLang, selectedCategory as StoryCategory)
+          : buildLangPath(nextLang);
+      window.history.pushState({}, '', nextPath);
+      setRoute({
+        page: 'home',
+        lang: nextLang,
+        category: selectedCategory !== 'tout' ? (selectedCategory as StoryCategory) : undefined,
+      });
+    }
     if (feedTopRef.current) {
       feedTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
     pushToast(
-      selectedLang === code ? 'Toutes les langues affichées' : `Feed passé en ${LANGUAGE_META[code].name}`,
+      nextLang === 'ALL' ? 'Toutes les langues affichées' : `Feed passé en ${LANGUAGE_META[code].name}`,
       `${LANGUAGE_META[code].flag} ${formatNumberFR(countsByLang[code] ?? 0)} ${LANGUAGE_META[code].unitLabel}`,
       'dark'
     );
@@ -1328,46 +1512,65 @@ export default function App() {
     onReport: (id: string) => void handleReport(id),
     onNotInterested: handleNotInterested,
     onShare: handleShare,
-    onOpenDetail: (id: string) => navigate(`/histoire/${id}`),
+    onOpenDetail: openStoryDetail,
     onMarkRead: handleMarkRead,
     onStoryDwell: handleStoryDwell,
     onStoryFullRead: handleStoryFullRead,
   };
 
+  const activeSeoIntro =
+    selectedCategory !== 'tout'
+      ? getCategorySeoCopy(activeLang, selectedCategory as StoryCategory)
+      : HOME_SEO_COPY[activeLang];
+
+  const isAdminRoute = route.page === 'admin';
+
   return (
-    <div className="min-h-screen bg-[#FFF9FB] text-[#0A0A0A] transition-colors duration-200 dark:bg-[#0B090D] dark:text-[#F8F5F7]">
-      <Header
-        route={route}
-        onNavigate={navigate}
-        selectedLang={selectedLang}
-        onSelectLang={(lang) => {
-          setSelectedLang(lang);
-          setVisibleCount(10);
-          if (route.page !== 'home') navigate('/');
-        }}
-        onlineCount={onlineCount}
-        searchOpen={searchOpen}
-        onToggleSearch={setSearchOpen}
-        searchQuery={searchQuery}
-        onSearchChange={(q) => {
-          setSearchQuery(q);
-          if (route.page !== 'home' && q.trim()) navigate('/');
-        }}
-        onOpenConfess={() => setConfessOpen(true)}
-        darkMode={darkMode}
-        onToggleDarkMode={() => setDarkMode((d) => !d)}
-        onShowLivePulse={() =>
-          pushToast(
-            `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`,
-            `${listeningCount.toLocaleString('fr-FR')} écoutent un vocal en ce moment`,
-            'pink'
-          )
-        }
-      />
+    <div
+      className={
+        isAdminRoute
+          ? 'min-h-screen bg-[#FFF9FB] text-[#0A0A0A]'
+          : 'min-h-screen bg-[#FFF9FB] text-[#0A0A0A] transition-colors duration-200 dark:bg-[#0B090D] dark:text-[#F8F5F7]'
+      }
+    >
+      {!isAdminRoute && (
+        <Header
+          route={route}
+          onNavigate={navigate}
+          selectedLang={selectedLang}
+          onSelectLang={(lang) => {
+            setSelectedLang(lang);
+            setVisibleCount(10);
+            const nextPath =
+              selectedCategory !== 'tout'
+                ? buildCategoryPath(lang, selectedCategory as StoryCategory)
+                : buildLangPath(lang);
+            navigate(nextPath);
+          }}
+          onlineCount={onlineCount}
+          searchOpen={searchOpen}
+          onToggleSearch={setSearchOpen}
+          searchQuery={searchQuery}
+          onSearchChange={(q) => {
+            setSearchQuery(q);
+            if (route.page !== 'home' && q.trim()) navigate('/');
+          }}
+          onOpenConfess={() => setConfessOpen(true)}
+          darkMode={darkMode}
+          onToggleDarkMode={() => setDarkMode((d) => !d)}
+          onShowLivePulse={() =>
+            pushToast(
+              `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`,
+              `${listeningCount.toLocaleString('fr-FR')} écoutent un vocal en ce moment`,
+              'pink'
+            )
+          }
+        />
+      )}
 
       {siteConfig.announcementEnabled &&
         siteConfig.announcementText.trim() &&
-        route.page !== 'admin' && (
+        !isAdminRoute && (
           <div className="bg-pink-gradient px-4 py-2 text-center text-[12.5px] font-semibold text-white">
             <span>{siteConfig.announcementText}</span>
             {siteConfig.announcementLink.trim() && (
@@ -1388,7 +1591,7 @@ export default function App() {
           </div>
         )}
 
-      <main className={activeStory ? 'pb-20 md:pb-24' : 'pb-6'}>
+      <main className={isAdminRoute ? '' : activeStory ? 'pb-20 md:pb-24' : 'pb-6'}>
         {route.page === 'home' && (
           <>
             <Hero
@@ -1438,6 +1641,23 @@ export default function App() {
                         onClick={() => {
                           setSelectedCategory(cat.id);
                           setVisibleCount(10);
+                          const nextPath =
+                            cat.id === 'tout'
+                              ? selectedLang === 'ALL'
+                                ? '/'
+                                : buildLangPath(selectedLang)
+                              : buildCategoryPath(activeLang, cat.id as StoryCategory);
+                          window.history.pushState({}, '', nextPath);
+                          setRoute({
+                            page: 'home',
+                            lang:
+                              cat.id === 'tout'
+                                ? selectedLang === 'ALL'
+                                  ? undefined
+                                  : selectedLang
+                                : activeLang,
+                            category: cat.id === 'tout' ? undefined : (cat.id as StoryCategory),
+                          });
                           const tasteCat = mapStoryCategoryToTaste(cat.id);
                           if (tasteCat) {
                             learnTaste('rubriqueClick', undefined, tasteCat);
@@ -1580,19 +1800,21 @@ export default function App() {
                           onReport={(id) => void handleReport(id)}
                           onNotInterested={handleNotInterested}
                           onShare={handleShare}
-                          onOpenDetail={(id) => navigate(`/histoire/${id}`)}
+                          onOpenDetail={openStoryDetail}
                           onMarkRead={handleMarkRead}
                           onStoryDwell={handleStoryDwell}
                           onStoryFullRead={handleStoryFullRead}
                         />
-                        {(idx + 1) % Math.max(1, siteConfig.adFeedFrequency) === 0 && (
-                          <AdPlaceholder
-                            variant="feed"
-                            enabled={siteConfig.adsEnabled}
-                            pubId={siteConfig.adsensePubId}
-                            slot={siteConfig.adsenseSlotFeed}
-                          />
-                        )}
+                        {userTaste.onboardingCompleted &&
+                          (idx + 1) % Math.max(1, siteConfig.adFeedFrequency || 5) === 0 && (
+                            <AdPlaceholder
+                              variant="feed"
+                              enabled={siteConfig.adsEnabled}
+                              consentAccepted={cookieConsent === 'accepted'}
+                              pubId={siteConfig.adsensePubId}
+                              slot={siteConfig.adsenseSlotFeed}
+                            />
+                          )}
                       </React.Fragment>
                     ))}
                   </div>
@@ -1612,6 +1834,19 @@ export default function App() {
                     )}
                   </div>
                 </div>
+
+                {/* Visible SEO intro section in active language/category */}
+                <section
+                  dir={activeLang === 'AR' ? 'rtl' : 'ltr'}
+                  className="mt-6 rounded-[20px] border border-[#F3E4EC] bg-white/80 px-5 py-4 text-left dark:border-white/10 dark:bg-[#141018]/75"
+                >
+                  <h2 className="font-display text-[15px] font-extrabold text-[#0A0A0A] dark:text-white">
+                    {activeSeoIntro.heading}
+                  </h2>
+                  <p className="mt-1 text-[13px] leading-relaxed text-[#5C5157] dark:text-zinc-400">
+                    {activeSeoIntro.intro}
+                  </p>
+                </section>
               </div>
 
               <Sidebar
@@ -1620,11 +1855,12 @@ export default function App() {
                 sessionMinutes={sessionMinutes}
                 readCount={profile.readStoryIds.length}
                 adConfig={{
-                  enabled: siteConfig.adsEnabled,
+                  enabled: siteConfig.adsEnabled && userTaste.onboardingCompleted,
+                  consentAccepted: cookieConsent === 'accepted',
                   pubId: siteConfig.adsensePubId,
                   slotSidebar: siteConfig.adsenseSlotSidebar,
                 }}
-                onOpenStory={(id) => navigate(`/histoire/${id}`)}
+                onOpenStory={openStoryDetail}
                 onOpenConfess={() => setConfessOpen(true)}
                 onOpenProfile={() => navigate('/profil')}
                 onOpenCommunity={() => navigate('/communaute')}
@@ -1682,6 +1918,7 @@ export default function App() {
         {route.page === 'admin' && (
           <AdminPage
             authUser={authUser}
+            authReady={authReady}
             onGoogleSignIn={handleGoogleSignIn}
             onSignOut={handleSignOut}
             onBack={() => navigate('/')}
@@ -1709,18 +1946,27 @@ export default function App() {
 
         {(route.page === 'regles' ||
           route.page === 'confidentialite' ||
+          route.page === 'conditions' ||
+          route.page === 'a-propos' ||
           route.page === 'contact') && (
           <LegalPage
             type={route.page}
+            lang={activeLang}
             onBack={() => navigate('/')}
             onNotify={(msg) => pushToast(msg, undefined, 'success')}
           />
         )}
       </main>
 
-      <Footer onNavigate={navigate} />
+      {route.page !== 'admin' && (
+        <Footer
+          lang={activeLang}
+          onNavigate={navigate}
+          onOpenCookies={() => setCookieBannerOpen(true)}
+        />
+      )}
 
-      {activeStory && (
+      {!isAdminRoute && activeStory && (
         <AudioPlayerBar
           story={activeStory}
           isPlaying={isAudioPlaying}
@@ -1731,15 +1977,17 @@ export default function App() {
           onForward15={handleForward15}
           onNext={playNextVocal}
           onClose={handleClosePlayer}
-          onOpenStory={(id) => navigate(`/histoire/${id}`)}
+          onOpenStory={openStoryDetail}
         />
       )}
 
-      <MobileNav
-        route={route}
-        onNavigate={navigate}
-        onOpenConfess={() => setConfessOpen(true)}
-      />
+      {!isAdminRoute && (
+        <MobileNav
+          route={route}
+          onNavigate={navigate}
+          onOpenConfess={() => setConfessOpen(true)}
+        />
+      )}
 
       <ConfessModal
         isOpen={confessOpen}
@@ -1747,6 +1995,7 @@ export default function App() {
         userPseudo={profile.pseudo}
         userAvatarGradient={profile.avatarGradient}
         maxAudioDurationSec={siteConfig.maxAudioDurationSec}
+        maxAudioSizeMB={siteConfig.maxAudioSizeMB ?? 10}
         maxTextLength={siteConfig.maxTextLength}
         forbiddenWords={siteConfig.forbiddenWords}
         maintenancePublish={siteConfig.maintenancePublish}
@@ -1764,6 +2013,18 @@ export default function App() {
         onSelect={(lang) => {
           setSelectedLang(lang);
           setVisibleCount(10);
+          const nextPath =
+            lang === 'ALL'
+              ? '/'
+              : selectedCategory !== 'tout'
+                ? buildCategoryPath(lang, selectedCategory as StoryCategory)
+                : buildLangPath(lang);
+          window.history.pushState({}, '', nextPath);
+          setRoute({
+            page: 'home',
+            lang: lang === 'ALL' ? undefined : lang,
+            category: selectedCategory !== 'tout' ? (selectedCategory as StoryCategory) : undefined,
+          });
         }}
         onClose={() => setLangModalOpen(false)}
       />
@@ -1774,14 +2035,16 @@ export default function App() {
         onShared={(s) => {
           learnTaste('share', s);
           void trackAnalyticsEvent('shares', s.lang, s.category);
+          trackGA4Event('share_card', {
+            lang: s.lang,
+            category: s.category,
+          });
         }}
         onNotify={pushToast}
       />
 
       {route.page !== 'admin' &&
-        route.page !== 'regles' &&
-        route.page !== 'confidentialite' &&
-        route.page !== 'contact' &&
+        !isLegalPage(route.page) &&
         (!userTaste.onboardingCompleted || returnPromptOpen) && (
           <OnboardingModal
             mode={!userTaste.onboardingCompleted ? 'onboarding' : 'return'}
@@ -1798,6 +2061,11 @@ export default function App() {
               setFeedTasteSnapshot(nextTaste);
               setReturnPromptOpen(false);
               persistTaste(nextTaste, true);
+              trackGA4Event('onboarding_complete', {
+                lang: data.langue.toUpperCase(),
+                intention: data.intention,
+                mood: data.humeur,
+              });
               pushToast('Ton fil est prêt !', 'Personnalisé selon tes envies', 'pink');
             }}
             onCompleteReturn={(update) => {
@@ -1821,6 +2089,23 @@ export default function App() {
             }}
           />
         )}
+
+      <CookieBanner
+        isOpen={route.page !== 'admin' && cookieBannerOpen}
+        lang={activeLang}
+        onAccept={() => {
+          setCookieConsent('accepted');
+          setCookieBannerOpen(false);
+        }}
+        onRefuse={() => {
+          setCookieConsent('refused');
+          setCookieBannerOpen(false);
+        }}
+        onOpenPrivacy={() => {
+          setCookieBannerOpen(false);
+          navigate('/confidentialite');
+        }}
+      />
 
       <div
         aria-live="polite"

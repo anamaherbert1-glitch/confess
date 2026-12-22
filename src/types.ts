@@ -82,15 +82,17 @@ export interface ToastItem {
 }
 
 export type AppRoute =
-  | { page: 'home' }
+  | { page: 'home'; lang?: LanguageCode; category?: StoryCategory }
   | { page: 'tendances' }
   | { page: 'vocal' }
   | { page: 'communaute' }
   | { page: 'profil' }
-  | { page: 'histoire'; id: string }
+  | { page: 'histoire'; id: string; slug?: string }
   | { page: 'admin' }
   | { page: 'regles' }
   | { page: 'confidentialite' }
+  | { page: 'conditions' }
+  | { page: 'a-propos' }
   | { page: 'contact' };
 
 export const HEADER_LANGUAGES: LanguageCode[] = ['FR', 'EN', 'ES', 'PT'];

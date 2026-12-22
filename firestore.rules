@@ -288,6 +288,7 @@ service cloud.firestore {
           'announcementLink', 'maintenancePublish', 'maintenanceMessage', 'forbiddenWords',
           'autoHideThreshold', 'maxAudioDurationSec', 'maxTextLength', 'adFeedFrequency',
           'adsEnabled', 'adsensePubId', 'adsenseSlotFeed', 'adsenseSlotSidebar', 'adsTxt',
+          'ga4MeasurementId', 'publishCooldownSec', 'maxAudioSizeMB',
           'algoPersonalizedPct', 'algoDiscoveryPct', 'algoTrendingPct', 'algoVocalBonus',
           'launchModeEnabled', 'launchOnlineBaseline', 'launchListeningBaseline',
           'launchStoriesTodayBaseline', 'updatedAt'
@@ -309,6 +310,9 @@ service cloud.firestore {
         && (!('adsenseSlotFeed' in data) || (data.adsenseSlotFeed is string && data.adsenseSlotFeed.size() <= 64))
         && (!('adsenseSlotSidebar' in data) || (data.adsenseSlotSidebar is string && data.adsenseSlotSidebar.size() <= 64))
         && (!('adsTxt' in data) || (data.adsTxt is string && data.adsTxt.size() <= 4000))
+        && (!('ga4MeasurementId' in data) || (data.ga4MeasurementId is string && data.ga4MeasurementId.size() <= 40))
+        && (!('publishCooldownSec' in data) || (data.publishCooldownSec is number && data.publishCooldownSec >= 0 && data.publishCooldownSec <= 3600))
+        && (!('maxAudioSizeMB' in data) || (data.maxAudioSizeMB is number && data.maxAudioSizeMB >= 1 && data.maxAudioSizeMB <= 25))
         && (!('algoPersonalizedPct' in data) || (data.algoPersonalizedPct is number && data.algoPersonalizedPct >= 0 && data.algoPersonalizedPct <= 100))
         && (!('algoDiscoveryPct' in data) || (data.algoDiscoveryPct is number && data.algoDiscoveryPct >= 0 && data.algoDiscoveryPct <= 100))
         && (!('algoTrendingPct' in data) || (data.algoTrendingPct is number && data.algoTrendingPct >= 0 && data.algoTrendingPct <= 100))

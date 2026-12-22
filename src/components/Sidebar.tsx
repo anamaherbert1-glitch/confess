@@ -12,6 +12,7 @@ interface SidebarProps {
   readCount: number;
   adConfig?: {
     enabled: boolean;
+    consentAccepted: boolean;
     pubId: string;
     slotSidebar: string;
   };
@@ -206,6 +207,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <AdPlaceholder
         variant="sidebar"
         enabled={adConfig?.enabled ?? false}
+        consentAccepted={adConfig?.consentAccepted ?? false}
         pubId={adConfig?.pubId ?? ''}
         slot={adConfig?.slotSidebar ?? ''}
       />

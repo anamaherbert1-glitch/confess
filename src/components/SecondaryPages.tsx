@@ -17,12 +17,14 @@ import {
   UserRound,
 } from 'lucide-react';
 import { LIVE_COMMUNITY_EVENTS } from '../data/stories';
+import { LEGAL_CONTENT, LegalPageType } from '../data/legalContent';
 import { submitContactMessage } from '../services/adminService';
 import { subscribeStoryComments } from '../services/storiesService';
 import {
   AVATAR_GRADIENTS,
   CATEGORY_MAP,
   LANGUAGE_META,
+  LanguageCode,
   ReactionType,
   Story,
   StoryComment,
@@ -868,101 +870,75 @@ export const StoryDetailPage: React.FC<{
 };
 
 export const LegalPage: React.FC<{
-  type: 'regles' | 'confidentialite' | 'contact';
+  type: LegalPageType;
+  lang: LanguageCode;
   onBack: () => void;
   onNotify: (msg: string) => void;
-}> = ({ type, onBack, onNotify }) => {
+}> = ({ type, lang, onBack, onNotify }) => {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [sent, setSent] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
+  const locale = LEGAL_CONTENT[lang] || LEGAL_CONTENT.FR;
+  const dir = lang === 'AR' ? 'rtl' : 'ltr';
+
   return (
-    <div className="mx-auto max-w-[780px] px-4 py-6 md:px-6 md:py-10">
+    <div dir={dir} className="mx-auto max-w-[780px] px-4 py-6 md:px-6 md:py-10">
       <button
         type="button"
         onClick={onBack}
         className="mb-4 inline-flex items-center gap-1.5 text-[13.5px] font-bold text-[#5C5157] hover:text-[#FF2E7A] dark:text-zinc-300"
       >
         <ArrowLeft className="h-4 w-4" />
-        <span>Retour à l&apos;accueil</span>
+        <span>{locale.back}</span>
       </button>
 
       <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft sm:p-8 dark:border-white/10 dark:bg-[#141018]">
-        {type === 'regles' && (
+        {type !== 'contact' ? (
           <>
             <div className="inline-flex items-center gap-2 text-[#FF2E7A]">
               <ShieldCheck className="h-5 w-5" />
-              <span className="text-[12px] font-extrabold uppercase tracking-wider">Communauté</span>
+              <span className="text-[12px] font-extrabold uppercase tracking-wider">
+                {locale.pages[type].badge}
+              </span>
             </div>
             <h1 className="mt-2 font-display text-[28px] font-extrabold text-[#0A0A0A] dark:text-white">
-              Règles de la communauté
+              {locale.pages[type].title}
             </h1>
-            <div className="mt-5 space-y-4 text-[14.5px] leading-relaxed text-[#433A3F] dark:text-zinc-300">
-              <p>
-                <strong>1. Bienveillance avant tout.</strong> confess. est un espace refuge. Les insultes,
-                le harcèlement, la haine ou les jugements gratuits entraînent le retrait immédiat de la publication.
-              </p>
-              <p>
-                <strong>2. Respect strict de l&apos;anonymat.</strong> Ne publie jamais de noms complets,
-                de numéros de téléphone, d&apos;adresses, ni d&apos;informations permettant d&apos;identifier
-                une personne réelle.
-              </p>
-              <p>
-                <strong>3. Contenu légal et sûr.</strong> Aucun contenu illégal, violent ou incitant à
-                la mise en danger n&apos;est toléré. Utilise le bouton « Signaler » sous chaque histoire pour
-                alerter la modération.
-              </p>
-              <p>
-                <strong>4. Authenticité.</strong> Partage des histoires vraies ou des ressentis sincères
-                en texte ou en vocal.
-              </p>
+            <p className="mt-1 text-[12.5px] font-medium text-[#7A6B73] dark:text-zinc-400">
+              {locale.pages[type].updated}
+            </p>
+            <div className="mt-6 space-y-5 text-[14.5px] leading-relaxed text-[#433A3F] dark:text-zinc-300">
+              {locale.pages[type].sections.map((section) => (
+                <section key={section.heading}>
+                  <h2 className="font-display text-[16px] font-extrabold text-[#0A0A0A] dark:text-white">
+                    {section.heading}
+                  </h2>
+                  <p className="mt-1.5">{section.body}</p>
+                </section>
+              ))}
             </div>
           </>
-        )}
-
-        {type === 'confidentialite' && (
-          <>
-            <h1 className="font-display text-[28px] font-extrabold text-[#0A0A0A] dark:text-white">
-              Politique de confidentialité
-            </h1>
-            <div className="mt-5 space-y-4 text-[14.5px] leading-relaxed text-[#433A3F] dark:text-zinc-300">
-              <p>
-                <strong>Données locales.</strong> confess. fonctionne sans inscription obligatoire. Ton
-                pseudo optionnel, ton thème (clair/nuit), tes réactions et tes histoires publiées sont
-                stockés localement dans ton navigateur.
-              </p>
-              <p>
-                <strong>Microphone.</strong> L&apos;accès au micro est demandé uniquement lorsque tu
-                appuies sur « Enregistrer un vocal ». Aucun son n&apos;est capté en arrière-plan.
-              </p>
-              <p>
-                <strong>Publicité & Cookies (AdSense).</strong> Des emplacements publicitaires réservés
-                (marqués AD PLACEHOLDER) permettent de financer la plateforme tout en respectant le
-                confort de lecture. Conformément au RGPD, un bandeau de consentement sera affiché lors
-                de l&apos;activation de régies publicitaires tierces.
-              </p>
-            </div>
-          </>
-        )}
-
-        {type === 'contact' && (
+        ) : (
           <>
             <div className="inline-flex items-center gap-2 text-[#FF2E7A]">
               <Mail className="h-5 w-5" />
-              <span className="text-[12px] font-extrabold uppercase tracking-wider">Support</span>
+              <span className="text-[12px] font-extrabold uppercase tracking-wider">
+                {locale.contact.badge}
+              </span>
             </div>
             <h1 className="mt-2 font-display text-[28px] font-extrabold text-[#0A0A0A] dark:text-white">
-              Contacter confess.
+              {locale.contact.title}
             </h1>
             <p className="mt-2 text-[14.5px] text-[#5C5157] dark:text-zinc-400">
-              Une question, une demande de retrait, un partenariat ou une suggestion ? Écris-nous.
+              {locale.contact.subtitle}
             </p>
             {sent ? (
               <div className="mt-6 flex items-center gap-3 rounded-[16px] bg-[#E8FAF2] p-4 text-[14px] font-semibold text-[#0C7A4D]">
                 <CheckCircle2 className="h-5 w-5 shrink-0" />
-                <span>Merci ! Ton message a bien été transmis à l&apos;équipe.</span>
+                <span>{locale.contact.sent}</span>
               </div>
             ) : (
               <form
@@ -976,11 +952,9 @@ export const LegalPage: React.FC<{
                     setSent(true);
                     setEmail('');
                     setMsg('');
-                    onNotify('Message envoyé avec succès');
+                    onNotify(locale.contact.sent);
                   } catch {
-                    setSubmitError(
-                      "Impossible d'envoyer le message pour le moment. Réessaie dans un instant."
-                    );
+                    setSubmitError(locale.contact.error);
                   } finally {
                     setSubmitting(false);
                   }
@@ -993,7 +967,7 @@ export const LegalPage: React.FC<{
                   maxLength={160}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Ton adresse e-mail"
+                  placeholder={locale.contact.emailPlaceholder}
                   className="w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[14px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
                 />
                 <textarea
@@ -1002,7 +976,7 @@ export const LegalPage: React.FC<{
                   maxLength={3000}
                   value={msg}
                   onChange={(e) => setMsg(e.target.value)}
-                  placeholder="Explique-nous comment nous pouvons t'aider..."
+                  placeholder={locale.contact.messagePlaceholder}
                   className="w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[14px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
                 />
                 {submitError && (
@@ -1015,7 +989,7 @@ export const LegalPage: React.FC<{
                   disabled={submitting}
                   className="bg-pink-gradient shadow-pink-btn rounded-full px-6 py-3 text-[14px] font-bold text-white disabled:opacity-60"
                 >
-                  {submitting ? 'Envoi en cours...' : 'Envoyer le message'}
+                  {submitting ? locale.contact.submitting : locale.contact.submit}
                 </button>
               </form>
             )}
@@ -1026,32 +1000,67 @@ export const LegalPage: React.FC<{
   );
 };
 
-export const Footer: React.FC<{ onNavigate: (path: string) => void }> = ({ onNavigate }) => (
-  <footer className="mt-10 border-t border-[#F2E3EB] bg-white/70 pb-24 pt-7 md:pb-10 dark:border-white/10 dark:bg-[#0E0B12]">
-    <div className="mx-auto flex max-w-[1260px] flex-col items-center justify-between gap-4 px-4 text-center sm:flex-row sm:text-left md:px-6">
-      <div>
-        <span className="font-display text-[17px] font-extrabold text-[#0A0A0A] dark:text-white">
-          confess<span className="text-[#FF2E7A]">.</span>
-        </span>
-        <span className="ml-2 text-[12.5px] text-[#7A6B73] dark:text-zinc-400">
-          Des histoires vraies. 100% anonymes.
-        </span>
-      </div>
-      <div className="flex flex-wrap items-center justify-center gap-5 text-[12.5px] font-semibold text-[#5C5157] dark:text-zinc-400">
-        <button type="button" onClick={() => onNavigate('/regles')} className="hover:text-[#FF2E7A]">
-          Règles de la communauté
-        </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('/confidentialite')}
-          className="hover:text-[#FF2E7A]"
+export const Footer: React.FC<{
+  lang: LanguageCode;
+  onNavigate: (path: string) => void;
+  onOpenCookies: () => void;
+}> = ({ lang, onNavigate, onOpenCookies }) => {
+  const f = (LEGAL_CONTENT[lang] || LEGAL_CONTENT.FR).footer;
+  return (
+    <footer className="mt-10 border-t border-[#F2E3EB] bg-white/70 pb-24 pt-7 md:pb-10 dark:border-white/10 dark:bg-[#0E0B12]">
+      <div className="mx-auto flex max-w-[1260px] flex-col items-center justify-between gap-4 px-4 text-center sm:flex-row sm:text-left md:px-6">
+        <div>
+          <span className="font-display text-[17px] font-extrabold text-[#0A0A0A] dark:text-white">
+            confess<span className="text-[#FF2E7A]">.</span>
+          </span>
+          <span className="ml-2 text-[12.5px] text-[#7A6B73] dark:text-zinc-400">
+            {f.tagline}
+          </span>
+        </div>
+        <nav
+          aria-label="Liens légaux"
+          className="flex flex-wrap items-center justify-center gap-4 text-[12.5px] font-semibold text-[#5C5157] sm:gap-5 dark:text-zinc-400"
         >
-          Confidentialité
-        </button>
-        <button type="button" onClick={() => onNavigate('/contact')} className="hover:text-[#FF2E7A]">
-          Contact
-        </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('/confidentialite')}
+            className="hover:text-[#FF2E7A]"
+          >
+            {f.privacy}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('/conditions')}
+            className="hover:text-[#FF2E7A]"
+          >
+            {f.terms}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('/regles')}
+            className="hover:text-[#FF2E7A]"
+          >
+            {f.rules}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('/a-propos')}
+            className="hover:text-[#FF2E7A]"
+          >
+            {f.about}
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate('/contact')}
+            className="hover:text-[#FF2E7A]"
+          >
+            {f.contact}
+          </button>
+          <button type="button" onClick={onOpenCookies} className="hover:text-[#FF2E7A]">
+            {f.cookies}
+          </button>
+        </nav>
       </div>
-    </div>
-  </footer>
-);
+    </footer>
+  );
+};
