@@ -7,6 +7,7 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   Eye,
@@ -30,7 +31,7 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ADMIN_EMAIL } from '../firebase';
+import { ADMIN_EMAIL, firebaseConfig } from '../firebase';
 import {
   adminBanUser,
   AdminCommentItem,
@@ -90,7 +91,10 @@ type AdminTab =
 interface AdminPageProps {
   authUser: User | null;
   authReady?: boolean;
+  authError?: { code: string; message: string } | null;
+  authLoading?: boolean;
   onGoogleSignIn: () => Promise<void>;
+  onGoogleRedirectSignIn?: () => Promise<void>;
   onSignOut: () => Promise<void>;
   onBack: () => void;
   onConfigSaved?: (cfg: SiteConfig) => void;
@@ -140,7 +144,10 @@ function formatShortDate(dateKey: string): string {
 export const AdminPage: React.FC<AdminPageProps> = ({
   authUser,
   authReady = true,
+  authError = null,
+  authLoading = false,
   onGoogleSignIn,
+  onGoogleRedirectSignIn,
   onSignOut,
   onBack,
   onConfigSaved,
@@ -151,6 +158,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [loading, setLoading] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [copiedDomain, setCopiedDomain] = useState(false);
 
   // Real Firestore datasets
   const [stories, setStories] = useState<Story[]>([]);
@@ -178,7 +186,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const isVerifiedAdmin = Boolean(
     authUser &&
       !authUser.isAnonymous &&
-      authUser.email === ADMIN_EMAIL &&
+      (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
       authUser.emailVerified
   );
 
@@ -534,6 +542,45 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // ── Login Gate if not verified admin ──────────────────────────────────────
   if (!isVerifiedAdmin) {
+    const currentHost = typeof window !== 'undefined' ? window.location.hostname : '';
+    const isUnauthorizedDomain = authError?.code === 'auth/unauthorized-domain';
+    const isPopupIssue =
+      authError?.code === 'auth/popup-blocked' ||
+      authError?.code === 'auth/popup-closed-by-user' ||
+      authError?.code === 'auth/cancelled-popup-request' ||
+      authError?.code === 'auth/operation-not-supported-in-this-environment';
+    const firebaseAuthConsoleUrl = `https://console.firebase.google.com/project/${firebaseConfig.projectId}/authentication/settings`;
+
+    const authErrorLabel = (() => {
+      if (!authError) return '';
+      switch (authError.code) {
+        case 'auth/unauthorized-domain':
+          return `Ce domaine (${currentHost}) n'est pas encore autorisé dans Firebase Authentication.`;
+        case 'auth/operation-not-allowed':
+          return 'La connexion Google est désactivée dans Firebase Console → Authentication → Sign-in method.';
+        case 'auth/popup-blocked':
+          return 'La fenêtre Google a été bloquée par ton navigateur. Essaie la connexion par redirection.';
+        case 'auth/popup-closed-by-user':
+          return 'La fenêtre de connexion Google a été fermée avant la fin.';
+        case 'auth/cancelled-popup-request':
+          return 'Une autre tentative de connexion était déjà en cours. Réessaie.';
+        case 'auth/network-request-failed':
+          return 'Erreur réseau. Vérifie ta connexion Internet puis réessaie.';
+        case 'auth/internal-error':
+          return 'Erreur interne Firebase. Vérifie les domaines autorisés et la configuration OAuth.';
+        default:
+          return `Connexion Google refusée (${authError.code}).`;
+      }
+    })();
+
+    const handleCopyDomain = () => {
+      if (!currentHost) return;
+      void navigator.clipboard?.writeText(currentHost).then(() => {
+        setCopiedDomain(true);
+        window.setTimeout(() => setCopiedDomain(false), 2000);
+      });
+    };
+
     return (
       <div className="flex min-h-screen w-full items-center justify-center bg-[#FFF9FB] px-4 py-12 text-[#0A0A0A]">
         <div className="w-full max-w-[460px]">
@@ -546,7 +593,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <span>Retour au site</span>
           </button>
 
-          <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-8 text-center shadow-pink-soft">
+          <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-7 text-center shadow-pink-soft sm:p-8">
             <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFE6F0] text-[#FF2E7A]">
               <Shield className="h-6 w-6" />
             </span>
@@ -557,20 +604,71 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               Connecte-toi avec le compte Google administrateur autorisé pour accéder au tableau de bord.
             </p>
 
-            {authUser && !authUser.isAnonymous && authUser.email !== ADMIN_EMAIL && (
-              <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255]">
-                Connecté en tant que {authUser.email} — accès non autorisé.
-              </p>
+            {authUser &&
+              !authUser.isAnonymous &&
+              (authUser.email || '').toLowerCase() !== ADMIN_EMAIL.toLowerCase() && (
+                <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255]">
+                  Connecté en tant que {authUser.email} — accès non autorisé.
+                </p>
+              )}
+
+            {authError && (
+              <div className="mt-4 rounded-[14px] border border-[#FBCFE0] bg-[#FFF2F7] p-3.5 text-left text-[12.5px] text-[#9D174D]">
+                <p className="font-bold">{authErrorLabel}</p>
+                <p className="mt-1 font-mono text-[11px] opacity-80">{authError.code}</p>
+                {isUnauthorizedDomain && currentHost && (
+                  <div className="mt-3 space-y-2 border-t border-[#FBCFE0] pt-2.5 text-[12px] text-[#5C5157]">
+                    <p>
+                      Ajoute ce domaine dans{' '}
+                      <strong className="text-[#0A0A0A]">
+                        Firebase Console → Authentication → Settings → Authorized domains
+                      </strong>{' '}
+                      :
+                    </p>
+                    <div className="flex items-center gap-2">
+                      <code className="flex-1 truncate rounded-[8px] border border-[#F3E4EC] bg-white px-2.5 py-1.5 font-mono text-[11.5px] font-semibold text-[#0A0A0A]">
+                        {currentHost}
+                      </code>
+                      <button
+                        type="button"
+                        onClick={handleCopyDomain}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-[8px] border border-[#E6D6DE] bg-white px-2.5 py-1.5 text-[11.5px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A]"
+                      >
+                        {copiedDomain ? (
+                          <Check className="h-3.5 w-3.5 text-[#16A34A]" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        <span>{copiedDomain ? 'Copié' : 'Copier'}</span>
+                      </button>
+                    </div>
+                    <a
+                      href={firebaseAuthConsoleUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 font-bold text-[#FF2E7A] hover:underline"
+                    >
+                      <span>Ouvrir Firebase Authentication</span>
+                      <ExternalLink className="h-3.5 w-3.5" />
+                    </a>
+                  </div>
+                )}
+              </div>
             )}
 
             <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
               <button
                 type="button"
+                disabled={authLoading}
                 onClick={() => void onGoogleSignIn()}
-                className="bg-pink-gradient shadow-pink-btn inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[14px] font-bold text-white"
+                className="bg-pink-gradient shadow-pink-btn inline-flex items-center justify-center gap-2 rounded-full px-6 py-3 text-[14px] font-bold text-white disabled:opacity-60"
               >
-                <LogIn className="h-4 w-4" />
-                <span>Se connecter avec Google</span>
+                {authLoading ? (
+                  <RefreshCw className="h-4 w-4 animate-spin" />
+                ) : (
+                  <LogIn className="h-4 w-4" />
+                )}
+                <span>{authLoading ? 'Connexion...' : 'Se connecter avec Google'}</span>
               </button>
               {authUser && !authUser.isAnonymous && (
                 <button
@@ -583,6 +681,21 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </button>
               )}
             </div>
+
+            {onGoogleRedirectSignIn && (
+              <button
+                type="button"
+                disabled={authLoading}
+                onClick={() => void onGoogleRedirectSignIn()}
+                className={`mt-3 text-[12.5px] font-semibold transition-colors disabled:opacity-50 ${
+                  isPopupIssue
+                    ? 'text-[#FF2E7A] underline'
+                    : 'text-[#8C7D85] hover:text-[#FF2E7A]'
+                }`}
+              >
+                Problème de fenêtre popup ? Connexion par redirection
+              </button>
+            )}
           </div>
         </div>
       </div>

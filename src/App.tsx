@@ -1,8 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  getRedirectResult,
   onAuthStateChanged,
   signInAnonymously,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   User,
 } from 'firebase/auth';
@@ -279,6 +281,10 @@ export default function App() {
   // Dynamic site configuration (siteConfig/global) & moderation ban status
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
   const [isBanned, setIsBanned] = useState(false);
+  const [adminAuthError, setAdminAuthError] = useState<{ code: string; message: string } | null>(
+    null
+  );
+  const [adminAuthLoading, setAdminAuthLoading] = useState(false);
   const trackedPageViewsRef = useRef<Set<string>>(new Set());
 
   const [sessionMinutes, setSessionMinutes] = useState(1);
@@ -301,9 +307,44 @@ export default function App() {
     }, 3600);
   }, []);
 
-  // ── 1. Firebase Auth bootstrap: Anonymous by default + Google optional ──
+  // ── 1. Firebase Auth bootstrap: Google redirect check + Anonymous by default ──
   useEffect(() => {
+    let active = true;
+    let redirectSettled = false;
+
+    const redirectPromise = getRedirectResult(auth)
+      .then((cred) => {
+        if (!active) return null;
+        if (cred?.user) {
+          setAdminAuthError(null);
+          setAuthUser(cred.user);
+          setAuthReady(true);
+          pushToast(
+            'Connecté avec Google',
+            cred.user.email || cred.user.displayName || '',
+            'success'
+          );
+          return cred.user;
+        }
+        return null;
+      })
+      .catch((err: unknown) => {
+        if (!active) return null;
+        const code =
+          typeof err === 'object' && err !== null && 'code' in err
+            ? String((err as { code: unknown }).code)
+            : 'auth/unknown';
+        const rawMessage = err instanceof Error ? err.message : String(err);
+        console.error('Google redirect sign-in error:', code, rawMessage);
+        setAdminAuthError({ code, message: rawMessage });
+        return null;
+      })
+      .finally(() => {
+        redirectSettled = true;
+      });
+
     const unsub = onAuthStateChanged(auth, async (user) => {
+      if (!active) return;
       if (user) {
         setAuthUser(user);
         setAuthReady(true);
@@ -333,6 +374,10 @@ export default function App() {
         }
       } else {
         setIsBanned(false);
+        if (!redirectSettled) {
+          const redirectedUser = await redirectPromise;
+          if (!active || redirectedUser || auth.currentUser) return;
+        }
         // Attempt silent anonymous sign-in; continue smoothly without showing any error if unavailable
         try {
           await signInAnonymously(auth);
@@ -343,13 +388,14 @@ export default function App() {
       }
     });
     const safetyTimer = window.setTimeout(() => {
-      setAuthReady(true);
+      if (active) setAuthReady(true);
     }, 4000);
     return () => {
+      active = false;
       window.clearTimeout(safetyTimer);
       unsub();
     };
-  }, []);
+  }, [pushToast]);
 
   // Subscribe to global admin configuration (siteConfig/global)
   useEffect(() => {
@@ -400,10 +446,30 @@ export default function App() {
     void trackAnalyticsEvent('pageViews', selectedLang === 'ALL' ? undefined : selectedLang);
   }, [authReady, authUser, route, selectedLang, cookieConsent, siteConfig.ga4MeasurementId]);
 
+  const handleGoogleRedirectSignIn = useCallback(async () => {
+    setAdminAuthError(null);
+    setAdminAuthLoading(true);
+    try {
+      await signInWithRedirect(auth, googleProvider);
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : 'auth/unknown';
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      console.error('Google redirect error:', code, rawMessage);
+      setAdminAuthError({ code, message: rawMessage });
+      setAdminAuthLoading(false);
+    }
+  }, []);
+
   const handleGoogleSignIn = useCallback(async () => {
+    setAdminAuthError(null);
+    setAdminAuthLoading(true);
     try {
       const cred = await signInWithPopup(auth, googleProvider);
       setAuthUser(cred.user);
+      setAdminAuthError(null);
       if (cred.user.displayName) {
         setProfile((prev) => ({
           ...prev,
@@ -411,13 +477,51 @@ export default function App() {
         }));
       }
       pushToast('Connecté avec Google', cred.user.email || cred.user.displayName || '', 'success');
-    } catch {
-      // Silently ignore cancelled/unavailable sign-in popup
+    } catch (err: unknown) {
+      const code =
+        typeof err === 'object' && err !== null && 'code' in err
+          ? String((err as { code: unknown }).code)
+          : 'auth/unknown';
+      const rawMessage = err instanceof Error ? err.message : String(err);
+      console.error('Google popup sign-in error:', code, rawMessage);
+
+      // On standalone domains (like Vercel mobile), automatically fall back to redirect when popups are blocked
+      const isTopWindow = (() => {
+        try {
+          return window.self === window.top;
+        } catch {
+          return false;
+        }
+      })();
+      if (
+        isTopWindow &&
+        (code === 'auth/popup-blocked' ||
+          code === 'auth/operation-not-supported-in-this-environment')
+      ) {
+        try {
+          await signInWithRedirect(auth, googleProvider);
+          return;
+        } catch (redirectErr: unknown) {
+          const rCode =
+            typeof redirectErr === 'object' && redirectErr !== null && 'code' in redirectErr
+              ? String((redirectErr as { code: unknown }).code)
+              : 'auth/unknown';
+          const rMessage =
+            redirectErr instanceof Error ? redirectErr.message : String(redirectErr);
+          setAdminAuthError({ code: rCode, message: rMessage });
+          return;
+        }
+      }
+
+      setAdminAuthError({ code, message: rawMessage });
+    } finally {
+      setAdminAuthLoading(false);
     }
   }, [pushToast]);
 
   const handleSignOut = useCallback(async () => {
     try {
+      setAdminAuthError(null);
       await signOut(auth);
       pushToast('Déconnecté', 'Retour en mode anonyme', 'dark');
     } catch (err) {
@@ -1959,7 +2063,10 @@ export default function App() {
           <AdminPage
             authUser={authUser}
             authReady={authReady}
+            authError={adminAuthError}
+            authLoading={adminAuthLoading}
             onGoogleSignIn={handleGoogleSignIn}
+            onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
             onSignOut={handleSignOut}
             onBack={() => navigate('/')}
             onConfigSaved={(cfg) => setSiteConfig(cfg)}
@@ -1975,7 +2082,7 @@ export default function App() {
             isAdmin={Boolean(
               authUser &&
                 !authUser.isAnonymous &&
-                authUser.email === ADMIN_EMAIL &&
+                (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
                 authUser.emailVerified
             )}
             onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}

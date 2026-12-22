@@ -738,8 +738,8 @@ function applyHeadMeta(
 
   if (opts.fallbackBody) {
     out = out.replace(
-      /<div id="root">[\s\S]*?<\/div>\s*<script/,
-      `<div id="root">${opts.fallbackBody}</div><script`
+      /<div id="root">[\s\S]*?<script/,
+      `<div id="root"></div><noscript>${opts.fallbackBody}</noscript><script`
     );
   }
   return out;
