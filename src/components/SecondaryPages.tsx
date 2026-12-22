@@ -400,18 +400,12 @@ export const CommunityPage: React.FC<{
 export const ProfilePage: React.FC<{
   profile: UserProfile;
   stories: Story[];
-  googleEmail?: string | null;
-  onGoogleSignIn?: () => void;
-  onSignOut?: () => void;
   onUpdateProfile: (pseudo: string, avatarGradient: string) => void;
   onOpenConfess: () => void;
   handlers: CommonStoryHandlers;
 }> = ({
   profile,
   stories,
-  googleEmail,
-  onGoogleSignIn,
-  onSignOut,
   onUpdateProfile,
   onOpenConfess,
   handlers,
@@ -450,33 +444,12 @@ export const ProfilePage: React.FC<{
                 &ldquo;Moi aussi&rdquo; · {profile.readStoryIds.length} lues
               </p>
               <p className="mt-0.5 text-[11.5px] font-semibold text-[#FF2E7A]">
-                {googleEmail ? `Connecté via Google : ${googleEmail}` : 'Session anonyme active'}
+                Session anonyme active
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {googleEmail ? (
-              onSignOut && (
-                <button
-                  type="button"
-                  onClick={onSignOut}
-                  className="rounded-full border border-[#E6D6DE] bg-white px-3.5 py-2 text-[12px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A] dark:border-white/15 dark:bg-white/10 dark:text-white"
-                >
-                  Déconnexion Google
-                </button>
-              )
-            ) : (
-              onGoogleSignIn && (
-                <button
-                  type="button"
-                  onClick={onGoogleSignIn}
-                  className="rounded-full bg-[#0A0A0A] px-3.5 py-2 text-[12px] font-bold text-white hover:bg-[#231E21] dark:bg-[#FF2E7A]"
-                >
-                  Connexion Google (optionnel)
-                </button>
-              )
-            )}
             <div
               className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] font-bold ${
                 badgeUnlocked

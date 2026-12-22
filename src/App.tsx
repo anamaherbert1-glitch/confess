@@ -1943,9 +1943,6 @@ export default function App() {
           <ProfilePage
             profile={profile}
             stories={stories}
-            googleEmail={authUser && !authUser.isAnonymous ? authUser.email : null}
-            onGoogleSignIn={() => void handleGoogleSignIn()}
-            onSignOut={() => void handleSignOut()}
             onUpdateProfile={(pseudo, avatarGradient) => {
               setProfile((prev) => ({ ...prev, pseudo, avatarGradient }));
               if (authReady && authUser) {

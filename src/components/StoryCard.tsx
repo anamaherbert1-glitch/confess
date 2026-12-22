@@ -182,13 +182,13 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       ref={cardRef}
       id={`story-${story.id}`}
       dir={langInfo.dir === 'rtl' ? 'rtl' : 'ltr'}
-      className="animate-fade-up rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] sm:p-5 dark:border-white/10 dark:bg-[#141018]"
+      className="animate-fade-up rounded-[18px] border border-[#F3E4EC] bg-white p-3.5 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] sm:rounded-[20px] sm:p-5 dark:border-white/10 dark:bg-[#141018]"
     >
       {/* Subtle transparent recommendation badge */}
       {reasonBadge && (
         <div
           dir="ltr"
-          className="mb-2.5 flex items-center gap-1.5 text-[11px] font-semibold text-[#FF2E7A] dark:text-[#FF8BB4]"
+          className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-[#FF2E7A] sm:mb-2.5 sm:text-[11px] dark:text-[#FF8BB4]"
         >
           <Sparkles className="h-3 w-3 shrink-0" />
           <span>{reasonBadge}</span>
@@ -222,16 +222,16 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       </div>
 
       {/* Author + Story Content */}
-      <div className="mt-3.5 flex items-start gap-3.5">
+      <div className="mt-2.5 flex items-start gap-2.5 sm:mt-3.5 sm:gap-3.5">
         <div
           style={{ background: story.avatarGradient }}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-sm ring-2 ring-[#FFF5F9] dark:ring-white/10"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm ring-2 ring-[#FFF5F9] sm:h-11 sm:w-11 dark:ring-white/10"
           aria-hidden="true"
         >
           {story.isAnonymous ? (
-            <UserRound className="h-5 w-5" />
+            <UserRound className="h-4 w-4 sm:h-5 sm:w-5" />
           ) : (
-            <span className="font-display text-[15px] font-extrabold">
+            <span className="font-display text-[13px] font-extrabold sm:text-[15px]">
               {story.author.slice(0, 1).toUpperCase()}
             </span>
           )}
@@ -239,11 +239,13 @@ export const StoryCard: React.FC<StoryCardProps> = ({
 
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-[13.5px] font-bold text-[#0A0A0A] dark:text-white">
+            <span className="text-[13px] font-bold text-[#0A0A0A] sm:text-[13.5px] dark:text-white">
               {story.author}
             </span>
             {story.isUserCreated && (
-              <span className="text-[11px] font-semibold text-[#FF2E7A]">Ta confession</span>
+              <span className="text-[10.5px] font-semibold text-[#FF2E7A] sm:text-[11px]">
+                Ta confession
+              </span>
             )}
           </div>
 
@@ -253,13 +255,13 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               onMarkRead(story.id);
               onOpenDetail(story.id);
             }}
-            className="mt-1 block text-left font-display text-[15.5px] font-bold leading-snug text-[#0A0A0A] transition-colors hover:text-[#FF2E7A] dark:text-zinc-100 dark:hover:text-[#FF6B9D]"
+            className="mt-0.5 block text-left font-display text-[14.5px] font-bold leading-snug text-[#0A0A0A] transition-colors hover:text-[#FF2E7A] sm:mt-1 sm:text-[15.5px] dark:text-zinc-100 dark:hover:text-[#FF6B9D]"
           >
             {story.title}
           </button>
 
           <p
-            className={`mt-1.5 text-[14.5px] leading-[1.6] text-[#2F282C] dark:text-zinc-300 ${
+            className={`mt-1 text-[13.5px] leading-[1.48] text-[#2F282C] sm:mt-1.5 sm:text-[14.5px] sm:leading-[1.6] dark:text-zinc-300 ${
               expanded ? '' : 'line-clamp-3'
             }`}
           >
@@ -270,7 +272,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
             <button
               type="button"
               onClick={handleExpandToggle}
-              className="mt-1.5 text-[13px] font-bold text-[#FF2E7A] hover:underline"
+              className="mt-1 text-[12px] font-bold text-[#FF2E7A] hover:underline sm:mt-1.5 sm:text-[13px]"
             >
               {expanded ? 'Réduire' : 'Lire la suite'}
             </button>
@@ -279,7 +281,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
           {(story.subCategory && story.subCategory !== story.detectedCategory ||
             (story.emotion && story.emotion !== 'neutre') ||
             (story.tags && story.tags.length > 0)) && (
-            <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11.5px] font-medium text-[#7A6B73] dark:text-zinc-400">
+            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#7A6B73] sm:mt-2 sm:gap-x-2.5 sm:text-[11.5px] dark:text-zinc-400">
               {story.subCategory && story.subCategory !== story.detectedCategory && (
                 <span className="font-semibold text-[#5C5157] dark:text-zinc-300">
                   {story.subCategory}
@@ -300,11 +302,11 @@ export const StoryCard: React.FC<StoryCardProps> = ({
         </div>
       </div>
 
-      {/* Optional Embedded Vocal Player */}
+      {/* Optional Embedded Vocal Player (compact on mobile) */}
       {story.isAudio && (
         <div
           dir="ltr"
-          className="mt-4 flex items-center gap-3 rounded-[16px] border border-[#F5E4EC] bg-[#FFF8FB] px-3 py-2.5 dark:border-white/10 dark:bg-[#1C1622]"
+          className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[#F5E4EC] bg-[#FFF8FB] px-2 py-1.5 sm:mt-4 sm:gap-3 sm:rounded-[16px] sm:px-3 sm:py-2.5 dark:border-white/10 dark:bg-[#1C1622]"
         >
           <button
             type="button"
@@ -313,16 +315,16 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               onTogglePlay(story);
             }}
             aria-label={isPlaying ? 'Pause' : 'Écouter le vocal'}
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95 ${
+            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95 sm:h-10 sm:w-10 ${
               isPlaying
                 ? 'bg-pink-gradient text-white shadow-pink-btn'
                 : 'bg-[#0A0A0A] text-white dark:bg-[#FF2E7A]'
             }`}
           >
             {isPlaying ? (
-              <Pause className="h-4 w-4 fill-current" />
+              <Pause className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
             ) : (
-              <Play className="ml-0.5 h-4 w-4 fill-current" />
+              <Play className="ml-0.5 h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
             )}
           </button>
 
@@ -333,24 +335,24 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               isPlaying={isPlaying}
               onSeek={(ratio) => onSeek(story, ratio)}
               variant="light"
-              height={26}
-              maxBars={42}
+              height={20}
+              maxBars={40}
             />
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 text-[12px] font-semibold tabular-nums text-[#5D5158] dark:text-zinc-300">
+          <div className="flex shrink-0 items-center gap-1 text-[11px] font-semibold tabular-nums text-[#5D5158] sm:gap-1.5 sm:text-[12px] dark:text-zinc-300">
             <span>{isPlaying ? formatDuration(elapsed) : formatDuration(duration)}</span>
-            <Mic className="h-3.5 w-3.5 text-[#FF2E7A]" />
+            <Mic className="h-3 w-3 text-[#FF2E7A] sm:h-3.5 sm:w-3.5" />
           </div>
         </div>
       )}
 
-      {/* Reactions + Dominant Pink "Moi aussi" Button */}
+      {/* Reactions + Dominant Pink "Moi aussi" Button — aligned on 1 crisp row on mobile */}
       <div
         dir="ltr"
-        className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[#F6EAF0] pt-3.5 dark:border-white/10"
+        className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#F6EAF0] pt-2.5 sm:mt-4 sm:flex-wrap sm:gap-2.5 sm:pt-3.5 dark:border-white/10"
       >
-        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <div className="no-scrollbar flex min-w-0 flex-1 flex-nowrap items-center gap-1 overflow-x-auto sm:flex-wrap sm:gap-2 sm:overflow-visible">
           {reactionButtons.map((btn) => {
             const active = !!userReactions[btn.type];
             const popping = poppedKey === btn.type;
@@ -360,13 +362,13 @@ export const StoryCard: React.FC<StoryCardProps> = ({
                 type="button"
                 onClick={() => handleReactClick(btn.type)}
                 aria-label={`${btn.label} (${btn.count})`}
-                className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-all active:scale-95 sm:h-9 ${
+                className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold tabular-nums transition-all active:scale-95 sm:h-9 sm:px-2.5 sm:text-[12.5px] ${
                   active
                     ? 'bg-[#FFE6F0] text-[#D8155E] ring-1 ring-[#FF2E7A]/40 dark:bg-[#3F1629] dark:text-[#FF8BB4]'
                     : 'bg-[#FAF3F6] text-[#4E4449] hover:bg-[#FFEBF3] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
                 }`}
               >
-                <span className={`text-[14px] leading-none ${popping ? 'animate-pop' : ''}`}>
+                <span className={`text-[13px] leading-none sm:text-[14px] ${popping ? 'animate-pop' : ''}`}>
                   {btn.emoji}
                 </span>
                 <span>{btn.count}</span>
@@ -382,13 +384,13 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               if (next && onLoadComments) onLoadComments(story.id);
             }}
             aria-label="Commentaires"
-            className={`inline-flex h-10 items-center gap-1 rounded-full px-2.5 text-[12.5px] font-semibold tabular-nums transition-all active:scale-95 sm:h-9 ${
+            className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2 text-[11.5px] font-semibold tabular-nums transition-all active:scale-95 sm:h-9 sm:px-2.5 sm:text-[12.5px] ${
               showComments
                 ? 'bg-[#0A0A0A] text-white dark:bg-white dark:text-[#0A0A0A]'
                 : 'bg-[#FAF3F6] text-[#4E4449] hover:bg-[#FFEBF3] dark:bg-white/5 dark:text-zinc-300 dark:hover:bg-white/10'
             }`}
           >
-            <MessageCircle className="h-3.5 w-3.5" />
+            <MessageCircle className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             <span>{story.commentsCount ?? story.comments.length}</span>
           </button>
         </div>
@@ -396,7 +398,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
         <button
           type="button"
           onClick={handleMeTooClick}
-          className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[12.5px] font-bold transition-all active:scale-95 sm:h-9 ${
+          className={`inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 text-[11.5px] font-bold transition-all active:scale-95 sm:h-9 sm:gap-1.5 sm:px-4 sm:text-[12.5px] ${
             poppedKey === 'metoo' ? 'animate-pop' : ''
           } ${
             isMeToo
@@ -405,14 +407,14 @@ export const StoryCard: React.FC<StoryCardProps> = ({
           }`}
         >
           <span>{isMeToo ? 'Moi aussi ✓' : 'Moi aussi'}</span>
-          <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[11px] font-extrabold tabular-nums">
+          <span className="rounded-full bg-white/20 px-1.5 py-0.5 text-[10.5px] font-extrabold tabular-nums sm:text-[11px]">
             {story.meTooCount}
           </span>
         </button>
       </div>
 
       {/* Footer Meta */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[#8A7B83] dark:text-zinc-500">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8A7B83] sm:mt-2.5 sm:text-[11.5px] dark:text-zinc-500">
         <div className="flex items-center gap-2">
           <span>• Lecture {story.readTimeMinutes} min</span>
           <span aria-hidden="true">·</span>
