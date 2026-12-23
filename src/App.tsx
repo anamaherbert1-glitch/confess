@@ -718,13 +718,54 @@ export default function App() {
     };
   }, [shouldLoadFeed]);
 
-  // Combined active stories list: locally posted + live stories first, falling back seamlessly to starter stories
+  // Lazy-load the full 184-story multilingual library (FR: 10/cat, EN/ES/PT: 3/cat, AR/ZH: 2/cat)
+  useEffect(() => {
+    if (!shouldLoadFeed) return;
+    let cancelled = false;
+    void Promise.all([
+      import('./data/seedHelper'),
+      import('./data/storiesExtraFrPart1'),
+      import('./data/storiesExtraFrPart2'),
+      import('./data/storiesExtraEn'),
+      import('./data/storiesExtraEs'),
+      import('./data/storiesExtraPt'),
+      import('./data/storiesExtraArZh'),
+    ])
+      .then(([helper, fr1, fr2, en, es, pt, arZh]) => {
+        if (cancelled) return;
+        const hydrated = helper.hydrateSeedStories([
+          ...fr1.EXTRA_FR_PART_1,
+          ...fr2.EXTRA_FR_PART_2,
+          ...en.EXTRA_EN_STORIES,
+          ...es.EXTRA_ES_STORIES,
+          ...pt.EXTRA_PT_STORIES,
+          ...arZh.EXTRA_AR_ZH_STORIES,
+        ]);
+        setLocalSampleStories((prev) => {
+          const seen = new Set(prev.map((s) => s.id));
+          const unique = hydrated.filter((s) => !seen.has(s.id));
+          return unique.length > 0 ? [...prev, ...unique] : prev;
+        });
+      })
+      .catch(() => {
+        // Keep starter stories if dynamic chunk fails to load
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [shouldLoadFeed]);
+
+  // Combined active stories list: locally posted + live Firestore stories FIRST,
+  // complemented by the curated library so every language/category stays richly populated
   const stories = useMemo(() => {
-    const base = firestoreStories.length > 0 ? firestoreStories : localSampleStories;
-    if (localCustomStories.length === 0) return base;
-    const baseIds = new Set(base.map((s) => s.id));
-    const uniqueCustom = localCustomStories.filter((s) => !baseIds.has(s.id));
-    return [...uniqueCustom, ...base];
+    const merged: Story[] = [];
+    const seen = new Set<string>();
+    for (const s of [...localCustomStories, ...firestoreStories, ...localSampleStories]) {
+      if (seen.has(s.id)) continue;
+      seen.add(s.id);
+      merged.push(s);
+    }
+    return merged;
   }, [localCustomStories, firestoreStories, localSampleStories]);
 
   // Persist locally posted confessions safely (strip ephemeral blob: URLs)

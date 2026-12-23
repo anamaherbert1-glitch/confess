@@ -694,6 +694,14 @@ const rawStories: Array<Omit<Story, 'waveform' | 'avatarGradient'> & { gradIdx: 
 
 export const INITIAL_STORIES: Story[] = rawStories.map(({ gradIdx, ...rest }) => ({
   ...rest,
+  views: Math.round(rest.views * 3.4),
+  reactions: {
+    love: Math.round(rest.reactions.love * 4.2),
+    laugh: Math.round(rest.reactions.laugh * 4.2),
+    sad: Math.round(rest.reactions.sad * 4.2),
+    hug: Math.round(rest.reactions.hug * 4.2),
+  },
+  meTooCount: Math.round(rest.meTooCount * 3.8),
   avatarGradient: AVATAR_GRADIENTS[gradIdx % AVATAR_GRADIENTS.length],
   waveform: rest.isAudio ? makeWaveform(rest.id, 46) : undefined,
 }));
