@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getRedirectResult,
   onAuthStateChanged,
@@ -11,25 +11,10 @@ import {
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { ChevronRight, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { AdPlaceholder } from './components/AdPlaceholder';
-import { AdminPage } from './components/AdminPage';
-import { AudioPlayerBar } from './components/AudioPlayerBar';
-import { ConfessModal } from './components/ConfessModal';
-import { CookieBanner } from './components/CookieBanner';
+import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
-import { LanguageFilterModal } from './components/LanguageFilterModal';
 import { MobileNav } from './components/MobileNav';
-import { OnboardingModal } from './components/OnboardingModal';
-import { ShareCardModal } from './components/ShareCardModal';
-import {
-  CommunityPage,
-  Footer,
-  LegalPage,
-  ProfilePage,
-  StoryDetailPage,
-  TrendingPage,
-  VocalPage,
-} from './components/SecondaryPages';
 import { Sidebar } from './components/Sidebar';
 import { StoryCard } from './components/StoryCard';
 import { INITIAL_STORIES } from './data/stories';
@@ -54,6 +39,7 @@ import {
   fetchUserReactionTypesForStory,
   incrementStoryView,
   loadUserProfileFromFirestore,
+  registerUserInFirestore,
   reportStoryInFirestore,
   saveUserProfileInFirestore,
   saveUserTasteInFirestore,
@@ -101,14 +87,17 @@ import {
   applyReturnQuestionAnswer,
   buildInitialTasteFromOnboarding,
   buildPersonalizedHomeFeed,
+  computeTrendingScore,
   loadUserTasteLocal,
   mapStoryCategoryToTaste,
+  mergeLiveStories,
   mergeUserTaste,
   recordTasteAction,
   sanitizeTasteForFirestore,
   saveUserTasteLocal,
   shouldShowReturnPrompt,
   sortFreeRubriqueStories,
+  stabilizeFeedOrder,
   TasteAction,
   TasteCategory,
   TasteIntention,
@@ -116,6 +105,75 @@ import {
   TasteMood,
   UserTaste,
 } from './utils/userTaste';
+
+// Lazy-loaded heavy modules & modals not needed on first paint
+const AdminPage = lazy(() =>
+  import('./components/AdminPage').then((m) => ({ default: m.AdminPage }))
+);
+const AudioPlayerBar = lazy(() =>
+  import('./components/AudioPlayerBar').then((m) => ({ default: m.AudioPlayerBar }))
+);
+const ConfessModal = lazy(() =>
+  import('./components/ConfessModal').then((m) => ({ default: m.ConfessModal }))
+);
+const CookieBanner = lazy(() =>
+  import('./components/CookieBanner').then((m) => ({ default: m.CookieBanner }))
+);
+const LanguageFilterModal = lazy(() =>
+  import('./components/LanguageFilterModal').then((m) => ({ default: m.LanguageFilterModal }))
+);
+const OnboardingModal = lazy(() =>
+  import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
+);
+const ShareCardModal = lazy(() =>
+  import('./components/ShareCardModal').then((m) => ({ default: m.ShareCardModal }))
+);
+const CommunityPage = lazy(() =>
+  import('./components/SecondaryPages').then((m) => ({ default: m.CommunityPage }))
+);
+const LegalPage = lazy(() =>
+  import('./components/SecondaryPages').then((m) => ({ default: m.LegalPage }))
+);
+const ProfilePage = lazy(() =>
+  import('./components/SecondaryPages').then((m) => ({ default: m.ProfilePage }))
+);
+const StoryDetailPage = lazy(() =>
+  import('./components/SecondaryPages').then((m) => ({ default: m.StoryDetailPage }))
+);
+const TrendingPage = lazy(() =>
+  import('./components/SecondaryPages').then((m) => ({ default: m.TrendingPage }))
+);
+const VocalPage = lazy(() =>
+  import('./components/SecondaryPages').then((m) => ({ default: m.VocalPage }))
+);
+
+// Prevent multiple accounts:signUp calls (e.g. StrictMode double-mount or error retry loops)
+const ANON_AUTH_FAILED_KEY = 'confess_anon_auth_failed_v1';
+let anonSignInAttempted = false;
+const registeredUserUids = new Set<string>();
+
+function hasAnonAuthFailed(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.sessionStorage.getItem(ANON_AUTH_FAILED_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function markAnonAuthFailed(): void {
+  try {
+    if (typeof window !== 'undefined') {
+      window.sessionStorage.setItem(ANON_AUTH_FAILED_KEY, '1');
+    }
+  } catch {
+    // ignore storage restrictions
+  }
+}
+
+function isCurrentRouteAdmin(): boolean {
+  if (typeof window === 'undefined') return false;
+  return parseRoute(window.location.pathname, window.location.hash).page === 'admin';
+}
 
 const STORAGE_PROFILE_KEY = 'confess_profile_v1';
 const STORAGE_THEME_KEY = 'confess_dark_v1';
@@ -277,6 +335,8 @@ export default function App() {
   const [loadingMore, setLoadingMore] = useState(false);
   const sentinelRef = useRef<HTMLDivElement | null>(null);
   const feedTopRef = useRef<HTMLDivElement | null>(null);
+  const liveWindowIdsRef = useRef<Set<string>>(new Set());
+  const feedOrderRef = useRef<{ signature: string; ids: string[] }>({ signature: '', ids: [] });
 
   // Dynamic site configuration (siteConfig/global) & moderation ban status
   const [siteConfig, setSiteConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
@@ -348,6 +408,15 @@ export default function App() {
       if (user) {
         setAuthUser(user);
         setAuthReady(true);
+        // Ensure every user (including anonymous visitors) exists in users/{uid} for real-time /admin tracking
+        if (!registeredUserUids.has(user.uid)) {
+          registeredUserUids.add(user.uid);
+          void registerUserInFirestore({
+            uid: user.uid,
+            isAnonymous: user.isAnonymous,
+            displayName: user.displayName,
+          });
+        }
         // Check bannedUsers status for this uid
         void checkIsUserBanned(user.uid).then(setIsBanned);
         // Load remote user profile preferences & userTaste if saved
@@ -378,10 +447,20 @@ export default function App() {
           const redirectedUser = await redirectPromise;
           if (!active || redirectedUser || auth.currentUser) return;
         }
-        // Attempt silent anonymous sign-in; continue smoothly without showing any error if unavailable
-        try {
-          await signInAnonymously(auth);
-        } catch {
+        // Never trigger anonymous sign-in on /admin or after a previous 400/auth error in this session
+        if (!isCurrentRouteAdmin() && !anonSignInAttempted && !hasAnonAuthFailed() && !auth.currentUser) {
+          anonSignInAttempted = true;
+          try {
+            await signInAnonymously(auth);
+          } catch (err) {
+            markAnonAuthFailed();
+            console.warn('Anonymous auth skipped:', err instanceof Error ? err.message : err);
+            if (active) {
+              setAuthUser(null);
+              setAuthReady(true);
+            }
+          }
+        } else {
           setAuthUser(null);
           setAuthReady(true);
         }
@@ -406,8 +485,11 @@ export default function App() {
   }, []);
 
   // Throttled presence heartbeat for real online/listening counts in /admin
+  const isOnboardingActive =
+    route.page !== 'admin' && !isLegalPage(route.page) && !userTaste.onboardingCompleted;
+
   useEffect(() => {
-    if (!authReady || !authUser) return;
+    if (!authReady || !authUser || isOnboardingActive || route.page === 'admin') return;
     const activeLang: LanguageCode = selectedLang === 'ALL' ? 'FR' : selectedLang;
     const mode: 'reading' | 'listening' = isAudioPlaying ? 'listening' : 'reading';
     void touchPresenceSession(mode, activeLang);
@@ -415,7 +497,7 @@ export default function App() {
       void touchPresenceSession(mode, activeLang);
     }, 120000);
     return () => window.clearInterval(id);
-  }, [authReady, authUser, isAudioPlaying, selectedLang]);
+  }, [authReady, authUser, isOnboardingActive, route.page, isAudioPlaying, selectedLang]);
 
   // Subscribe to cookie consent changes & sync Google Consent Mode v2
   useEffect(() => {
@@ -529,40 +611,35 @@ export default function App() {
     }
   }, [pushToast]);
 
-  // ── 2. Real-time Firestore feed listener + fallback to sample stories if empty ──
+  // ── 2. Single real-time Firestore feed listener (skipped behind onboarding & /admin) ──
+  const shouldLoadFeed = !isOnboardingActive && route.page !== 'admin';
+
   useEffect(() => {
+    if (!shouldLoadFeed) return;
     const unsub = subscribeLatestStories(
-      (latest) => {
+      (latest, meta) => {
         setFirestoreStories((prev) => {
-          // Preserve loaded comments and older paginated docs while placing newest live stories first
-          const prevMap = new Map(prev.map((s) => [s.id, s]));
-          const latestIds = new Set(latest.map((s) => s.id));
-          const mergedLatest = latest.map((s) => {
-            const existing = prevMap.get(s.id);
-            return existing && existing.comments.length > 0
-              ? { ...s, comments: existing.comments }
-              : s;
-          });
-          const older = prev.filter((s) => !latestIds.has(s.id));
-          return [...mergedLatest, ...older];
+          const { merged, nextLiveIds } = mergeLiveStories(
+            prev,
+            latest,
+            liveWindowIdsRef.current
+          );
+          liveWindowIdsRef.current = nextLiveIds;
+          return merged;
         });
+        if (meta) {
+          setLastCursor((prev) => prev || meta.lastDoc);
+          setHasMoreRemote(meta.hasMore);
+        }
       },
       () => {},
       20
     );
 
-    // Fetch first paginated cursor snapshot for older stories
-    fetchStoriesPage({ pageSize: 20 })
-      .then((res) => {
-        setLastCursor(res.lastDoc);
-        setHasMoreRemote(res.hasMore);
-      })
-      .catch(() => {
-        // Fallback gracefully to sample stories
-      });
-
-    return () => unsub();
-  }, []);
+    return () => {
+      unsub();
+    };
+  }, [shouldLoadFeed]);
 
   // Combined active stories list: locally posted + live stories first, falling back seamlessly to starter stories
   const stories = useMemo(() => {
@@ -728,19 +805,9 @@ export default function App() {
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     return visibleStories.filter((s) => (s.createdAtMs || 0) >= dayAgo).length;
   }, [visibleStories]);
-  const onlineCount = siteConfig.launchModeEnabled
-    ? siteConfig.launchOnlineBaseline + (authUser ? 1 : 0)
-    : authUser
-      ? 1
-      : 0;
-  const listeningCount = siteConfig.launchModeEnabled
-    ? siteConfig.launchListeningBaseline + (isAudioPlaying ? 1 : 0)
-    : isAudioPlaying
-      ? 1
-      : 0;
-  const storiesToday = siteConfig.launchModeEnabled
-    ? siteConfig.launchStoriesTodayBaseline + storiesTodayReal
-    : storiesTodayReal;
+  const onlineCount = authUser ? 1 : 0;
+  const listeningCount = isAudioPlaying ? 1 : 0;
+  const storiesToday = storiesTodayReal;
 
   // Session reading timer
   useEffect(() => {
@@ -1029,13 +1096,17 @@ export default function App() {
     [stories, pushToast]
   );
 
-  // ── Silent auth helper: never shows error banners or blocks publishing ──
+  // ── Silent auth helper: runs signInAnonymously at most once, never loops or runs on /admin ──
   const ensureSignedIn = useCallback(async (): Promise<boolean> => {
     if (auth.currentUser) return true;
+    if (isCurrentRouteAdmin() || anonSignInAttempted || hasAnonAuthFailed()) return false;
+    anonSignInAttempted = true;
     try {
       await signInAnonymously(auth);
       return Boolean(auth.currentUser);
-    } catch {
+    } catch (err) {
+      markAnonAuthFailed();
+      console.warn('Anonymous auth unavailable:', err instanceof Error ? err.message : err);
       return false;
     }
   }, []);
@@ -1168,16 +1239,16 @@ export default function App() {
         pushToast('Compte suspendu', 'Tu ne peux plus commenter pour le moment', 'dark');
         return;
       }
+      const target = stories.find((s) => s.id === storyId);
       const mod = checkContentModeration('', text, {
         forbiddenWords: siteConfig.forbiddenWords,
         maxTextLength: siteConfig.maxTextLength,
+        lang: target?.lang || activeLang,
       });
       if (!mod.ok) {
         pushToast(mod.reason || 'Commentaire bloqué', undefined, 'dark');
         return;
       }
-
-      const target = stories.find((s) => s.id === storyId);
       const authorName = profile.pseudo || 'Anonyme';
 
       const appendLocalComment = (
@@ -1422,7 +1493,9 @@ export default function App() {
             title: story.title,
             text: story.text,
             lang: story.lang,
+            langue: story.langue,
             category: story.category,
+            categorie: story.categorie,
             author: story.author,
             isAnonymous: story.isAnonymous,
             avatarGradient: story.avatarGradient,
@@ -1430,8 +1503,12 @@ export default function App() {
             audioDurationSec: remoteAudioUrl ? story.audioDurationSec || 0 : 0,
             detectedCategory: story.detectedCategory,
             subCategory: story.subCategory,
+            sousCategorie: story.sousCategorie,
             emotion: story.emotion,
+            intensite: story.intensite,
+            confiance: story.confiance,
             tags: story.tags,
+            transcription: story.transcription,
           });
           publishedRemotely = true;
         } catch {
@@ -1551,15 +1628,51 @@ export default function App() {
     siteConfig.algoVocalBonus,
   ]);
 
-  // Free rubriques (Drôle, Amour, Famille, lang filters, search): sorted by popularity & freshness, no personalization
+  // Free rubriques (Drôle, Amour, Famille, lang filters, search): match primary category OR secondary emotion, plus hidden transcription in search
   const filteredStories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const matched = stories.filter((s) => {
       if (s.isHidden) return false;
-      if (selectedLang !== 'ALL' && s.lang !== selectedLang) return false;
-      if (selectedCategory !== 'tout' && s.category !== selectedCategory) return false;
+      if (selectedLang !== 'ALL') {
+        const storyLang = (s.langue || s.lang).toUpperCase();
+        if (s.lang !== selectedLang && storyLang !== selectedLang) return false;
+      }
+      if (selectedCategory !== 'tout') {
+        const catMatch = s.category === selectedCategory;
+        const rawCat = (s.categorie || s.detectedCategory || '').toLowerCase();
+        const detectedCatMatch =
+          (selectedCategory === 'amour' && rawCat === 'amour') ||
+          (selectedCategory === 'famille' && rawCat === 'famille') ||
+          (selectedCategory === 'drole' && (rawCat === 'drôle' || rawCat === 'drole')) ||
+          (selectedCategory === 'triste' && rawCat === 'triste') ||
+          (selectedCategory === 'argent' && rawCat === 'argent') ||
+          (selectedCategory === 'travail' &&
+            (rawCat === 'travail' || rawCat === 'école' || rawCat === 'ecole')) ||
+          (selectedCategory === 'secrets' &&
+            (rawCat === 'secret' || rawCat === 'amitié' || rawCat === 'amitie' || rawCat === 'autre')) ||
+          (selectedCategory === 'nuit' && rawCat === 'nuit');
+        const emotionMatch =
+          (selectedCategory === 'triste' && s.emotion === 'tristesse') ||
+          (selectedCategory === 'amour' && s.emotion === 'amour') ||
+          (selectedCategory === 'drole' && s.emotion === 'joie');
+        if (!catMatch && !detectedCatMatch && !emotionMatch) return false;
+      }
       if (q) {
-        const hay = `${s.title} ${s.text} ${s.author} ${s.category} ${s.lang}`.toLowerCase();
+        const hay = [
+          s.title,
+          s.text,
+          s.transcription || '',
+          s.author,
+          s.category,
+          s.categorie || '',
+          s.detectedCategory || '',
+          s.sousCategorie || s.subCategory || '',
+          s.emotion || '',
+          (s.tags || []).join(' '),
+          s.lang,
+        ]
+          .join(' ')
+          .toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -1567,21 +1680,64 @@ export default function App() {
     return sortFreeRubriqueStories(matched);
   }, [stories, selectedLang, selectedCategory, searchQuery]);
 
-  // Feed items (never repeats already-seen stories on personalized Accueil)
+  // Feed items (locked order while reading so view increments & pagination never jump cards around)
+  const feedSignature = useMemo(
+    () =>
+      [
+        selectedLang,
+        selectedCategory,
+        searchQuery.trim().toLowerCase(),
+        isPersonalizedHome ? 'p' : 'f',
+        feedTasteSnapshot.langue,
+        feedTasteSnapshot.lastActiveAt,
+        siteConfig.algoPersonalizedPct,
+        siteConfig.algoDiscoveryPct,
+        siteConfig.algoTrendingPct,
+        siteConfig.algoVocalBonus,
+      ].join('|'),
+    [
+      selectedLang,
+      selectedCategory,
+      searchQuery,
+      isPersonalizedHome,
+      feedTasteSnapshot.langue,
+      feedTasteSnapshot.lastActiveAt,
+      siteConfig.algoPersonalizedPct,
+      siteConfig.algoDiscoveryPct,
+      siteConfig.algoTrendingPct,
+      siteConfig.algoVocalBonus,
+    ]
+  );
+
   const feedItems = useMemo<Array<{ key: string; story: Story; reasonBadge?: string }>>(() => {
+    let rawItems: Array<{ key: string; story: Story; reasonBadge?: string }>;
     if (isPersonalizedHome) {
-      return personalizedItems.map((item) => ({
+      rawItems = personalizedItems.map((item) => ({
         key: item.key,
         story: item.story,
         reasonBadge: item.reasonBadge,
       }));
+    } else if (firestoreStories.length > 0) {
+      rawItems = filteredStories.map((story) => ({ key: story.id, story }));
+    } else if (filteredStories.length === 0) {
+      rawItems = [];
+    } else {
+      rawItems = filteredStories.slice(0, visibleCount).map((story) => ({ key: story.id, story }));
     }
-    if (firestoreStories.length > 0) {
-      return filteredStories.map((story) => ({ key: story.id, story }));
-    }
-    if (filteredStories.length === 0) return [];
-    return filteredStories.slice(0, visibleCount).map((story) => ({ key: story.id, story }));
-  }, [isPersonalizedHome, personalizedItems, firestoreStories.length, filteredStories, visibleCount]);
+
+    const prevIds =
+      feedOrderRef.current.signature === feedSignature ? feedOrderRef.current.ids : [];
+    const stabilized = stabilizeFeedOrder(prevIds, rawItems);
+    feedOrderRef.current = { signature: feedSignature, ids: stabilized.orderIds };
+    return stabilized.items;
+  }, [
+    isPersonalizedHome,
+    personalizedItems,
+    firestoreStories.length,
+    filteredStories,
+    visibleCount,
+    feedSignature,
+  ]);
 
   // IntersectionObserver: paginate Firestore cursor or expand sample feed
   useEffect(() => {
@@ -1620,18 +1776,13 @@ export default function App() {
     return () => observer.disconnect();
   }, [route.page, loadingMore, firestoreStories.length, hasMoreRemote, lastCursor, filteredStories.length]);
 
-  const trendingStories = useMemo(
-    () =>
-      [...stories]
-        .filter((s) => !s.isHidden)
-        .sort((a, b) => {
-          const rA = a.reactions.love + a.reactions.laugh + a.reactions.sad + a.reactions.hug;
-          const rB = b.reactions.love + b.reactions.laugh + b.reactions.sad + b.reactions.hug;
-          return b.views + b.meTooCount * 10 + rB * 4 - (a.views + a.meTooCount * 10 + rA * 4);
-        })
-        .slice(0, 5),
-    [stories]
-  );
+  const trendingStories = useMemo(() => {
+    const now = Date.now();
+    return [...stories]
+      .filter((s) => !s.isHidden)
+      .sort((a, b) => computeTrendingScore(b, now) - computeTrendingScore(a, now))
+      .slice(0, 5);
+  }, [stories]);
 
   const commonHandlers = {
     activeAudioId,
@@ -1669,7 +1820,7 @@ export default function App() {
           : 'min-h-screen bg-[#FFF9FB] text-[#0A0A0A] transition-colors duration-200 dark:bg-[#0B090D] dark:text-[#F8F5F7]'
       }
     >
-      {!isAdminRoute && (
+      {!isAdminRoute && !isOnboardingActive && (
         <Header
           route={route}
           onNavigate={navigate}
@@ -1696,8 +1847,12 @@ export default function App() {
           onToggleDarkMode={() => setDarkMode((d) => !d)}
           onShowLivePulse={() =>
             pushToast(
-              `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`,
-              `${listeningCount.toLocaleString('fr-FR')} écoutent un vocal en ce moment`,
+              onlineCount > 1
+                ? `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`
+                : 'Communauté active',
+              listeningCount > 1
+                ? `${listeningCount.toLocaleString('fr-FR')} écoutent un vocal en ce moment`
+                : `${storiesToday.toLocaleString('fr-FR')} histoire${storiesToday > 1 ? 's' : ''} publiée${storiesToday > 1 ? 's' : ''} aujourd'hui`,
               'pink'
             )
           }
@@ -1706,7 +1861,8 @@ export default function App() {
 
       {siteConfig.announcementEnabled &&
         siteConfig.announcementText.trim() &&
-        !isAdminRoute && (
+        !isAdminRoute &&
+        !isOnboardingActive && (
           <div className="bg-pink-gradient px-4 py-2 text-center text-[12.5px] font-semibold text-white">
             <span>{siteConfig.announcementText}</span>
             {siteConfig.announcementLink.trim() && (
@@ -1727,8 +1883,8 @@ export default function App() {
           </div>
         )}
 
-      <main className={isAdminRoute ? '' : activeStory ? 'pb-[148px] md:pb-24' : 'pb-[82px] md:pb-6'}>
-        {route.page === 'home' && (
+      <main className={isAdminRoute || isOnboardingActive ? '' : activeStory ? 'pb-[148px] md:pb-24' : 'pb-[82px] md:pb-6'}>
+        {route.page === 'home' && !isOnboardingActive && (
           <>
             <Hero
               featuredStory={featuredStory}
@@ -1762,12 +1918,12 @@ export default function App() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Rechercher une émotion, un mot..."
-                  className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none sm:text-[13.5px] dark:text-white"
+                  className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#6B5F66] focus:outline-none sm:text-[13.5px] dark:text-white"
                 />
               </div>
 
-              <div className="flex items-center justify-between gap-2 md:gap-3">
-                <div className="no-scrollbar touch-scroll-x flex flex-1 snap-x items-center gap-2 overflow-x-auto py-1">
+              <div className="flex min-h-[48px] items-center justify-between gap-2 md:gap-3">
+                <div className="no-scrollbar touch-scroll-x flex min-h-[46px] flex-1 snap-x items-center gap-2 overflow-x-auto py-1">
                   {CATEGORIES.map((cat) => {
                     const active = selectedCategory === cat.id;
                     return (
@@ -1799,7 +1955,7 @@ export default function App() {
                             learnTaste('rubriqueClick', undefined, tasteCat);
                           }
                         }}
-                        className={`inline-flex shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-4 py-2 text-[13px] font-bold transition-all active:scale-95 ${
+                        className={`inline-flex h-[38px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-bold transition-all active:scale-95 ${
                           active
                             ? 'bg-[#0A0A0A] text-white shadow-sm dark:bg-[#FF2E7A] dark:text-white'
                             : 'border border-[#EFE0E8] bg-white text-[#3F373B] hover:border-[#FF6B9D] hover:text-[#0A0A0A] dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-300 dark:hover:text-white'
@@ -1845,7 +2001,7 @@ export default function App() {
             <div className="mx-auto mt-5 grid max-w-[1260px] grid-cols-1 gap-6 px-4 md:px-6 lg:grid-cols-[1fr_336px]">
               <div className="min-w-0">
                 {/* 4 Clickable Language Blocks */}
-                <div className="no-scrollbar touch-scroll-x mb-5 grid auto-cols-[176px] grid-flow-col snap-x snap-mandatory gap-3 overflow-x-auto pb-1 sm:auto-cols-auto sm:grid-flow-row sm:snap-none sm:grid-cols-2 md:grid-cols-4">
+                <div className="no-scrollbar touch-scroll-x mb-5 grid min-h-[76px] auto-cols-[176px] grid-flow-col snap-x snap-mandatory gap-3 overflow-x-auto pb-1 sm:auto-cols-auto sm:grid-flow-row sm:snap-none sm:grid-cols-2 md:grid-cols-4">
                   {HEADER_LANGUAGES.map((code) => {
                     const meta = LANGUAGE_META[code];
                     const active = selectedLang === code;
@@ -1868,14 +2024,14 @@ export default function App() {
                             <p className="truncate font-display text-[14px] font-extrabold text-[#0A0A0A] dark:text-white">
                               {meta.name}
                             </p>
-                            <p className="truncate text-[11.5px] font-medium tabular-nums text-[#7A6B73] dark:text-zinc-400">
+                            <p className="truncate text-[11.5px] font-medium tabular-nums text-[#6B5F66] dark:text-zinc-400">
                               {formatNumberFR(countsByLang[code] ?? 0)} {meta.unitLabel}
                             </p>
                           </div>
                         </div>
                         <ChevronRight
                           className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                            active ? 'text-[#FF2E7A]' : 'text-[#A08E97] dark:text-zinc-500'
+                            active ? 'text-[#D01057]' : 'text-[#6B5F66] dark:text-zinc-400'
                           }`}
                         />
                       </button>
@@ -1902,7 +2058,7 @@ export default function App() {
                         setSelectedCategory('tout');
                         setSearchQuery('');
                       }}
-                      className="font-bold text-[#FF2E7A] hover:underline"
+                      className="font-bold text-[#D01057] hover:underline dark:text-[#FF8BB4]"
                     >
                       Réinitialiser
                     </button>
@@ -2021,96 +2177,101 @@ export default function App() {
           </>
         )}
 
-        {route.page === 'tendances' && <TrendingPage stories={stories} handlers={commonHandlers} />}
+        <Suspense fallback={null}>
+          {route.page === 'tendances' && !isOnboardingActive && (
+            <TrendingPage stories={stories} handlers={commonHandlers} />
+          )}
 
-        {route.page === 'vocal' && (
-          <VocalPage
-            stories={stories}
-            activeAudioId={activeAudioId}
-            isAudioPlaying={isAudioPlaying}
-            audioElapsed={audioElapsed}
-            audioDuration={activeDuration}
-            listeningCount={listeningCount}
-            onTogglePlay={handleTogglePlay}
-            onSeek={handleSeek}
-            onNextVocal={playNextVocal}
-            onMeToo={(id) => void handleMeToo(id)}
-            meTooIds={profile.meTooIds}
-          />
-        )}
+          {route.page === 'vocal' && !isOnboardingActive && (
+            <VocalPage
+              stories={stories}
+              activeAudioId={activeAudioId}
+              isAudioPlaying={isAudioPlaying}
+              audioElapsed={audioElapsed}
+              audioDuration={activeDuration}
+              listeningCount={listeningCount}
+              onTogglePlay={handleTogglePlay}
+              onSeek={handleSeek}
+              onNextVocal={playNextVocal}
+              onMeToo={(id) => void handleMeToo(id)}
+              meTooIds={profile.meTooIds}
+            />
+          )}
 
-        {route.page === 'communaute' && (
-          <CommunityPage
-            onlineCount={onlineCount}
-            listeningCount={listeningCount}
-            readCount={profile.readStoryIds.length}
-            onOpenConfess={() => setConfessOpen(true)}
-          />
-        )}
+          {route.page === 'communaute' && !isOnboardingActive && (
+            <CommunityPage
+              onlineCount={onlineCount}
+              listeningCount={listeningCount}
+              readCount={profile.readStoryIds.length}
+              onOpenConfess={() => setConfessOpen(true)}
+            />
+          )}
 
-        {route.page === 'profil' && (
-          <ProfilePage
-            profile={profile}
-            stories={stories}
-            onUpdateProfile={(pseudo, avatarGradient) => {
-              setProfile((prev) => ({ ...prev, pseudo, avatarGradient }));
-              if (authReady && authUser) {
-                void saveUserProfileInFirestore(pseudo, avatarGradient);
-              }
-              pushToast('Profil mis à jour', pseudo || 'Mode anonyme actif', 'success');
-            }}
-            onOpenConfess={() => setConfessOpen(true)}
-            handlers={commonHandlers}
-          />
-        )}
+          {route.page === 'profil' && !isOnboardingActive && (
+            <ProfilePage
+              profile={profile}
+              stories={stories}
+              onUpdateProfile={(pseudo, avatarGradient) => {
+                setProfile((prev) => ({ ...prev, pseudo, avatarGradient }));
+                if (authReady && authUser) {
+                  void saveUserProfileInFirestore(pseudo, avatarGradient);
+                }
+                pushToast('Profil mis à jour', pseudo || 'Mode anonyme actif', 'success');
+              }}
+              onOpenConfess={() => setConfessOpen(true)}
+              handlers={commonHandlers}
+            />
+          )}
 
-        {route.page === 'admin' && (
-          <AdminPage
-            authUser={authUser}
-            authReady={authReady}
-            authError={adminAuthError}
-            authLoading={adminAuthLoading}
-            onGoogleSignIn={handleGoogleSignIn}
-            onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
-            onSignOut={handleSignOut}
-            onBack={() => navigate('/')}
-            onConfigSaved={(cfg) => setSiteConfig(cfg)}
-            onNotify={pushToast}
-          />
-        )}
+          {route.page === 'admin' && (
+            <AdminPage
+              authUser={authUser}
+              authReady={authReady}
+              authError={adminAuthError}
+              authLoading={adminAuthLoading}
+              siteConfig={siteConfig}
+              onGoogleSignIn={handleGoogleSignIn}
+              onGoogleRedirectSignIn={handleGoogleRedirectSignIn}
+              onSignOut={handleSignOut}
+              onBack={() => navigate('/')}
+              onConfigSaved={(cfg) => setSiteConfig(cfg)}
+              onNotify={pushToast}
+            />
+          )}
 
-        {route.page === 'histoire' && (
-          <StoryDetailPage
-            story={stories.find((s) => s.id === route.id)}
-            related={stories.filter((s) => s.id !== route.id)}
-            currentUid={authUser?.uid || null}
-            isAdmin={Boolean(
-              authUser &&
-                !authUser.isAnonymous &&
-                (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
-                authUser.emailVerified
-            )}
-            onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}
-            onBack={() => navigate('/')}
-            handlers={commonHandlers}
-          />
-        )}
+          {route.page === 'histoire' && !isOnboardingActive && (
+            <StoryDetailPage
+              story={stories.find((s) => s.id === route.id)}
+              related={stories.filter((s) => s.id !== route.id)}
+              currentUid={authUser?.uid || null}
+              isAdmin={Boolean(
+                authUser &&
+                  !authUser.isAnonymous &&
+                  (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+                  authUser.emailVerified
+              )}
+              onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}
+              onBack={() => navigate('/')}
+              handlers={commonHandlers}
+            />
+          )}
 
-        {(route.page === 'regles' ||
-          route.page === 'confidentialite' ||
-          route.page === 'conditions' ||
-          route.page === 'a-propos' ||
-          route.page === 'contact') && (
-          <LegalPage
-            type={route.page}
-            lang={activeLang}
-            onBack={() => navigate('/')}
-            onNotify={(msg) => pushToast(msg, undefined, 'success')}
-          />
-        )}
+          {(route.page === 'regles' ||
+            route.page === 'confidentialite' ||
+            route.page === 'conditions' ||
+            route.page === 'a-propos' ||
+            route.page === 'contact') && (
+            <LegalPage
+              type={route.page}
+              lang={activeLang}
+              onBack={() => navigate('/')}
+              onNotify={(msg) => pushToast(msg, undefined, 'success')}
+            />
+          )}
+        </Suspense>
       </main>
 
-      {route.page !== 'admin' && (
+      {route.page !== 'admin' && !isOnboardingActive && (
         <Footer
           lang={activeLang}
           onNavigate={navigate}
@@ -2118,22 +2279,24 @@ export default function App() {
         />
       )}
 
-      {!isAdminRoute && activeStory && (
-        <AudioPlayerBar
-          story={activeStory}
-          isPlaying={isAudioPlaying}
-          elapsed={audioElapsed}
-          duration={activeDuration}
-          onTogglePlay={() => setIsAudioPlaying((p) => !p)}
-          onSeek={(ratio) => handleSeek(activeStory, ratio)}
-          onForward15={handleForward15}
-          onNext={playNextVocal}
-          onClose={handleClosePlayer}
-          onOpenStory={openStoryDetail}
-        />
+      {!isAdminRoute && !isOnboardingActive && activeStory && (
+        <Suspense fallback={null}>
+          <AudioPlayerBar
+            story={activeStory}
+            isPlaying={isAudioPlaying}
+            elapsed={audioElapsed}
+            duration={activeDuration}
+            onTogglePlay={() => setIsAudioPlaying((p) => !p)}
+            onSeek={(ratio) => handleSeek(activeStory, ratio)}
+            onForward15={handleForward15}
+            onNext={playNextVocal}
+            onClose={handleClosePlayer}
+            onOpenStory={openStoryDetail}
+          />
+        </Suspense>
       )}
 
-      {!isAdminRoute && (
+      {!isAdminRoute && !isOnboardingActive && (
         <MobileNav
           route={route}
           onNavigate={navigate}
@@ -2141,129 +2304,146 @@ export default function App() {
         />
       )}
 
-      <ConfessModal
-        isOpen={confessOpen}
-        defaultLang={selectedLang === 'ALL' ? 'FR' : selectedLang}
-        userPseudo={profile.pseudo}
-        userAvatarGradient={profile.avatarGradient}
-        maxAudioDurationSec={siteConfig.maxAudioDurationSec}
-        maxAudioSizeMB={siteConfig.maxAudioSizeMB ?? 10}
-        maxTextLength={siteConfig.maxTextLength}
-        forbiddenWords={siteConfig.forbiddenWords}
-        maintenancePublish={siteConfig.maintenancePublish}
-        maintenanceMessage={siteConfig.maintenanceMessage}
-        isBanned={isBanned}
-        onClose={() => setConfessOpen(false)}
-        onPublish={handlePublish}
-      />
+      {confessOpen && (
+        <Suspense fallback={null}>
+          <ConfessModal
+            isOpen={confessOpen}
+            defaultLang={selectedLang === 'ALL' ? 'FR' : selectedLang}
+            userPseudo={profile.pseudo}
+            userAvatarGradient={profile.avatarGradient}
+            maxAudioDurationSec={siteConfig.maxAudioDurationSec}
+            maxAudioSizeMB={siteConfig.maxAudioSizeMB ?? 10}
+            maxTextLength={siteConfig.maxTextLength}
+            forbiddenWords={siteConfig.forbiddenWords}
+            maintenancePublish={siteConfig.maintenancePublish}
+            maintenanceMessage={siteConfig.maintenanceMessage}
+            isBanned={isBanned}
+            onClose={() => setConfessOpen(false)}
+            onPublish={handlePublish}
+          />
+        </Suspense>
+      )}
 
-      <LanguageFilterModal
-        isOpen={langModalOpen}
-        selectedLang={selectedLang}
-        totalStories={totalStories}
-        countsByLang={countsByLang}
-        onSelect={(lang) => {
-          setSelectedLang(lang);
-          setVisibleCount(10);
-          const nextPath =
-            lang === 'ALL'
-              ? '/'
-              : selectedCategory !== 'tout'
-                ? buildCategoryPath(lang, selectedCategory as StoryCategory)
-                : buildLangPath(lang);
-          window.history.pushState({}, '', nextPath);
-          setRoute({
-            page: 'home',
-            lang: lang === 'ALL' ? undefined : lang,
-            category: selectedCategory !== 'tout' ? (selectedCategory as StoryCategory) : undefined,
-          });
-        }}
-        onClose={() => setLangModalOpen(false)}
-      />
+      {langModalOpen && (
+        <Suspense fallback={null}>
+          <LanguageFilterModal
+            isOpen={langModalOpen}
+            selectedLang={selectedLang}
+            totalStories={totalStories}
+            countsByLang={countsByLang}
+            onSelect={(lang) => {
+              setSelectedLang(lang);
+              setVisibleCount(10);
+              const nextPath =
+                lang === 'ALL'
+                  ? '/'
+                  : selectedCategory !== 'tout'
+                    ? buildCategoryPath(lang, selectedCategory as StoryCategory)
+                    : buildLangPath(lang);
+              window.history.pushState({}, '', nextPath);
+              setRoute({
+                page: 'home',
+                lang: lang === 'ALL' ? undefined : lang,
+                category:
+                  selectedCategory !== 'tout' ? (selectedCategory as StoryCategory) : undefined,
+              });
+            }}
+            onClose={() => setLangModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
-      <ShareCardModal
-        story={shareStory}
-        onClose={() => setShareStory(null)}
-        onShared={(s) => {
-          learnTaste('share', s);
-          void trackAnalyticsEvent('shares', s.lang, s.category);
-          trackGA4Event('share_card', {
-            lang: s.lang,
-            category: s.category,
-          });
-        }}
-        onNotify={pushToast}
-      />
+      {shareStory && (
+        <Suspense fallback={null}>
+          <ShareCardModal
+            story={shareStory}
+            onClose={() => setShareStory(null)}
+            onShared={(s) => {
+              learnTaste('share', s);
+              void trackAnalyticsEvent('shares', s.lang, s.category);
+              trackGA4Event('share_card', {
+                lang: s.lang,
+                category: s.category,
+              });
+            }}
+            onNotify={pushToast}
+          />
+        </Suspense>
+      )}
 
       {route.page !== 'admin' &&
         !isLegalPage(route.page) &&
         (!userTaste.onboardingCompleted || returnPromptOpen) && (
-          <OnboardingModal
-            mode={!userTaste.onboardingCompleted ? 'onboarding' : 'return'}
-            initialTaste={userTaste}
-            onCompleteOnboarding={(data: {
-              langue: TasteLanguage;
-              intention: TasteIntention;
-              humeur: TasteMood;
-              categories: TasteCategory[];
-              prefereVocal: boolean;
-            }) => {
-              const nextTaste = buildInitialTasteFromOnboarding(data);
-              setUserTaste(nextTaste);
-              setFeedTasteSnapshot(nextTaste);
-              setReturnPromptOpen(false);
-              persistTaste(nextTaste, true);
-              trackGA4Event('onboarding_complete', {
-                lang: data.langue.toUpperCase(),
-                intention: data.intention,
-                mood: data.humeur,
-              });
-              pushToast('Ton fil est prêt !', 'Personnalisé selon tes envies', 'pink');
-            }}
-            onCompleteReturn={(update) => {
-              const nextTaste = applyReturnQuestionAnswer(userTaste, update);
-              setUserTaste(nextTaste);
-              setFeedTasteSnapshot(nextTaste);
-              setReturnPromptOpen(false);
-              persistTaste(nextTaste, true);
-              pushToast('Fil mis à jour', 'Adapté à ton mood du jour', 'pink');
-            }}
-            onSkipReturn={() => {
-              const nextTaste: UserTaste = {
-                ...userTaste,
-                lastReturnPromptAt: Date.now(),
-                lastActiveAt: Date.now(),
-                returnPromptCount: userTaste.returnPromptCount + 1,
-              };
-              setUserTaste(nextTaste);
-              setReturnPromptOpen(false);
-              persistTaste(nextTaste, true);
-            }}
-          />
+          <Suspense fallback={null}>
+            <OnboardingModal
+              mode={!userTaste.onboardingCompleted ? 'onboarding' : 'return'}
+              initialTaste={userTaste}
+              onCompleteOnboarding={(data: {
+                langue: TasteLanguage;
+                intention: TasteIntention;
+                humeur: TasteMood;
+                categories: TasteCategory[];
+                prefereVocal: boolean;
+              }) => {
+                const nextTaste = buildInitialTasteFromOnboarding(data);
+                setUserTaste(nextTaste);
+                setFeedTasteSnapshot(nextTaste);
+                setReturnPromptOpen(false);
+                persistTaste(nextTaste, true);
+                trackGA4Event('onboarding_complete', {
+                  lang: data.langue.toUpperCase(),
+                  intention: data.intention,
+                  mood: data.humeur,
+                });
+                pushToast('Ton fil est prêt !', 'Personnalisé selon tes envies', 'pink');
+              }}
+              onCompleteReturn={(update) => {
+                const nextTaste = applyReturnQuestionAnswer(userTaste, update);
+                setUserTaste(nextTaste);
+                setFeedTasteSnapshot(nextTaste);
+                setReturnPromptOpen(false);
+                persistTaste(nextTaste, true);
+                pushToast('Fil mis à jour', 'Adapté à ton mood du jour', 'pink');
+              }}
+              onSkipReturn={() => {
+                const nextTaste: UserTaste = {
+                  ...userTaste,
+                  lastReturnPromptAt: Date.now(),
+                  lastActiveAt: Date.now(),
+                  returnPromptCount: userTaste.returnPromptCount + 1,
+                };
+                setUserTaste(nextTaste);
+                setReturnPromptOpen(false);
+                persistTaste(nextTaste, true);
+              }}
+            />
+          </Suspense>
         )}
 
-      <CookieBanner
-        isOpen={
-          route.page !== 'admin' &&
-          cookieBannerOpen &&
-          (isLegalPage(route.page) || (userTaste.onboardingCompleted && !returnPromptOpen))
-        }
-        lang={activeLang}
-        onAccept={() => {
-          saveCookieConsent('accepted');
-          setCookieConsent('accepted');
-          setCookieBannerOpen(false);
-        }}
-        onRefuse={() => {
-          saveCookieConsent('refused');
-          setCookieConsent('refused');
-          setCookieBannerOpen(false);
-        }}
-        onOpenPrivacy={() => {
-          setCookieBannerOpen(false);
-          navigate('/confidentialite');
-        }}
-      />
+      {route.page !== 'admin' &&
+        cookieBannerOpen &&
+        (isLegalPage(route.page) || (userTaste.onboardingCompleted && !returnPromptOpen)) && (
+          <Suspense fallback={null}>
+            <CookieBanner
+              isOpen
+              lang={activeLang}
+              onAccept={() => {
+                saveCookieConsent('accepted');
+                setCookieConsent('accepted');
+                setCookieBannerOpen(false);
+              }}
+              onRefuse={() => {
+                saveCookieConsent('refused');
+                setCookieConsent('refused');
+                setCookieBannerOpen(false);
+              }}
+              onOpenPrivacy={() => {
+                setCookieBannerOpen(false);
+                navigate('/confidentialite');
+              }}
+            />
+          </Suspense>
+        )}
 
       <div
         aria-live="polite"

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { User } from 'firebase/auth';
 import {
   Activity,
@@ -31,23 +31,18 @@ import {
   Users,
   X,
 } from 'lucide-react';
-import { ADMIN_EMAIL, firebaseConfig } from '../firebase';
+import { firebaseConfig, isAuthorizedAdmin } from '../firebase';
 import {
   adminBanUser,
   AdminCommentItem,
   adminDeleteContactMessage,
-  adminFetchAnalyticsDaily,
-  adminFetchBannedUsers,
-  adminFetchContactMessages,
-  adminFetchLatestComments,
-  adminFetchLogs,
-  adminFetchPresence,
   adminFetchStoryReports,
-  adminFetchUsers,
   AdminLogItem,
+  AdminReactionItem,
   AdminReportItem,
   adminUnbanUser,
   adminUpdateContactStatus,
+  adminUpdateReportStatus,
   adminUpdateStoryCategory,
   AdminUserSummary,
   AnalyticsDailyDoc,
@@ -55,17 +50,26 @@ import {
   ContactMessageItem,
   logAdminAction,
   PresenceSnapshot,
+  ReportStatus,
+  subscribeAdminAnalyticsDaily,
+  subscribeAdminBannedUsers,
+  subscribeAdminComments,
+  subscribeAdminContactMessages,
+  subscribeAdminLogs,
+  subscribeAdminPresence,
+  subscribeAdminReactions,
+  subscribeAdminReports,
+  subscribeAdminUsers,
 } from '../services/adminService';
 import {
   DEFAULT_SITE_CONFIG,
-  loadSiteConfig,
   saveSiteConfig,
   SiteConfig,
 } from '../services/siteConfigService';
 import {
   adminDeleteStory,
-  adminFetchAllStories,
   adminSetStoryHidden,
+  adminSubscribeAllStories,
   deleteCommentInFirestore,
 } from '../services/storiesService';
 import {
@@ -93,6 +97,7 @@ interface AdminPageProps {
   authReady?: boolean;
   authError?: { code: string; message: string } | null;
   authLoading?: boolean;
+  siteConfig?: SiteConfig;
   onGoogleSignIn: () => Promise<void>;
   onGoogleRedirectSignIn?: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -146,6 +151,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   authReady = true,
   authError = null,
   authLoading = false,
+  siteConfig,
   onGoogleSignIn,
   onGoogleRedirectSignIn,
   onSignOut,
@@ -155,22 +161,26 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<AdminTab>('overview');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [loading, setLoading] = useState(false);
+  const [liveStatus, setLiveStatus] = useState<'connecting' | 'live' | 'reconnecting'>('connecting');
   const [searchQuery, setSearchQuery] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [copiedDomain, setCopiedDomain] = useState(false);
 
-  // Real Firestore datasets
+  // Real-time Firestore datasets (one onSnapshot listener per collection)
   const [stories, setStories] = useState<Story[]>([]);
   const [comments, setComments] = useState<AdminCommentItem[]>([]);
+  const [reports, setReports] = useState<AdminReportItem[]>([]);
+  const [reactions, setReactions] = useState<AdminReactionItem[]>([]);
   const [messages, setMessages] = useState<ContactMessageItem[]>([]);
-  const [users, setUsers] = useState<AdminUserSummary[]>([]);
+  const [rawUsers, setRawUsers] = useState<Omit<AdminUserSummary, 'isBanned'>[]>([]);
   const [bannedUsers, setBannedUsers] = useState<BannedUserItem[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsDailyDoc[]>([]);
   const [presence, setPresence] = useState<PresenceSnapshot>({ onlineCount: 0, listeningCount: 0 });
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
-  const [config, setConfig] = useState<SiteConfig>(DEFAULT_SITE_CONFIG);
-  const [forbiddenDraft, setForbiddenDraft] = useState<string>('');
+  const [config, setConfig] = useState<SiteConfig>(siteConfig || DEFAULT_SITE_CONFIG);
+  const [forbiddenDraft, setForbiddenDraft] = useState<string>(
+    (siteConfig || DEFAULT_SITE_CONFIG).forbiddenWords.join(', ')
+  );
   const [savingConfig, setSavingConfig] = useState(false);
 
   // Filters & interactive states
@@ -183,77 +193,176 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [banReasonDraft, setBanReasonDraft] = useState('');
   const [banUidDraft, setBanUidDraft] = useState('');
 
-  const isVerifiedAdmin = Boolean(
-    authUser &&
-      !authUser.isAnonymous &&
-      (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
-      authUser.emailVerified
-  );
+  const isVerifiedAdmin = isAuthorizedAdmin(authUser);
 
-  const loadAll = useCallback(async () => {
-    if (!isVerifiedAdmin) return;
-    setLoading(true);
-    setError(null);
-    try {
-      const [
-        storiesList,
-        msgsList,
-        bannedList,
-        analyticsList,
-        presenceSnap,
-        logsList,
-        cfg,
-      ] = await Promise.all([
-        adminFetchAllStories(250),
-        adminFetchContactMessages(100).catch(() => []),
-        adminFetchBannedUsers().catch(() => []),
-        adminFetchAnalyticsDaily(90).catch(() => []),
-        adminFetchPresence().catch(() => ({ onlineCount: 0, listeningCount: 0 })),
-        adminFetchLogs(80).catch(() => []),
-        loadSiteConfig(),
-      ]);
-
-      const bannedSet = new Set(bannedList.map((b) => b.userId));
-      const [usersList, commentsList] = await Promise.all([
-        adminFetchUsers(bannedSet, 250).catch(() => []),
-        adminFetchLatestComments(storiesList, 80).catch(() => []),
-      ]);
-
-      setStories(storiesList);
-      setMessages(msgsList);
-      setBannedUsers(bannedList);
-      setUsers(usersList);
-      setComments(commentsList);
-      setAnalytics(analyticsList);
-      setPresence(presenceSnap);
-      setLogs(logsList);
-      setConfig(cfg);
-      setForbiddenDraft(cfg.forbiddenWords.join(', '));
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur de chargement du dashboard');
-    } finally {
-      setLoading(false);
-    }
-  }, [isVerifiedAdmin]);
-
+  // Keep local config editor synced with the single shared siteConfig/global listener from App.tsx
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    if (!siteConfig || savingConfig) return;
+    setConfig(siteConfig);
+    setForbiddenDraft(siteConfig.forbiddenWords.join(', '));
+  }, [siteConfig, savingConfig]);
 
-  // ── Computed Real KPIs ────────────────────────────────────────────────────
+  // Monitor browser online/offline state for the discrete live indicator
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const handleOnline = () => setLiveStatus('live');
+    const handleOffline = () => setLiveStatus('reconnecting');
+    window.addEventListener('online', handleOnline);
+    window.addEventListener('offline', handleOffline);
+    return () => {
+      window.removeEventListener('online', handleOnline);
+      window.removeEventListener('offline', handleOffline);
+    };
+  }, []);
+
+  // Real-time Firestore subscriptions (strictly gated on verified admin; 1 listener per collection)
+  useEffect(() => {
+    if (!authReady || !isVerifiedAdmin) {
+      setLiveStatus('connecting');
+      return;
+    }
+
+    setError(null);
+    setLiveStatus(typeof navigator !== 'undefined' && !navigator.onLine ? 'reconnecting' : 'connecting');
+
+    const failedStreams = new Set<string>();
+    const markOk = (stream: string) => {
+      failedStreams.delete(stream);
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setLiveStatus('reconnecting');
+        return;
+      }
+      if (failedStreams.size === 0) {
+        setLiveStatus('live');
+        setError(null);
+      }
+    };
+    const markErr = (stream: string, err: unknown) => {
+      console.error(`[Admin live listener error: ${stream}]`, err);
+      failedStreams.add(stream);
+      setLiveStatus('reconnecting');
+      const rawMsg = err instanceof Error ? err.message : String(err);
+      setError(`Erreur temps réel (${stream}) : ${rawMsg}`);
+    };
+
+    const unsubscribers = [
+      adminSubscribeAllStories(
+        (list) => {
+          setStories(list);
+          markOk('stories');
+        },
+        (err) => markErr('stories', err)
+      ),
+      subscribeAdminUsers(
+        (list) => {
+          setRawUsers(list);
+          markOk('users');
+        },
+        (err) => markErr('users', err)
+      ),
+      subscribeAdminBannedUsers(
+        (list) => {
+          setBannedUsers(list);
+          markOk('bannedUsers');
+        },
+        (err) => markErr('bannedUsers', err)
+      ),
+      subscribeAdminReports(
+        (list) => {
+          setReports(list);
+          markOk('reports');
+        },
+        (err) => markErr('reports', err)
+      ),
+      subscribeAdminComments(
+        (list) => {
+          setComments(list);
+          markOk('comments');
+        },
+        (err) => markErr('comments', err)
+      ),
+      subscribeAdminReactions(
+        (list) => {
+          setReactions(list);
+          markOk('reactions');
+        },
+        (err) => markErr('reactions', err)
+      ),
+      subscribeAdminContactMessages(
+        (list) => {
+          setMessages(list);
+          markOk('contactMessages');
+        },
+        (err) => markErr('contactMessages', err)
+      ),
+      subscribeAdminPresence(
+        (snap) => {
+          setPresence(snap);
+          markOk('presence');
+        },
+        (err) => markErr('presence', err)
+      ),
+      subscribeAdminAnalyticsDaily(
+        (list) => {
+          setAnalytics(list);
+          markOk('analyticsDaily');
+        },
+        (err) => markErr('analyticsDaily', err),
+        90
+      ),
+      subscribeAdminLogs(
+        (list) => {
+          setLogs(list);
+          markOk('adminLogs');
+        },
+        (err) => markErr('adminLogs', err),
+        80
+      ),
+    ];
+
+    return () => {
+      unsubscribers.forEach((unsub) => {
+        try {
+          unsub();
+        } catch {
+          // ignore teardown errors
+        }
+      });
+    };
+  }, [authReady, isVerifiedAdmin]);
+
+  // Merge live bannedUsers set into live users list without duplicating listeners
+  const users = useMemo(() => {
+    const bannedSet = new Set(bannedUsers.map((b) => b.userId));
+    return rawUsers.map((u) => ({ ...u, isBanned: bannedSet.has(u.uid) }));
+  }, [rawUsers, bannedUsers]);
+
+  // ── Computed Real KPIs (100% live from Firestore snapshots) ───────────────
   const kpis = useMemo(() => {
     const now = Date.now();
     const day = 24 * 60 * 60 * 1000;
     const totalStories = stories.length;
     const audioStories = stories.filter((s) => s.isAudio).length;
     const textStories = totalStories - audioStories;
-    const totalComments = stories.reduce((sum, s) => sum + (s.commentsCount ?? s.comments.length), 0);
-    const totalReactions = stories.reduce(
-      (sum, s) => sum + s.reactions.love + s.reactions.laugh + s.reactions.sad + s.reactions.hug,
-      0
-    );
-    const totalMeToo = stories.reduce((sum, s) => sum + s.meTooCount, 0);
-    const pendingReports = stories.filter((s) => (s.reportsCount || 0) > 0 && !s.isHidden).length;
+    const totalComments =
+      comments.length > 0
+        ? comments.length
+        : stories.reduce((sum, s) => sum + (s.commentsCount ?? s.comments.length), 0);
+    const totalReactions =
+      reactions.length > 0
+        ? reactions.filter((r) => r.type !== 'moiAussi').length
+        : stories.reduce(
+            (sum, s) => sum + s.reactions.love + s.reactions.laugh + s.reactions.sad + s.reactions.hug,
+            0
+          );
+    const totalMeToo =
+      reactions.length > 0
+        ? reactions.filter((r) => r.type === 'moiAussi').length
+        : stories.reduce((sum, s) => sum + s.meTooCount, 0);
+    const pendingReports =
+      reports.length > 0
+        ? reports.filter((r) => r.status === 'en_attente').length
+        : stories.filter((s) => (s.reportsCount || 0) > 0 && !s.isHidden).length;
     const hiddenStories = stories.filter((s) => Boolean(s.isHidden)).length;
     const newMessages = messages.filter((m) => m.status === 'nouveau').length;
 
@@ -280,7 +389,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       onboardingDone,
       totalViews,
     };
-  }, [stories, messages, users]);
+  }, [stories, comments, reactions, reports, messages, users]);
 
   const langBreakdown = useMemo(() => {
     const counts: Record<string, number> = {};
@@ -342,13 +451,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       const nextHidden = !story.isHidden;
       await adminSetStoryHidden(story.id, nextHidden);
-      setStories((prev) =>
-        prev.map((s) =>
-          s.id === story.id
-            ? { ...s, isHidden: nextHidden, reportsCount: nextHidden ? s.reportsCount : 0 }
-            : s
-        )
-      );
       await logAdminAction(
         nextHidden ? 'story_hide' : 'story_unhide',
         story.id,
@@ -359,7 +461,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         story.title,
         nextHidden ? 'dark' : 'success'
       );
-    } catch {
+    } catch (err) {
+      console.error('Toggle hidden error:', err);
       onNotify('Erreur lors de la mise à jour', undefined, 'dark');
     }
   };
@@ -367,10 +470,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleDeleteStory = async (story: Story) => {
     try {
       await adminDeleteStory(story.id, story.audioUrl);
-      setStories((prev) => prev.filter((s) => s.id !== story.id));
       await logAdminAction('story_delete', story.id, story.title);
       onNotify('Histoire supprimée', 'Audio Storage nettoyé si présent', 'dark');
-    } catch {
+    } catch (err) {
+      console.error('Delete story error:', err);
       onNotify('Impossible de supprimer', undefined, 'dark');
     }
   };
@@ -379,12 +482,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       const label = CATEGORY_MAP[nextCat]?.label || nextCat;
       await adminUpdateStoryCategory(story.id, nextCat, label);
-      setStories((prev) =>
-        prev.map((s) => (s.id === story.id ? { ...s, category: nextCat, detectedCategory: label } : s))
-      );
       await logAdminAction('story_category', story.id, `${story.category} -> ${nextCat}`);
       onNotify('Catégorie mise à jour', label, 'success');
-    } catch {
+    } catch (err) {
+      console.error('Change category error:', err);
       onNotify('Impossible de modifier la catégorie', undefined, 'dark');
     }
   };
@@ -398,7 +499,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       if (onConfigSaved) onConfigSaved(nextCfg);
       await logAdminAction('hero_pin', story.id, story.title);
       onNotify('Histoire épinglée dans le Hero', story.title, 'pink');
-    } catch {
+    } catch (err) {
+      console.error('Pin hero error:', err);
       onNotify('Erreur lors de l’épinglage', undefined, 'dark');
     } finally {
       setSavingConfig(false);
@@ -414,17 +516,33 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       });
       return;
     }
-    const items = await adminFetchStoryReports(storyId);
+    const liveItems = reports.filter((r) => r.storyId === storyId);
+    const items = liveItems.length > 0 ? liveItems : await adminFetchStoryReports(storyId);
     setExpandedReports((prev) => ({ ...prev, [storyId]: items }));
+  };
+
+  const handleReportStatus = async (report: AdminReportItem, status: ReportStatus) => {
+    try {
+      await adminUpdateReportStatus(report.storyId, report.userId, status);
+      await logAdminAction('report_status', `${report.storyId}/${report.userId}`, `status -> ${status}`);
+      onNotify(
+        status === 'traite' ? 'Signalement traité' : status === 'rejete' ? 'Signalement rejeté' : 'Signalement en attente',
+        report.reason,
+        status === 'traite' ? 'success' : 'dark'
+      );
+    } catch (err) {
+      console.error('Report status update error:', err);
+      onNotify('Impossible de mettre à jour ce signalement', undefined, 'dark');
+    }
   };
 
   const handleDeleteComment = async (c: AdminCommentItem) => {
     try {
       await deleteCommentInFirestore(c.storyId, c.id);
-      setComments((prev) => prev.filter((item) => item.id !== c.id));
       await logAdminAction('comment_delete', `${c.storyId}/${c.id}`, c.text.slice(0, 120));
       onNotify('Commentaire supprimé', c.author, 'dark');
-    } catch {
+    } catch (err) {
+      console.error('Delete comment error:', err);
       onNotify('Impossible de supprimer ce commentaire', undefined, 'dark');
     }
   };
@@ -435,10 +553,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   ) => {
     try {
       await adminUpdateContactStatus(msg.id, status);
-      setMessages((prev) => prev.map((m) => (m.id === msg.id ? { ...m, status } : m)));
       await logAdminAction('contact_status', msg.id, `status -> ${status}`);
       onNotify('Statut mis à jour', status, 'success');
-    } catch {
+    } catch (err) {
+      console.error('Contact status error:', err);
       onNotify('Erreur de mise à jour', undefined, 'dark');
     }
   };
@@ -446,10 +564,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const handleDeleteContact = async (msg: ContactMessageItem) => {
     try {
       await adminDeleteContactMessage(msg.id);
-      setMessages((prev) => prev.filter((m) => m.id !== msg.id));
       await logAdminAction('contact_delete', msg.id, msg.email);
       onNotify('Message supprimé', msg.email, 'dark');
-    } catch {
+    } catch (err) {
+      console.error('Contact delete error:', err);
       onNotify('Erreur de suppression', undefined, 'dark');
     }
   };
@@ -459,30 +577,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       if (currentlyBanned) {
         await adminUnbanUser(uid);
-        setBannedUsers((prev) => prev.filter((b) => b.userId !== uid));
-        setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, isBanned: false } : u)));
         await logAdminAction('user_unban', uid, 'Débanni depuis /admin');
         onNotify('Utilisateur débanni', uid.slice(0, 12), 'success');
       } else {
         const cleanReason = reason.trim() || 'Non-respect des règles';
         await adminBanUser(uid, cleanReason);
-        setBannedUsers((prev) => [
-          {
-            userId: uid,
-            reason: cleanReason,
-            bannedBy: authUser?.email || ADMIN_EMAIL,
-            createdAtLabel: "à l'instant",
-            createdAtMs: Date.now(),
-          },
-          ...prev.filter((b) => b.userId !== uid),
-        ]);
-        setUsers((prev) => prev.map((u) => (u.uid === uid ? { ...u, isBanned: true } : u)));
         setBanUidDraft('');
         setBanReasonDraft('');
         await logAdminAction('user_ban', uid, cleanReason);
         onNotify('Utilisateur banni', uid.slice(0, 12), 'dark');
       }
-    } catch {
+    } catch (err) {
+      console.error('Ban toggle error:', err);
       onNotify('Action impossible sur cet UID', undefined, 'dark');
     }
   };
@@ -534,6 +640,43 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[#5C5157]">
             <RefreshCw className="h-4 w-4 animate-spin text-[#FF2E7A]" />
             <span>Chargement du tableau de bord...</span>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Clean "Accès refusé" screen if signed in with a non-admin account ─────
+  if (authUser && !authUser.isAnonymous && !isVerifiedAdmin) {
+    return (
+      <div className="flex min-h-screen w-full items-center justify-center bg-[#FFF9FB] px-4 py-12 text-[#0A0A0A]">
+        <div className="w-full max-w-[460px] rounded-[24px] border border-[#F3E4EC] bg-white p-7 text-center shadow-pink-soft sm:p-8">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#FFE6F0] text-[#C81255]">
+            <Shield className="h-6 w-6" />
+          </span>
+          <h1 className="mt-4 font-display text-[26px] font-extrabold text-[#0A0A0A]">
+            Accès refusé
+          </h1>
+          <p className="mt-2 text-[14px] text-[#6B5F66]">
+            Le compte <strong>{authUser.email || 'connecté'}</strong> n&apos;est pas autorisé à accéder à l&apos;administration confess.
+          </p>
+          <div className="mt-6 flex flex-col gap-2.5 sm:flex-row sm:justify-center">
+            <button
+              type="button"
+              onClick={() => void onSignOut()}
+              className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-6 py-3 text-[13.5px] font-bold text-white"
+            >
+              <LogOut className="h-4 w-4" />
+              <span>Déconnexion</span>
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center justify-center gap-2 rounded-full border border-[#E6D6DE] bg-white px-5 py-3 text-[13.5px] font-bold text-[#0A0A0A]"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Retour au site</span>
+            </button>
           </div>
         </div>
       </div>
@@ -603,14 +746,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <p className="mt-2 text-[14px] text-[#6B5F66]">
               Connecte-toi avec le compte Google administrateur autorisé pour accéder au tableau de bord.
             </p>
-
-            {authUser &&
-              !authUser.isAnonymous &&
-              (authUser.email || '').toLowerCase() !== ADMIN_EMAIL.toLowerCase() && (
-                <p className="mt-4 rounded-[12px] bg-[#FFE6F0] px-4 py-2.5 text-[12.5px] font-semibold text-[#C81255]">
-                  Connecté en tant que {authUser.email} — accès non autorisé.
-                </p>
-              )}
 
             {authError && (
               <div className="mt-4 rounded-[14px] border border-[#FBCFE0] bg-[#FFF2F7] p-3.5 text-left text-[12.5px] text-[#9D174D]">
@@ -944,15 +1079,20 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               />
             </div>
 
-            <button
-              type="button"
-              onClick={() => void loadAll()}
-              disabled={loading}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE0E8] bg-white px-4 py-2 text-[12.5px] font-bold text-[#0A0A0A] hover:border-[#FF2E7A] disabled:opacity-50"
+            <span
+              className={`inline-flex items-center gap-1.5 rounded-full border px-3.5 py-2 text-[12.5px] font-bold ${
+                liveStatus === 'live'
+                  ? 'border-[#BFEAD5] bg-[#E8FAF2] text-[#0C7A4D]'
+                  : 'border-[#F7D7B5] bg-[#FFF4E8] text-[#B45309]'
+              }`}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span>Actualiser</span>
-            </button>
+              <span
+                className={`h-2 w-2 rounded-full ${
+                  liveStatus === 'live' ? 'bg-[#16A34A]' : 'animate-pulse bg-[#F59E0B]'
+                }`}
+              />
+              <span>{liveStatus === 'live' ? 'En direct' : 'Reconnexion...'}</span>
+            </span>
 
             <button
               type="button"
@@ -1211,18 +1351,22 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </div>
 
                     <ul className="min-w-0 flex-1 space-y-1.5 text-[12px]">
-                      {donutTop.map((seg, i) => (
-                        <li key={seg.label} className="flex items-center justify-between gap-2">
-                          <span className="flex min-w-0 items-center gap-2 truncate">
-                            <span
-                              style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }}
-                              className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            />
-                            <span className="truncate font-semibold text-[#3E363B]">{seg.label}</span>
-                          </span>
-                          <span className="shrink-0 font-bold tabular-nums text-[#0A0A0A]">{seg.pct}%</span>
-                        </li>
-                      ))}
+                      {donutTop.length === 0 ? (
+                        <li className="text-[#7A6B73]">Aucune donnée pour le moment</li>
+                      ) : (
+                        donutTop.map((seg, i) => (
+                          <li key={seg.label} className="flex items-center justify-between gap-2">
+                            <span className="flex min-w-0 items-center gap-2 truncate">
+                              <span
+                                style={{ backgroundColor: DONUT_COLORS[i % DONUT_COLORS.length] }}
+                                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                              />
+                              <span className="truncate font-semibold text-[#3E363B]">{seg.label}</span>
+                            </span>
+                            <span className="shrink-0 font-bold tabular-nums text-[#0A0A0A]">{seg.pct}%</span>
+                          </li>
+                        ))
+                      )}
                     </ul>
                   </div>
 
@@ -1232,14 +1376,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       Émotions
                     </p>
                     <div className="flex flex-wrap gap-1.5">
-                      {emotionBreakdown.map((emo) => (
-                        <span
-                          key={emo.label}
-                          className="rounded-full bg-[#FFF2F7] px-2.5 py-1 text-[11px] font-bold capitalize text-[#C81255]"
-                        >
-                          {emo.label} · {emo.count} ({emo.pct}%)
-                        </span>
-                      ))}
+                      {emotionBreakdown.length === 0 ? (
+                        <span className="text-[12px] text-[#7A6B73]">Aucune donnée pour le moment</span>
+                      ) : (
+                        emotionBreakdown.map((emo) => (
+                          <span
+                            key={emo.label}
+                            className="rounded-full bg-[#FFF2F7] px-2.5 py-1 text-[11px] font-bold capitalize text-[#C81255]"
+                          >
+                            {emo.label} · {emo.count} ({emo.pct}%)
+                          </span>
+                        ))
+                      )}
                     </div>
                   </div>
                 </div>
@@ -1305,7 +1453,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F6ECF1]">
-                    {(reportedStories.length > 0 ? reportedStories : stories).slice(0, 5).map((story) => {
+                    {stories.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-6 text-center text-[13px] text-[#7A6B73]">
+                          Aucune donnée pour le moment
+                        </td>
+                      </tr>
+                    ) : (
+                    (reportedStories.length > 0 ? reportedStories : stories).slice(0, 5).map((story) => {
                       const cat = CATEGORY_MAP[story.category];
                       return (
                         <tr key={story.id}>
@@ -1353,7 +1508,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           </td>
                         </tr>
                       );
-                    })}
+                    }))}
                   </tbody>
                 </table>
               </div>
@@ -1387,6 +1542,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             </div>
 
             <div className="space-y-3">
+              {filteredStories.length === 0 && (
+                <div className="rounded-[22px] border border-dashed border-[#E6CFD9] bg-white p-10 text-center text-[14px] text-[#7A6B73]">
+                  Aucune donnée pour le moment
+                </div>
+              )}
               {filteredStories.map((story) => {
                 const isPinned = config.heroMode === 'pinned' && config.heroStoryId === story.id;
                 return (
@@ -1539,7 +1699,61 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
         {/* ═══════════════ TAB: REPORTS ═══════════════ */}
         {activeTab === 'reports' && (
-          <div className="space-y-3">
+          <div className="space-y-4">
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <h2 className="mb-3 font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                File de signalements en direct ({reports.length})
+              </h2>
+              {reports.length === 0 ? (
+                <p className="py-4 text-center text-[13.5px] text-[#7A6B73]">
+                  Aucune donnée pour le moment
+                </p>
+              ) : (
+                <div className="divide-y divide-[#F6ECF1]">
+                  {reports.map((r) => (
+                    <div key={`${r.storyId}-${r.id}`} className="flex flex-wrap items-center justify-between gap-3 py-3 text-[13px]">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold uppercase ${
+                              r.status === 'traite'
+                                ? 'bg-[#E8FAF2] text-[#0C7A4D]'
+                                : r.status === 'rejete'
+                                  ? 'bg-[#F5F2F4] text-[#6B5F66]'
+                                  : 'bg-[#FFF0E2] text-[#C85A00]'
+                            }`}
+                          >
+                            {r.status === 'en_attente' ? 'En attente' : r.status === 'traite' ? 'Traité' : 'Rejeté'}
+                          </span>
+                          <strong className="text-[#0A0A0A]">{r.reason}</strong>
+                        </div>
+                        <p className="mt-1 text-[11.5px] text-[#7A6B73]">
+                          Histoire: {r.storyId} · Signalé {r.createdAtLabel} · UID: {r.userId.slice(0, 10)}
+                          {r.moderatedBy ? ` · Modéré par ${r.moderatedBy}` : ''}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void handleReportStatus(r, 'traite')}
+                          className="rounded-full bg-[#E8FAF2] px-3 py-1.5 text-[11.5px] font-bold text-[#0C7A4D] hover:opacity-85"
+                        >
+                          Traiter
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleReportStatus(r, 'rejete')}
+                          className="rounded-full bg-[#FAF2F6] px-3 py-1.5 text-[11.5px] font-bold text-[#5C5157] hover:opacity-85"
+                        >
+                          Rejeter
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
             {reportedStories.length === 0 ? (
               <div className="rounded-[22px] border border-dashed border-[#E6CFD9] bg-white p-10 text-center text-[14px] text-[#7A6B73]">
                 Aucun signalement en cours.
@@ -1758,7 +1972,14 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-[#F6ECF1]">
-                    {filteredUsers.map((u) => (
+                    {filteredUsers.length === 0 ? (
+                      <tr>
+                        <td colSpan={5} className="py-6 text-center text-[13px] text-[#7A6B73]">
+                          Aucune donnée pour le moment
+                        </td>
+                      </tr>
+                    ) : (
+                    filteredUsers.map((u) => (
                       <tr key={u.uid}>
                         <td className="py-3 pr-3">
                           <p className="font-bold text-[#0A0A0A]">
@@ -1794,7 +2015,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           </button>
                         </td>
                       </tr>
-                    ))}
+                    )))}
                   </tbody>
                 </table>
               </div>
@@ -2210,63 +2431,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
                   />
                 </label>
-              </div>
-
-              <div className="mt-5 border-t border-[#F4E6ED] pt-4">
-                <label className="flex items-center gap-2.5 text-[13px] font-bold">
-                  <input
-                    type="checkbox"
-                    checked={config.launchModeEnabled}
-                    onChange={(e) =>
-                      setConfig((c) => ({ ...c, launchModeEnabled: e.target.checked }))
-                    }
-                    className="h-4 w-4 accent-[#FF2E7A]"
-                  />
-                  <span>Mode lancement (désactivé par défaut — ajoute une base optionnelle aux compteurs publics)</span>
-                </label>
-                {config.launchModeEnabled && (
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
-                    <label className="block text-[12px] font-bold">
-                      Base en ligne
-                      <input
-                        type="number"
-                        min={0}
-                        value={config.launchOnlineBaseline}
-                        onChange={(e) =>
-                          setConfig((c) => ({ ...c, launchOnlineBaseline: Number(e.target.value) || 0 }))
-                        }
-                        className="mt-1 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3 py-2 font-normal"
-                      />
-                    </label>
-                    <label className="block text-[12px] font-bold">
-                      Base en écoute
-                      <input
-                        type="number"
-                        min={0}
-                        value={config.launchListeningBaseline}
-                        onChange={(e) =>
-                          setConfig((c) => ({ ...c, launchListeningBaseline: Number(e.target.value) || 0 }))
-                        }
-                        className="mt-1 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3 py-2 font-normal"
-                      />
-                    </label>
-                    <label className="block text-[12px] font-bold">
-                      Base lues aujourd’hui
-                      <input
-                        type="number"
-                        min={0}
-                        value={config.launchStoriesTodayBaseline}
-                        onChange={(e) =>
-                          setConfig((c) => ({
-                            ...c,
-                            launchStoriesTodayBaseline: Number(e.target.value) || 0,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3 py-2 font-normal"
-                      />
-                    </label>
-                  </div>
-                )}
               </div>
 
               <div className="mt-6 flex justify-end">

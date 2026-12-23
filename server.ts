@@ -4,6 +4,10 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { createServer as createViteServer } from 'vite';
+import {
+  classifyStoryWithGemini,
+  transcribeAudioWithGeminiServer,
+} from './api/_gemini';
 
 dotenv.config();
 
@@ -990,7 +994,31 @@ async function injectSeo(
 
 async function startServer() {
   const app = express();
-  app.use(express.json());
+  app.use(express.json({ limit: '16mb' }));
+
+  // Server-side Gemini classification endpoint (falls back gracefully on client if key missing)
+  app.post('/api/classify', async (req, res) => {
+    const title = typeof req.body?.title === 'string' ? req.body.title : '';
+    const text = typeof req.body?.text === 'string' ? req.body.text : '';
+    if (!title.trim() && !text.trim()) {
+      res.status(400).json({ error: 'Missing title or text' });
+      return;
+    }
+    const result = await classifyStoryWithGemini(title, text);
+    res.status(result.status).json(result.body);
+  });
+
+  // Server-side Gemini audio transcription endpoint (v1beta gemini-3.5-transcribe)
+  app.post('/api/transcribe', async (req, res) => {
+    const audioBase64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
+    const mimeType = typeof req.body?.mimeType === 'string' ? req.body.mimeType : 'audio/webm';
+    if (!audioBase64 || audioBase64.length > 16 * 1024 * 1024) {
+      res.status(400).json({ error: 'Invalid or oversized audio payload' });
+      return;
+    }
+    const result = await transcribeAudioWithGeminiServer(audioBase64, mimeType);
+    res.status(result.status).json(result.body);
+  });
 
   // Dynamic /ads.txt served directly from Firestore siteConfig/global
   app.get('/ads.txt', async (_req, res) => {

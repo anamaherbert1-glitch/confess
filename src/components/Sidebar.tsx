@@ -115,7 +115,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
                 <strong className="font-bold text-[#0A0A0A] dark:text-white">{ev.user}</strong>{' '}
                 {ev.action} • <span className="font-semibold">{ev.lang}</span>
               </div>
-              <span className="shrink-0 text-[10.5px] text-[#8E7D86] dark:text-zinc-500">
+              <span className="shrink-0 text-[10.5px] text-[#6B5F66] dark:text-zinc-400">
                 {ev.time}
               </span>
             </li>
@@ -127,7 +127,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           onClick={onOpenCommunity}
           className="bg-pink-gradient shadow-pink-btn mt-4 flex w-full items-center justify-center rounded-full px-4 py-2.5 text-[13px] font-bold text-white transition-transform hover:scale-[1.01] active:scale-[0.98]"
         >
-          Rejoindre {formatNumberFR(onlineCount)} en ligne
+          {onlineCount > 1
+            ? `Rejoindre ${formatNumberFR(onlineCount)} en ligne`
+            : 'Rejoindre la communauté'}
         </button>
       </div>
 
@@ -178,7 +180,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onOpenProfile}
-          className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-bold text-[#0A0A0A] hover:text-[#FF2E7A] dark:text-white dark:hover:text-[#FF6B9D]"
+          className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-bold text-[#0A0A0A] hover:text-[#D01057] dark:text-white dark:hover:text-[#FF6B9D]"
         >
           <span>Voir mes lectures</span>
           <ArrowRight className="h-3.5 w-3.5" />

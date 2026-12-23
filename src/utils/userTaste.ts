@@ -227,14 +227,17 @@ export function getStoryTasteMeta(story: Story): {
   emotion: TasteEmotion | null;
   tags: string[];
 } {
+  // User-chosen category takes precedence over auto-detected category
+  const userCategory = mapStoryCategoryToTaste(story.category);
   const hasStored =
+    Boolean(userCategory) ||
     Boolean(story.detectedCategory && story.detectedCategory !== 'Autre') ||
     Boolean(story.emotion && story.emotion !== 'neutre') ||
     Boolean(story.tags && story.tags.length > 0);
 
   if (hasStored) {
     return {
-      category: mapClassifiedToTasteCategory(story.detectedCategory, story.category),
+      category: userCategory || mapClassifiedToTasteCategory(story.detectedCategory, story.category),
       emotion: mapEmotionToTaste(story.emotion),
       tags: (story.tags || []).map((t) => t.toLowerCase().trim()).filter(Boolean),
     };
@@ -243,9 +246,9 @@ export function getStoryTasteMeta(story: Story): {
   const cached = metaCache.get(story.id);
   if (cached) return cached;
 
-  const classified = classifyConfession(story.title, story.text);
+  const classified = classifyConfession(story.title, story.text, story.lang);
   const computed = {
-    category: mapClassifiedToTasteCategory(classified.category, story.category),
+    category: userCategory || mapClassifiedToTasteCategory(classified.category, story.category),
     emotion: mapEmotionToTaste(classified.emotion),
     tags: classified.tags.map((t) => t.toLowerCase().trim()).filter(Boolean),
   };
@@ -690,6 +693,8 @@ export function scoreStoryForUser(
   for (const tag of meta.tags) {
     if (likedTagsSet.has(tag)) sharedTags += 1;
   }
+  const userLangCode = mapTasteLangToCode(taste.langue);
+  const langBonus = story.lang === userLangCode ? 30 : -30;
   const tagScore = sharedTags * 4;
   const vocalBonus = taste.prefereVocal && story.isAudio ? vocalBonusWeight : 0;
   const popularity = getPopularityScore(story);
@@ -705,7 +710,15 @@ export function scoreStoryForUser(
         : 0;
 
   const score =
-    catScore + emoScore + tagScore + vocalBonus + popularity + freshness - seenPenalty - authorPenalty;
+    catScore +
+    emoScore +
+    tagScore +
+    vocalBonus +
+    langBonus +
+    popularity +
+    freshness -
+    seenPenalty -
+    authorPenalty;
 
   return { score, sharedTags, category: meta.category, emotion: meta.emotion };
 }
@@ -853,116 +866,114 @@ export function buildPersonalizedHomeFeed(
     }
   }
 
-  // Score every candidate
-  const scored = workingPool.map((story) => {
-    const details = scoreStoryForUser(story, taste, likedTagsSet, [], now, vocalBonusWeight);
-    return { story, ...details };
-  });
+  // Rank user's language FIRST; backfill from other languages only when insufficient
+  const sameLangPool = workingPool.filter((s) => s.lang === userLangCode);
+  const otherLangPool = workingPool.filter((s) => s.lang !== userLangCode);
 
-  const usedIds = new Set<string>();
-  const picked: FeedItemWithReason[] = [];
+  const buildBucketSlice = (pool: Story[], sliceTarget: number): FeedItemWithReason[] => {
+    if (pool.length === 0 || sliceTarget <= 0) return [];
+    const count = Math.min(sliceTarget, pool.length);
 
-  // Dynamic ratio split (default 70 / 20 / 10)
-  const trendingTarget =
-    targetCount >= 5 && tPct > 0 ? Math.max(1, Math.round(targetCount * (tPct / totalPct))) : 0;
-  const discoveryTarget =
-    targetCount >= 4 && dPct > 0 ? Math.max(1, Math.round(targetCount * (dPct / totalPct))) : 0;
-  const personalizedTarget = Math.max(1, targetCount - trendingTarget - discoveryTarget);
-
-  // 10% Trending in user's language (last 24h first, fallback to overall user-lang trending)
-  const trendingCandidates = [...scored]
-    .filter((item) => item.story.lang === userLangCode)
-    .sort((a, b) => {
-      const a24 = getStoryAgeMs(a.story, now) <= DAY_MS ? 1 : 0;
-      const b24 = getStoryAgeMs(b.story, now) <= DAY_MS ? 1 : 0;
-      if (a24 !== b24) return b24 - a24;
-      return b.story.views - a.story.views;
+    const scored = pool.map((story) => {
+      const details = scoreStoryForUser(story, taste, likedTagsSet, [], now, vocalBonusWeight);
+      return { story, ...details };
     });
 
-  const trendingFallback =
-    trendingCandidates.length >= trendingTarget
-      ? trendingCandidates
-      : [...scored].sort((a, b) => b.story.views - a.story.views);
+    const usedIds = new Set<string>();
+    const picked: FeedItemWithReason[] = [];
 
-  for (const item of trendingFallback) {
-    if (picked.filter((p) => p.bucket === 'trending').length >= trendingTarget) break;
-    if (usedIds.has(item.story.id)) continue;
-    usedIds.add(item.story.id);
-    picked.push({
-      key: item.story.id,
-      story: item.story,
-      bucket: 'trending',
-      score: item.score,
-      reasonBadge: `Tendance en ${item.story.lang}`,
-    });
-  }
+    const trendingTarget =
+      count >= 5 && tPct > 0 ? Math.max(1, Math.round(count * (tPct / totalPct))) : 0;
+    const discoveryTarget =
+      count >= 4 && dPct > 0 ? Math.max(1, Math.round(count * (dPct / totalPct))) : 0;
+    const personalizedTarget = Math.max(1, count - trendingTarget - discoveryTarget);
 
-  // 20% Discovery: adjacent category OR same emotion in a different category
-  const discoveryCandidates = [...scored]
-    .filter((item) => {
-      if (usedIds.has(item.story.id)) return false;
-      const isAdjacent = item.category ? adjacentCatSet.has(item.category) : false;
-      const isDiffCatSameEmo =
-        item.category &&
-        !topCatSet.has(item.category) &&
-        item.emotion &&
-        topEmotions.has(item.emotion);
-      return isAdjacent || isDiffCatSameEmo;
-    })
-    .sort((a, b) => b.score - a.score);
+    const trendingCandidates = [...scored].sort(
+      (a, b) => computeTrendingScore(b.story, now) - computeTrendingScore(a.story, now)
+    );
 
-  for (const item of discoveryCandidates) {
-    if (picked.filter((p) => p.bucket === 'discovery').length >= discoveryTarget) break;
-    if (usedIds.has(item.story.id)) continue;
-    usedIds.add(item.story.id);
-    picked.push({
-      key: item.story.id,
-      story: item.story,
-      bucket: 'discovery',
-      score: item.score,
-      reasonBadge:
-        item.sharedTags > 0
-          ? 'Similaire à une histoire que tu as likée'
-          : undefined,
-    });
-  }
-
-  // 70% Personalized top scoreHistoire
-  const personalizedCandidates = [...scored]
-    .filter((item) => !usedIds.has(item.story.id))
-    .sort((a, b) => b.score - a.score);
-
-  for (const item of personalizedCandidates) {
-    if (picked.length >= targetCount) break;
-    if (usedIds.has(item.story.id)) continue;
-    usedIds.add(item.story.id);
-
-    let reasonBadge: string | undefined;
-    if (item.category && taste.scoresCategories[item.category] >= 6) {
-      reasonBadge = `Parce que tu as aimé ${item.category}`;
-    } else if (item.sharedTags > 0) {
-      reasonBadge = 'Similaire à une histoire que tu as likée';
-    } else if (item.story.views >= 3000 && item.story.lang === userLangCode) {
-      reasonBadge = `Tendance en ${item.story.lang}`;
+    for (const item of trendingCandidates) {
+      if (picked.filter((p) => p.bucket === 'trending').length >= trendingTarget) break;
+      if (usedIds.has(item.story.id)) continue;
+      usedIds.add(item.story.id);
+      picked.push({
+        key: item.story.id,
+        story: item.story,
+        bucket: 'trending',
+        score: item.score,
+        reasonBadge: `Tendance en ${item.story.lang}`,
+      });
     }
 
-    // Reserve personalized slots first; any remaining fill stays cleanly ordered
-    picked.push({
-      key: item.story.id,
-      story: item.story,
-      bucket:
-        picked.filter((p) => p.bucket === 'personalized').length < personalizedTarget
-          ? 'personalized'
-          : 'discovery',
-      score: item.score,
-      reasonBadge,
-    });
-  }
+    const discoveryCandidates = [...scored]
+      .filter((item) => {
+        if (usedIds.has(item.story.id)) return false;
+        const isAdjacent = item.category ? adjacentCatSet.has(item.category) : false;
+        const isDiffCatSameEmo =
+          item.category &&
+          !topCatSet.has(item.category) &&
+          item.emotion &&
+          topEmotions.has(item.emotion);
+        return isAdjacent || isDiffCatSameEmo;
+      })
+      .sort((a, b) => b.score - a.score);
 
-  // Smart interleave & keep badges subtle (only on select cards: ~45-55% max)
-  const interleaved = smartInterleave(picked, targetCount);
+    for (const item of discoveryCandidates) {
+      if (picked.filter((p) => p.bucket === 'discovery').length >= discoveryTarget) break;
+      if (usedIds.has(item.story.id)) continue;
+      usedIds.add(item.story.id);
+      picked.push({
+        key: item.story.id,
+        story: item.story,
+        bucket: 'discovery',
+        score: item.score,
+        reasonBadge:
+          item.sharedTags > 0
+            ? 'Similaire à une histoire que tu as likée'
+            : undefined,
+      });
+    }
+
+    const personalizedCandidates = [...scored]
+      .filter((item) => !usedIds.has(item.story.id))
+      .sort((a, b) => b.score - a.score);
+
+    for (const item of personalizedCandidates) {
+      if (picked.length >= count) break;
+      if (usedIds.has(item.story.id)) continue;
+      usedIds.add(item.story.id);
+
+      let reasonBadge: string | undefined;
+      if (item.category && taste.scoresCategories[item.category] >= 6) {
+        reasonBadge = `Parce que tu as aimé ${item.category}`;
+      } else if (item.sharedTags > 0) {
+        reasonBadge = 'Similaire à une histoire que tu as likée';
+      } else if (item.story.views >= 3000 && item.story.lang === userLangCode) {
+        reasonBadge = `Tendance en ${item.story.lang}`;
+      }
+
+      picked.push({
+        key: item.story.id,
+        story: item.story,
+        bucket:
+          picked.filter((p) => p.bucket === 'personalized').length < personalizedTarget
+            ? 'personalized'
+            : 'discovery',
+        score: item.score,
+        reasonBadge,
+      });
+    }
+
+    return smartInterleave(picked, count);
+  };
+
+  const primary = buildBucketSlice(sameLangPool, targetCount);
+  const remainingCount = targetCount - primary.length;
+  const backfill = remainingCount > 0 ? buildBucketSlice(otherLangPool, remainingCount) : [];
+  const combined = [...primary, ...backfill];
+
   let lastBadgedIdx = -2;
-  return interleaved.map((item, idx) => {
+  return combined.map((item, idx) => {
     const allowBadge =
       Boolean(item.reasonBadge) &&
       (item.bucket === 'trending' || idx - lastBadgedIdx >= 2 || idx === 0);
@@ -972,6 +983,80 @@ export function buildPersonalizedHomeFeed(
     }
     return { ...item, reasonBadge: undefined };
   });
+}
+
+/**
+ * Time-decayed trending score so fresh engaging stories surface above stale totals.
+ */
+export function computeTrendingScore(story: Story, now = Date.now()): number {
+  const reactions = getTotalReactions(story);
+  const engagement =
+    Math.max(0, story.views) +
+    Math.max(0, story.meTooCount) * 10 +
+    Math.max(0, reactions) * 4;
+  const ageHours = getStoryAgeMs(story, now) / (60 * 60 * 1000);
+  return engagement / Math.pow(ageHours + 2, 1.35);
+}
+
+/**
+ * Merge live Firestore snapshot updates while removing stories deleted/hidden inside
+ * the previous live window and preserving older paginated pages.
+ */
+export function mergeLiveStories(
+  prev: Story[],
+  latest: Story[],
+  prevLiveIds: Set<string>
+): { merged: Story[]; nextLiveIds: Set<string> } {
+  const prevMap = new Map(prev.map((s) => [s.id, s]));
+  const nextLiveIds = new Set(latest.map((s) => s.id));
+  const mergedLatest = latest
+    .filter((s) => !s.isHidden)
+    .map((s) => {
+      const existing = prevMap.get(s.id);
+      return existing && existing.comments.length > 0
+        ? { ...s, comments: existing.comments }
+        : s;
+    });
+  const older = prev.filter(
+    (s) => !nextLiveIds.has(s.id) && !prevLiveIds.has(s.id) && !s.isHidden
+  );
+  return {
+    merged: [...mergedLatest, ...older],
+    nextLiveIds,
+  };
+}
+
+/**
+ * Keep the relative order of already-displayed cards intact when counts update or
+ * paginated items arrive, updating payloads in place and removing deleted/hidden IDs.
+ */
+export function stabilizeFeedOrder<T extends { key: string; story: Story }>(
+  prevOrderIds: string[],
+  nextItems: T[]
+): { items: T[]; orderIds: string[] } {
+  const nextMap = new Map<string, T>();
+  for (const item of nextItems) {
+    nextMap.set(item.key, item);
+  }
+  const ordered: T[] = [];
+  const placed = new Set<string>();
+  for (const id of prevOrderIds) {
+    const current = nextMap.get(id);
+    if (current) {
+      ordered.push(current);
+      placed.add(id);
+    }
+  }
+  for (const item of nextItems) {
+    if (!placed.has(item.key)) {
+      ordered.push(item);
+      placed.add(item.key);
+    }
+  }
+  return {
+    items: ordered,
+    orderIds: ordered.map((item) => item.key),
+  };
 }
 
 /**

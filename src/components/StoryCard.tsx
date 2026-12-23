@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { CATEGORY_MAP, LANGUAGE_META, ReactionType, Story } from '../types';
 import { formatDuration } from '../utils/audio';
+import { DetectedEmotion, EMOTION_BADGE_STYLES, EMOTION_LABELS } from '../utils/classifier';
 import { Waveform } from './Waveform';
 
 interface StoryCardProps {
@@ -188,22 +189,37 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       {reasonBadge && (
         <div
           dir="ltr"
-          className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-[#FF2E7A] sm:mb-2.5 sm:text-[11px] dark:text-[#FF8BB4]"
+          className="mb-1.5 flex items-center gap-1.5 text-[10.5px] font-semibold text-[#D01057] sm:mb-2.5 sm:text-[11px] dark:text-[#FF8BB4]"
         >
           <Sparkles className="h-3 w-3 shrink-0" />
           <span>{reasonBadge}</span>
         </div>
       )}
 
-      {/* Top row: Category badge + timestamp • lang + share */}
+      {/* Top row: Category badge + Emotion badge + timestamp • lang + share */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <span
             className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-[0.06em] ${cat.badgeClasses} ${cat.darkBadgeClasses}`}
           >
             {cat.badgeText}
           </span>
-          <span className="text-[12px] font-medium text-[#7A6C74] dark:text-zinc-400">
+          {(() => {
+            const rawEmotion = story.emotion as DetectedEmotion | undefined;
+            if (!rawEmotion || rawEmotion === 'neutre' || !EMOTION_BADGE_STYLES[rawEmotion]) {
+              return null;
+            }
+            const emoStyle = EMOTION_BADGE_STYLES[rawEmotion];
+            return (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold ${emoStyle.classes}`}
+              >
+                <span aria-hidden="true">{emoStyle.emoji}</span>
+                <span>{EMOTION_LABELS[rawEmotion]}</span>
+              </span>
+            );
+          })()}
+          <span className="text-[12px] font-medium text-[#6B5F66] dark:text-zinc-400">
             {story.createdAtLabel} • {story.lang}
           </span>
         </div>
@@ -215,7 +231,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
             onShare(story);
           }}
           aria-label="Partager l'histoire"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#8B7B84] transition-colors hover:bg-[#FFF0F6] hover:text-[#FF2E7A] active:scale-95 sm:h-8 sm:w-8 dark:text-zinc-400 dark:hover:bg-white/10"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6B5F66] transition-colors hover:bg-[#FFF0F6] hover:text-[#D01057] active:scale-95 sm:h-8 sm:w-8 dark:text-zinc-400 dark:hover:bg-white/10"
         >
           <Share2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
         </button>
@@ -243,7 +259,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               {story.author}
             </span>
             {story.isUserCreated && (
-              <span className="text-[10.5px] font-semibold text-[#FF2E7A] sm:text-[11px]">
+              <span className="text-[10.5px] font-semibold text-[#D01057] sm:text-[11px] dark:text-[#FF8BB4]">
                 Ta confession
               </span>
             )}
@@ -255,7 +271,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               onMarkRead(story.id);
               onOpenDetail(story.id);
             }}
-            className="mt-0.5 block text-left font-display text-[14.5px] font-bold leading-snug text-[#0A0A0A] transition-colors hover:text-[#FF2E7A] sm:mt-1 sm:text-[15.5px] dark:text-zinc-100 dark:hover:text-[#FF6B9D]"
+            className="mt-0.5 block text-left font-display text-[14.5px] font-bold leading-snug text-[#0A0A0A] transition-colors hover:text-[#D01057] sm:mt-1 sm:text-[15.5px] dark:text-zinc-100 dark:hover:text-[#FF6B9D]"
           >
             {story.title}
           </button>
@@ -272,33 +288,33 @@ export const StoryCard: React.FC<StoryCardProps> = ({
             <button
               type="button"
               onClick={handleExpandToggle}
-              className="mt-1 text-[12px] font-bold text-[#FF2E7A] hover:underline sm:mt-1.5 sm:text-[13px]"
+              className="mt-1 text-[12px] font-bold text-[#D01057] hover:underline sm:mt-1.5 sm:text-[13px] dark:text-[#FF8BB4]"
             >
               {expanded ? 'Réduire' : 'Lire la suite'}
             </button>
           )}
 
-          {(story.subCategory && story.subCategory !== story.detectedCategory ||
-            (story.emotion && story.emotion !== 'neutre') ||
-            (story.tags && story.tags.length > 0)) && (
-            <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#7A6B73] sm:mt-2 sm:gap-x-2.5 sm:text-[11.5px] dark:text-zinc-400">
-              {story.subCategory && story.subCategory !== story.detectedCategory && (
-                <span className="font-semibold text-[#5C5157] dark:text-zinc-300">
-                  {story.subCategory}
-                </span>
-              )}
-              {story.emotion && story.emotion !== 'neutre' && (
-                <span className="capitalize text-[#FF2E7A] dark:text-[#FF8BB4]">
-                  {story.emotion}
-                </span>
-              )}
-              {story.tags && story.tags.length > 0 && (
-                <span className="text-[#8B7B84] dark:text-zinc-500">
-                  {story.tags.map((t) => `#${t}`).join(' ')}
-                </span>
-              )}
-            </div>
-          )}
+          {(() => {
+            const subCat = story.sousCategorie || story.subCategory;
+            const mainCat = story.categorie || story.detectedCategory;
+            const showSub = Boolean(subCat && subCat !== mainCat);
+            const showTags = Boolean(story.tags && story.tags.length > 0);
+            if (!showSub && !showTags) return null;
+            return (
+              <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] font-medium text-[#6B5F66] sm:mt-2 sm:gap-x-2.5 sm:text-[11.5px] dark:text-zinc-400">
+                {showSub && (
+                  <span className="font-semibold text-[#5C5157] dark:text-zinc-300">
+                    {subCat}
+                  </span>
+                )}
+                {showTags && (
+                  <span className="text-[#6B5F66] dark:text-zinc-400">
+                    {story.tags!.map((t) => `#${t}`).join(' ')}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
         </div>
       </div>
 
@@ -414,7 +430,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
       </div>
 
       {/* Footer Meta */}
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8A7B83] sm:mt-2.5 sm:text-[11.5px] dark:text-zinc-500">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#6B5F66] sm:mt-2.5 sm:text-[11.5px] dark:text-zinc-400">
         <div className="flex items-center gap-2">
           <span>• Lecture {story.readTimeMinutes} min</span>
           <span aria-hidden="true">·</span>
@@ -424,7 +440,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               interactedRef.current = true;
               onOpenDetail(story.id);
             }}
-            className="hover:text-[#FF2E7A] hover:underline"
+            className="hover:text-[#D01057] hover:underline dark:hover:text-[#FF8BB4]"
           >
             Ouvrir la page
           </button>
@@ -452,7 +468,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               interactedRef.current = true;
               onReport(story.id);
             }}
-            className="inline-flex items-center gap-1 hover:text-[#FF2E7A] disabled:opacity-50"
+            className="inline-flex items-center gap-1 hover:text-[#D01057] disabled:opacity-50 dark:hover:text-[#FF8BB4]"
           >
             <Flag className="h-3 w-3" />
             <span>{isReported ? 'Signalé' : 'Signaler'}</span>
@@ -467,7 +483,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
           className="mt-3.5 space-y-2.5 border-t border-[#F4E6ED] pt-3.5 dark:border-white/10"
         >
           {story.comments.length === 0 ? (
-            <p className="text-[12.5px] text-[#7D6E76] dark:text-zinc-400">
+            <p className="text-[12.5px] text-[#6B5F66] dark:text-zinc-400">
               Aucune réponse pour l&apos;instant. Envoie un mot bienveillant anonymement.
             </p>
           ) : (
@@ -488,7 +504,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
                       <span className="font-bold text-[#0A0A0A] dark:text-zinc-100">
                         {comment.author}
                       </span>
-                      <span className="text-[#8A7B83] dark:text-zinc-500">
+                      <span className="text-[#6B5F66] dark:text-zinc-400">
                         {comment.createdAtLabel}
                       </span>
                     </div>
@@ -507,7 +523,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               value={commentText}
               onChange={(e) => setCommentText(e.target.value)}
               placeholder="Répondre avec bienveillance (anonyme)..."
-              className="min-w-0 flex-1 rounded-full border border-[#ECD8E2] bg-white px-3.5 py-2.5 text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:border-[#FF2E7A] focus:outline-none sm:py-2 sm:text-[13px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
+              className="min-w-0 flex-1 rounded-full border border-[#ECD8E2] bg-white px-3.5 py-2.5 text-[16px] text-[#0A0A0A] placeholder:text-[#6B5F66] focus:border-[#FF2E7A] focus:outline-none sm:py-2 sm:text-[13px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
             />
             <button
               type="submit"

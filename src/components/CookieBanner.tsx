@@ -42,7 +42,7 @@ export const CookieBanner: React.FC<CookieBannerProps> = ({
               <button
                 type="button"
                 onClick={onOpenPrivacy}
-                className="font-semibold text-[#FF2E7A] underline underline-offset-2 hover:opacity-80"
+                className="font-semibold text-[#D01057] underline underline-offset-2 hover:opacity-80 dark:text-[#FF8BB4]"
               >
                 {copy.learnMore}
               </button>

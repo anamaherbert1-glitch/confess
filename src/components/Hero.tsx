@@ -124,13 +124,17 @@ export const Hero: React.FC<HeroProps> = ({
               ))}
             </div>
             <span className="inline-flex items-center gap-1.5 text-[12.5px] text-[#5C5358] dark:text-zinc-400">
-              <span>
-                Lu par{' '}
-                <strong className="font-semibold tabular-nums text-[#0A0A0A] dark:text-white">
-                  {onlineCount >= 1000 ? `${Math.floor(onlineCount / 1000)}k` : formatNumberFR(onlineCount)}
-                </strong>{' '}
-                personne{onlineCount > 1 ? 's' : ''} en direct
-              </span>
+              {onlineCount > 1 ? (
+                <span>
+                  Lu par{' '}
+                  <strong className="font-semibold tabular-nums text-[#0A0A0A] dark:text-white">
+                    {onlineCount >= 1000 ? `${Math.floor(onlineCount / 1000)}k` : formatNumberFR(onlineCount)}
+                  </strong>{' '}
+                  personnes en direct
+                </span>
+              ) : (
+                <span>Communauté anonyme • Sans inscription</span>
+              )}
               <span className="h-2 w-2 rounded-full bg-emerald-500" />
             </span>
           </div>
@@ -148,9 +152,15 @@ export const Hero: React.FC<HeroProps> = ({
             <div className="relative flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-2 rounded-full bg-[#FF2E7A]/20 px-3 py-1 text-[11px] font-bold tracking-wide text-[#FF6B9D] ring-1 ring-[#FF2E7A]/35">
                 <span className="h-2 w-2 animate-pulse rounded-full bg-[#FF2E7A]" />
-                <span>EN DIRECT •</span>
-                <span className="tabular-nums text-white">{formatNumberFR(listeningCount)}</span>
-                <span>écoutent</span>
+                {listeningCount > 1 ? (
+                  <>
+                    <span>EN DIRECT •</span>
+                    <span className="tabular-nums text-white">{formatNumberFR(listeningCount)}</span>
+                    <span>écoutent</span>
+                  </>
+                ) : (
+                  <span>EN DIRECT • Audio</span>
+                )}
               </div>
               <span className="text-[11px] font-semibold text-zinc-400">{featuredStory.lang}</span>
             </div>

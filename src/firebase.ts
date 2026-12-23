@@ -1,5 +1,5 @@
-import { initializeApp } from 'firebase/app';
-import { getAuth, GoogleAuthProvider } from 'firebase/auth';
+import { getApp, getApps, initializeApp } from 'firebase/app';
+import { getAuth, GoogleAuthProvider, User } from 'firebase/auth';
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
 import defaultFirebaseConfig from '../firebase-applet-config.json';
@@ -8,7 +8,6 @@ export const ADMIN_EMAIL = 'joih852@gmail.com';
 
 const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
 const firebaseConfig = {
-  ...defaultFirebaseConfig,
   apiKey: env.VITE_FIREBASE_API_KEY || defaultFirebaseConfig.apiKey,
   authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || defaultFirebaseConfig.authDomain,
   projectId: env.VITE_FIREBASE_PROJECT_ID || defaultFirebaseConfig.projectId,
@@ -21,14 +20,24 @@ const firebaseConfig = {
   measurementId: env.VITE_FIREBASE_MEASUREMENT_ID || defaultFirebaseConfig.measurementId,
 };
 
-const app = initializeApp(firebaseConfig);
+// Single Firebase app initialization across the entire project
+const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 
-// CRITICAL: pass firestoreDatabaseId explicitly for Enterprise edition databases
+// CRITICAL: pass firestoreDatabaseId explicitly for named/Enterprise Firestore databases
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+export function isAuthorizedAdmin(user: User | null | undefined): boolean {
+  return Boolean(
+    user &&
+      !user.isAnonymous &&
+      (user.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+      user.emailVerified
+  );
+}
 
 export { firebaseConfig };
 
@@ -90,7 +99,7 @@ export async function testConnection(): Promise<boolean> {
     return true;
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
-      console.error('Please check your Firebase configuration.');
+      console.error('Please check your Firebase configuration (client is offline).');
     }
     return false;
   }

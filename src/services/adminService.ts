@@ -7,6 +7,7 @@ import {
   getDocs,
   increment,
   limit,
+  onSnapshot,
   orderBy,
   query,
   serverTimestamp,
@@ -15,7 +16,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
-import { LanguageCode, Story, StoryCategory } from '../types';
+import { LanguageCode, StoryCategory } from '../types';
 import { formatRelativeTimeFR } from './storiesService';
 
 export const CONTACT_COLLECTION = 'contactMessages';
@@ -35,12 +36,25 @@ export interface AdminCommentItem {
   createdAtMs: number;
 }
 
+export type ReportStatus = 'en_attente' | 'traite' | 'rejete';
+
 export interface AdminReportItem {
   id: string;
   storyId: string;
   userId: string;
   reason: string;
+  status: ReportStatus;
+  moderatedBy?: string;
+  updatedAtLabel?: string;
   createdAtLabel: string;
+  createdAtMs: number;
+}
+
+export interface AdminReactionItem {
+  id: string;
+  storyId: string;
+  userId: string;
+  type: string;
   createdAtMs: number;
 }
 
@@ -49,6 +63,7 @@ export interface ContactMessageItem {
   email: string;
   message: string;
   status: 'nouveau' | 'traite' | 'archive';
+  moderatedBy?: string;
   createdAtLabel: string;
   createdAtMs: number;
 }
@@ -65,6 +80,7 @@ export interface AdminUserSummary {
   uid: string;
   pseudo: string;
   avatarGradient: string;
+  isAnonymous: boolean;
   onboardingCompleted: boolean;
   langue: string;
   lastActiveMs: number;
@@ -201,7 +217,310 @@ export async function trackAnalyticsEvent(
   }
 }
 
-// ── Admin-only operations ───────────────────────────────────────────────────
+// ── Admin-only real-time subscriptions (onSnapshot, single listener per collection) ──
+
+export function subscribeAdminUsers(
+  onUpdate: (users: Omit<AdminUserSummary, 'isBanned'>[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collection(db, 'users'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const ts = data.updatedAt as Timestamp | undefined;
+          const taste = (data.userTaste || {}) as Record<string, unknown>;
+          const tasteActive = Number(taste.lastActiveAt || 0);
+          const docUpdated = ts?.toDate ? ts.toDate().getTime() : 0;
+          const lastActiveMs = Math.max(tasteActive, docUpdated);
+          return {
+            uid: d.id,
+            pseudo: String(data.pseudo || ''),
+            avatarGradient: String(
+              data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+            ),
+            isAnonymous: typeof data.isAnonymous === 'boolean' ? data.isAnonymous : true,
+            onboardingCompleted: Boolean(taste.onboardingCompleted),
+            langue: typeof taste.langue === 'string' ? taste.langue.toUpperCase() : 'FR',
+            lastActiveMs,
+            lastActiveLabel: lastActiveMs > 0 ? formatRelativeTimeFR(new Date(lastActiveMs)) : '—',
+          };
+        })
+        .sort((a, b) => b.lastActiveMs - a.lastActiveMs);
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin users live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeAdminBannedUsers(
+  onUpdate: (items: BannedUserItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collection(db, BANNED_COLLECTION),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const ts = data.createdAt as Timestamp | undefined;
+          const date = ts?.toDate ? ts.toDate() : new Date();
+          return {
+            userId: d.id,
+            reason: String(data.reason || 'Non-respect des règles'),
+            bannedBy: String(data.bannedBy || ''),
+            createdAtLabel: formatRelativeTimeFR(date),
+            createdAtMs: date.getTime(),
+          };
+        })
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin bannedUsers live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+/** Real-time listener on all reports across all stories (sorted client-side to avoid composite index requirements). */
+export function subscribeAdminReports(
+  onUpdate: (reports: AdminReportItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collectionGroup(db, 'reports'),
+    (snap) => {
+      const list: AdminReportItem[] = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const ts = data.createdAt as Timestamp | undefined;
+          const upd = data.updatedAt as Timestamp | undefined;
+          const date = ts?.toDate ? ts.toDate() : new Date();
+          const storyId = d.ref.parent.parent?.id || '';
+          const rawStatus = data.status;
+          const status: ReportStatus =
+            rawStatus === 'traite' || rawStatus === 'rejete' ? rawStatus : 'en_attente';
+          return {
+            id: d.id,
+            storyId,
+            userId: String(data.userId || d.id),
+            reason: String(data.reason || 'Contenu inapproprié'),
+            status,
+            moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
+            updatedAtLabel: upd?.toDate ? formatRelativeTimeFR(upd.toDate()) : undefined,
+            createdAtLabel: formatRelativeTimeFR(date),
+            createdAtMs: date.getTime(),
+          };
+        })
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin reports live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+/** Real-time listener on all comments across all stories (sorted client-side to avoid composite index requirements). */
+export function subscribeAdminComments(
+  onUpdate: (comments: AdminCommentItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collectionGroup(db, 'comments'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const ts = data.createdAt as Timestamp | undefined;
+          const date = ts?.toDate ? ts.toDate() : new Date();
+          const parentStoryId = d.ref.parent.parent?.id || '';
+          return {
+            id: d.id,
+            storyId: parentStoryId,
+            author: String(data.author || 'Anonyme'),
+            authorId: String(data.authorId || ''),
+            avatarGradient: String(
+              data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
+            ),
+            text: String(data.text || ''),
+            createdAtLabel: formatRelativeTimeFR(date),
+            createdAtMs: date.getTime(),
+          };
+        })
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin comments live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+/** Real-time listener on all reactions/likes across all stories. */
+export function subscribeAdminReactions(
+  onUpdate: (reactions: AdminReactionItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collectionGroup(db, 'reactions'),
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          const ts = data.createdAt as Timestamp | undefined;
+          const date = ts?.toDate ? ts.toDate() : new Date();
+          return {
+            id: d.id,
+            storyId: d.ref.parent.parent?.id || '',
+            userId: String(data.userId || ''),
+            type: String(data.type || ''),
+            createdAtMs: date.getTime(),
+          };
+        })
+        .sort((a, b) => b.createdAtMs - a.createdAtMs);
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin reactions live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeAdminContactMessages(
+  onUpdate: (messages: ContactMessageItem[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const q = query(collection(db, CONTACT_COLLECTION), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt as Timestamp | undefined;
+        const date = ts?.toDate ? ts.toDate() : new Date();
+        const st = data.status === 'traite' || data.status === 'archive' ? data.status : 'nouveau';
+        return {
+          id: d.id,
+          email: String(data.email || ''),
+          message: String(data.message || ''),
+          status: st,
+          moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
+          createdAtLabel: formatRelativeTimeFR(date),
+          createdAtMs: date.getTime(),
+        };
+      });
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin contactMessages live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeAdminPresence(
+  onUpdate: (presence: PresenceSnapshot) => void,
+  onError?: (err: Error) => void
+): () => void {
+  return onSnapshot(
+    collection(db, PRESENCE_COLLECTION),
+    (snap) => {
+      const cutoff = Date.now() - 5 * 60 * 1000;
+      let onlineCount = 0;
+      let listeningCount = 0;
+      snap.docs.forEach((d) => {
+        const data = d.data();
+        const ts = data.updatedAt as Timestamp | undefined;
+        const ms = ts?.toDate ? ts.toDate().getTime() : 0;
+        if (ms >= cutoff) {
+          onlineCount += 1;
+          if (data.mode === 'listening') listeningCount += 1;
+        }
+      });
+      onUpdate({ onlineCount, listeningCount });
+    },
+    (error) => {
+      console.error('Admin presence live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeAdminAnalyticsDaily(
+  onUpdate: (days: AnalyticsDailyDoc[]) => void,
+  onError?: (err: Error) => void,
+  maxDays = 90
+): () => void {
+  const q = query(collection(db, ANALYTICS_COLLECTION), orderBy('date', 'desc'), limit(maxDays));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs
+        .map((d) => {
+          const data = d.data();
+          return {
+            date: String(data.date || d.id),
+            pageViews: Number(data.pageViews || 0),
+            storyReads: Number(data.storyReads || 0),
+            audioPlays: Number(data.audioPlays || 0),
+            shares: Number(data.shares || 0),
+            publishes: Number(data.publishes || 0),
+            byLang: (data.byLang || {}) as Record<string, number>,
+            byCategory: (data.byCategory || {}) as Record<string, number>,
+          };
+        })
+        .sort((a, b) => a.date.localeCompare(b.date));
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin analyticsDaily live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+export function subscribeAdminLogs(
+  onUpdate: (logs: AdminLogItem[]) => void,
+  onError?: (err: Error) => void,
+  maxItems = 100
+): () => void {
+  const q = query(collection(db, ADMIN_LOGS_COLLECTION), orderBy('createdAt', 'desc'), limit(maxItems));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => {
+        const data = d.data();
+        const ts = data.createdAt as Timestamp | undefined;
+        const date = ts?.toDate ? ts.toDate() : new Date();
+        return {
+          id: d.id,
+          action: String(data.action || ''),
+          target: String(data.target || ''),
+          details: String(data.details || ''),
+          adminEmail: String(data.adminEmail || ''),
+          createdAtLabel: formatRelativeTimeFR(date),
+          createdAtMs: date.getTime(),
+        };
+      });
+      onUpdate(list);
+    },
+    (error) => {
+      console.error('Admin logs live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
+// ── Admin-only write operations (all record updatedAt & moderatedBy when applicable) ──
 
 export async function logAdminAction(
   action: string,
@@ -219,32 +538,9 @@ export async function logAdminAction(
       adminEmail: email.slice(0, 160),
       createdAt: serverTimestamp(),
     });
-  } catch {
-    // Keep moderation smooth even if log write fails transiently
+  } catch (error) {
+    console.error('Admin log write error:', error);
   }
-}
-
-export async function adminFetchLogs(maxItems = 80): Promise<AdminLogItem[]> {
-  const q = query(
-    collection(db, ADMIN_LOGS_COLLECTION),
-    orderBy('createdAt', 'desc'),
-    limit(maxItems)
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
-    const ts = data.createdAt as Timestamp | undefined;
-    const date = ts?.toDate ? ts.toDate() : new Date();
-    return {
-      id: d.id,
-      action: String(data.action || ''),
-      target: String(data.target || ''),
-      details: String(data.details || ''),
-      adminEmail: String(data.adminEmail || ''),
-      createdAtLabel: formatRelativeTimeFR(date),
-      createdAtMs: date.getTime(),
-    };
-  });
 }
 
 export async function adminUpdateStoryCategory(
@@ -252,9 +548,26 @@ export async function adminUpdateStoryCategory(
   category: StoryCategory,
   detectedCategoryLabel: string
 ): Promise<void> {
+  const adminEmail = (auth.currentUser?.email || '').slice(0, 160);
   await updateDoc(doc(db, 'stories', storyId), {
     category,
     detectedCategory: detectedCategoryLabel.slice(0, 40),
+    categorie: detectedCategoryLabel.slice(0, 40),
+    updatedAt: serverTimestamp(),
+    ...(adminEmail ? { moderatedBy: adminEmail } : {}),
+  });
+}
+
+export async function adminUpdateReportStatus(
+  storyId: string,
+  reportUserId: string,
+  status: ReportStatus
+): Promise<void> {
+  const adminEmail = (auth.currentUser?.email || '').slice(0, 160);
+  await updateDoc(doc(db, 'stories', storyId, 'reports', reportUserId), {
+    status,
+    updatedAt: serverTimestamp(),
+    ...(adminEmail ? { moderatedBy: adminEmail } : {}),
   });
 }
 
@@ -267,11 +580,16 @@ export async function adminFetchStoryReports(storyId: string): Promise<AdminRepo
         const data = d.data();
         const ts = data.createdAt as Timestamp | undefined;
         const date = ts?.toDate ? ts.toDate() : new Date();
+        const rawStatus = data.status;
+        const status: ReportStatus =
+          rawStatus === 'traite' || rawStatus === 'rejete' ? rawStatus : 'en_attente';
         return {
           id: d.id,
           storyId,
           userId: String(data.userId || d.id),
           reason: String(data.reason || 'Contenu inapproprié'),
+          status,
+          moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
           createdAtLabel: formatRelativeTimeFR(date),
           createdAtMs: date.getTime(),
         };
@@ -282,119 +600,20 @@ export async function adminFetchStoryReports(storyId: string): Promise<AdminRepo
   }
 }
 
-export async function adminFetchLatestComments(
-  storiesFallback: Story[],
-  maxItems = 80
-): Promise<AdminCommentItem[]> {
-  try {
-    const q = query(
-      collectionGroup(db, 'comments'),
-      orderBy('createdAt', 'desc'),
-      limit(maxItems)
-    );
-    const snap = await getDocs(q);
-    return snap.docs.map((d) => {
-      const data = d.data();
-      const ts = data.createdAt as Timestamp | undefined;
-      const date = ts?.toDate ? ts.toDate() : new Date();
-      const parentStoryId = d.ref.parent.parent?.id || '';
-      return {
-        id: d.id,
-        storyId: parentStoryId,
-        author: String(data.author || 'Anonyme'),
-        authorId: String(data.authorId || ''),
-        avatarGradient: String(
-          data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
-        ),
-        text: String(data.text || ''),
-        createdAtLabel: formatRelativeTimeFR(date),
-        createdAtMs: date.getTime(),
-      };
-    });
-  } catch {
-    // Fallback if collectionGroup composite index is not ready yet: pull from top 15 stories
-    const out: AdminCommentItem[] = [];
-    const slice = storiesFallback.slice(0, 15);
-    await Promise.all(
-      slice.map(async (s) => {
-        try {
-          const snap = await getDocs(query(collection(db, 'stories', s.id, 'comments'), limit(20)));
-          snap.docs.forEach((d) => {
-            const data = d.data();
-            const ts = data.createdAt as Timestamp | undefined;
-            const date = ts?.toDate ? ts.toDate() : new Date();
-            out.push({
-              id: d.id,
-              storyId: s.id,
-              author: String(data.author || 'Anonyme'),
-              authorId: String(data.authorId || ''),
-              avatarGradient: String(
-                data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
-              ),
-              text: String(data.text || ''),
-              createdAtLabel: formatRelativeTimeFR(date),
-              createdAtMs: date.getTime(),
-            });
-          });
-        } catch {
-          // skip
-        }
-      })
-    );
-    return out.sort((a, b) => b.createdAtMs - a.createdAtMs).slice(0, maxItems);
-  }
-}
-
-export async function adminFetchContactMessages(maxItems = 100): Promise<ContactMessageItem[]> {
-  const q = query(
-    collection(db, CONTACT_COLLECTION),
-    orderBy('createdAt', 'desc'),
-    limit(maxItems)
-  );
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => {
-    const data = d.data();
-    const ts = data.createdAt as Timestamp | undefined;
-    const date = ts?.toDate ? ts.toDate() : new Date();
-    const st = data.status === 'traite' || data.status === 'archive' ? data.status : 'nouveau';
-    return {
-      id: d.id,
-      email: String(data.email || ''),
-      message: String(data.message || ''),
-      status: st,
-      createdAtLabel: formatRelativeTimeFR(date),
-      createdAtMs: date.getTime(),
-    };
-  });
-}
-
 export async function adminUpdateContactStatus(
   id: string,
   status: 'nouveau' | 'traite' | 'archive'
 ): Promise<void> {
-  await updateDoc(doc(db, CONTACT_COLLECTION, id), { status });
+  const adminEmail = (auth.currentUser?.email || '').slice(0, 160);
+  await updateDoc(doc(db, CONTACT_COLLECTION, id), {
+    status,
+    updatedAt: serverTimestamp(),
+    ...(adminEmail ? { moderatedBy: adminEmail } : {}),
+  });
 }
 
 export async function adminDeleteContactMessage(id: string): Promise<void> {
   await deleteDoc(doc(db, CONTACT_COLLECTION, id));
-}
-
-export async function adminFetchBannedUsers(): Promise<BannedUserItem[]> {
-  const snap = await getDocs(query(collection(db, BANNED_COLLECTION), limit(200)));
-  return snap.docs
-    .map((d) => {
-      const data = d.data();
-      const ts = data.createdAt as Timestamp | undefined;
-      const date = ts?.toDate ? ts.toDate() : new Date();
-      return {
-        userId: d.id,
-        reason: String(data.reason || 'Non-respect des règles'),
-        bannedBy: String(data.bannedBy || ''),
-        createdAtLabel: formatRelativeTimeFR(date),
-        createdAtMs: date.getTime(),
-      };
-    })
-    .sort((a, b) => b.createdAtMs - a.createdAtMs);
 }
 
 export async function adminBanUser(userId: string, reason: string): Promise<void> {
@@ -409,75 +628,4 @@ export async function adminBanUser(userId: string, reason: string): Promise<void
 
 export async function adminUnbanUser(userId: string): Promise<void> {
   await deleteDoc(doc(db, BANNED_COLLECTION, userId));
-}
-
-export async function adminFetchUsers(bannedSet: Set<string>, maxItems = 200): Promise<AdminUserSummary[]> {
-  const snap = await getDocs(query(collection(db, 'users'), limit(maxItems)));
-  return snap.docs
-    .map((d) => {
-      const data = d.data();
-      const ts = data.updatedAt as Timestamp | undefined;
-      const taste = (data.userTaste || {}) as Record<string, unknown>;
-      const tasteActive = Number(taste.lastActiveAt || 0);
-      const docUpdated = ts?.toDate ? ts.toDate().getTime() : 0;
-      const lastActiveMs = Math.max(tasteActive, docUpdated);
-      return {
-        uid: d.id,
-        pseudo: String(data.pseudo || ''),
-        avatarGradient: String(
-          data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
-        ),
-        onboardingCompleted: Boolean(taste.onboardingCompleted),
-        langue: typeof taste.langue === 'string' ? taste.langue.toUpperCase() : 'FR',
-        lastActiveMs,
-        lastActiveLabel: lastActiveMs > 0 ? formatRelativeTimeFR(new Date(lastActiveMs)) : '—',
-        isBanned: bannedSet.has(d.id),
-      };
-    })
-    .sort((a, b) => b.lastActiveMs - a.lastActiveMs);
-}
-
-export async function adminFetchPresence(): Promise<PresenceSnapshot> {
-  try {
-    const snap = await getDocs(query(collection(db, PRESENCE_COLLECTION), limit(300)));
-    const cutoff = Date.now() - 5 * 60 * 1000; // active in last 5 minutes
-    let onlineCount = 0;
-    let listeningCount = 0;
-    snap.docs.forEach((d) => {
-      const data = d.data();
-      const ts = data.updatedAt as Timestamp | undefined;
-      const ms = ts?.toDate ? ts.toDate().getTime() : 0;
-      if (ms >= cutoff) {
-        onlineCount += 1;
-        if (data.mode === 'listening') listeningCount += 1;
-      }
-    });
-    return { onlineCount, listeningCount };
-  } catch {
-    return { onlineCount: 0, listeningCount: 0 };
-  }
-}
-
-export async function adminFetchAnalyticsDaily(maxDays = 90): Promise<AnalyticsDailyDoc[]> {
-  try {
-    const q = query(collection(db, ANALYTICS_COLLECTION), orderBy('date', 'desc'), limit(maxDays));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => {
-        const data = d.data();
-        return {
-          date: String(data.date || d.id),
-          pageViews: Number(data.pageViews || 0),
-          storyReads: Number(data.storyReads || 0),
-          audioPlays: Number(data.audioPlays || 0),
-          shares: Number(data.shares || 0),
-          publishes: Number(data.publishes || 0),
-          byLang: (data.byLang || {}) as Record<string, number>,
-          byCategory: (data.byCategory || {}) as Record<string, number>,
-        };
-      })
-      .sort((a, b) => a.date.localeCompare(b.date));
-  } catch {
-    return [];
-  }
 }

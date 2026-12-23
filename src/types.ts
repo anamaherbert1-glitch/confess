@@ -54,11 +54,19 @@ export interface Story {
   reportsCount?: number;
   isHidden?: boolean;
   detectedCategory?: string;
+  categorie?: string;
+  langue?: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
   subCategory?: string;
+  sousCategorie?: string;
   emotion?: string;
+  intensite?: number;
+  confiance?: number;
   tags?: string[];
+  transcription?: string;
   authorId?: string;
   createdAtMs?: number;
+  updatedAtMs?: number;
+  moderatedBy?: string;
   isFromFirestore?: boolean;
   isUserCreated?: boolean;
 }

@@ -56,10 +56,18 @@ export interface FirestoreStoryDoc {
   reportsCount: number;
   isHidden: boolean;
   detectedCategory?: string;
+  categorie?: string;
+  langue?: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
   subCategory?: string;
+  sousCategorie?: string;
   emotion?: string;
+  intensite?: number;
+  confiance?: number;
   tags?: string[];
+  transcription?: string;
   createdAt?: Timestamp | null;
+  updatedAt?: Timestamp | null;
+  moderatedBy?: string;
 }
 
 export function formatRelativeTimeFR(date: Date): string {
@@ -113,9 +121,20 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
     reportsCount: Number(data.reportsCount || 0),
     isHidden: Boolean(data.isHidden),
     detectedCategory: typeof data.detectedCategory === 'string' ? data.detectedCategory : undefined,
+    categorie: typeof data.categorie === 'string' ? data.categorie : typeof data.detectedCategory === 'string' ? data.detectedCategory : undefined,
+    langue: typeof data.langue === 'string' ? (data.langue as 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh') : ((data.lang as string || 'FR').toLowerCase() as 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh'),
     subCategory: typeof data.subCategory === 'string' ? data.subCategory : undefined,
+    sousCategorie: typeof data.sousCategorie === 'string' ? data.sousCategorie : typeof data.subCategory === 'string' ? data.subCategory : undefined,
     emotion: typeof data.emotion === 'string' ? data.emotion : undefined,
+    intensite: typeof data.intensite === 'number' ? data.intensite : undefined,
+    confiance: typeof data.confiance === 'number' ? data.confiance : undefined,
     tags: Array.isArray(data.tags) ? data.tags.filter((t): t is string => typeof t === 'string').slice(0, 3) : [],
+    transcription: typeof data.transcription === 'string' ? data.transcription : undefined,
+    updatedAtMs:
+      data.updatedAt && typeof (data.updatedAt as Timestamp).toDate === 'function'
+        ? (data.updatedAt as Timestamp).toDate().getTime()
+        : undefined,
+    moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
     comments: [],
     isFromFirestore: true,
   };
@@ -180,7 +199,10 @@ export async function fetchStoriesPage(opts: {
 }
 
 export function subscribeLatestStories(
-  onUpdate: (stories: Story[]) => void,
+  onUpdate: (
+    stories: Story[],
+    meta?: { lastDoc: QueryDocumentSnapshot<DocumentData> | null; hasMore: boolean }
+  ) => void,
   onError?: (err: Error) => void,
   maxItems = 20
 ): () => void {
@@ -194,7 +216,8 @@ export function subscribeLatestStories(
     q,
     (snap) => {
       const mapped = snap.docs.map((d) => mapFirestoreStory(d.id, d.data()));
-      onUpdate(mapped);
+      const lastDoc = snap.docs.length > 0 ? snap.docs[snap.docs.length - 1] : null;
+      onUpdate(mapped, { lastDoc, hasMore: snap.docs.length === maxItems });
     },
     (error) => {
       console.error('Firestore live feed listener error:', error);
@@ -226,9 +249,15 @@ export async function createStoryInFirestore(params: {
   audioUrl: string;
   audioDurationSec: number;
   detectedCategory?: string;
+  categorie?: string;
+  langue?: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
   subCategory?: string;
+  sousCategorie?: string;
   emotion?: string;
+  intensite?: number;
+  confiance?: number;
   tags?: string[];
+  transcription?: string;
 }): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Authentification requise pour publier.');
@@ -238,6 +267,18 @@ export async function createStoryInFirestore(params: {
     .map((t) => String(t).trim().slice(0, 40))
     .filter(Boolean)
     .slice(0, 3);
+
+  const safeDetected = (params.categorie || params.detectedCategory || 'Autre').slice(0, 40);
+  const safeSub = (params.sousCategorie || params.subCategory || safeDetected).slice(0, 40);
+  const safeLangue = (params.langue || params.lang.toLowerCase()) as 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+  const safeIntensite =
+    typeof params.intensite === 'number' && Number.isFinite(params.intensite)
+      ? Math.max(1, Math.min(10, Math.round(params.intensite)))
+      : 5;
+  const safeConfiance =
+    typeof params.confiance === 'number' && Number.isFinite(params.confiance)
+      ? Math.max(0, Math.min(100, Math.round(params.confiance)))
+      : 0;
 
   const payload: Omit<FirestoreStoryDoc, 'createdAt'> & {
     createdAt: ReturnType<typeof serverTimestamp>;
@@ -258,10 +299,16 @@ export async function createStoryInFirestore(params: {
     commentsCount: 0,
     reportsCount: 0,
     isHidden: false,
-    detectedCategory: (params.detectedCategory || 'Autre').slice(0, 40),
-    subCategory: (params.subCategory || params.detectedCategory || 'Autre').slice(0, 40),
+    detectedCategory: safeDetected,
+    categorie: safeDetected,
+    langue: safeLangue,
+    subCategory: safeSub,
+    sousCategorie: safeSub,
     emotion: (params.emotion || 'neutre').slice(0, 40),
+    intensite: safeIntensite,
+    confiance: safeConfiance,
     tags: cleanTags,
+    ...(params.transcription ? { transcription: params.transcription.slice(0, 9999) } : {}),
     createdAt: serverTimestamp(),
   };
 
@@ -497,6 +544,29 @@ export async function saveUserProfileInFirestore(
   }
 }
 
+export async function registerUserInFirestore(user: {
+  uid: string;
+  isAnonymous: boolean;
+  displayName?: string | null;
+}): Promise<void> {
+  if (!user.uid) return;
+  try {
+    await setDoc(
+      doc(db, USERS_COLLECTION, user.uid),
+      {
+        isAnonymous: user.isAnonymous,
+        ...(user.displayName && !user.isAnonymous
+          ? { pseudo: user.displayName.slice(0, 32) }
+          : {}),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    console.warn('User session registration skipped:', error);
+  }
+}
+
 export async function saveUserTasteInFirestore(userTaste: Record<string, unknown>): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) return;
@@ -539,6 +609,24 @@ export async function loadUserProfileFromFirestore(
 }
 
 // ─── Admin Operations (protected by verified email joih852@gmail.com) ────────
+/** Real-time listener for ALL stories in /admin (no limit so no data is hidden). */
+export function adminSubscribeAllStories(
+  onUpdate: (stories: Story[]) => void,
+  onError?: (err: Error) => void
+): () => void {
+  const q = query(collection(db, STORIES_COLLECTION), orderBy('createdAt', 'desc'));
+  return onSnapshot(
+    q,
+    (snap) => {
+      onUpdate(snap.docs.map((d) => mapFirestoreStory(d.id, d.data())));
+    },
+    (error) => {
+      console.error('Admin stories live listener error:', error);
+      if (onError) onError(error);
+    }
+  );
+}
+
 export async function adminFetchAllStories(maxItems = 100): Promise<Story[]> {
   try {
     const q = query(
@@ -554,10 +642,13 @@ export async function adminFetchAllStories(maxItems = 100): Promise<Story[]> {
 }
 
 export async function adminSetStoryHidden(storyId: string, isHidden: boolean): Promise<void> {
+  const adminEmail = (auth.currentUser?.email || '').slice(0, 160);
   try {
     await updateDoc(doc(db, STORIES_COLLECTION, storyId), {
       isHidden,
       ...(isHidden ? {} : { reportsCount: 0 }),
+      updatedAt: serverTimestamp(),
+      ...(adminEmail ? { moderatedBy: adminEmail } : {}),
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${STORIES_COLLECTION}/${storyId}`);

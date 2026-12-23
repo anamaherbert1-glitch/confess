@@ -31,6 +31,7 @@ import {
   UserProfile,
 } from '../types';
 import { formatCompact, formatDuration, formatNumberFR } from '../utils/audio';
+import { computeTrendingScore } from '../utils/userTaste';
 import { Waveform } from './Waveform';
 import { StoryCard } from './StoryCard';
 
@@ -77,12 +78,8 @@ export const TrendingPage: React.FC<{ stories: Story[]; handlers: CommonStoryHan
         : stories;
 
   const ranked = [...pool].sort((a, b) => {
-    const reactA = a.reactions.love + a.reactions.laugh + a.reactions.sad + a.reactions.hug;
-    const reactB = b.reactions.love + b.reactions.laugh + b.reactions.sad + b.reactions.hug;
-    const scoreA = a.views + a.meTooCount * 12 + reactA * 4;
-    const scoreB = b.views + b.meTooCount * 12 + reactB * 4;
     if (period === 'all') return b.views - a.views;
-    return scoreB - scoreA;
+    return computeTrendingScore(b, nowMs) - computeTrendingScore(a, nowMs);
   });
 
   return (
@@ -203,9 +200,11 @@ export const VocalPage: React.FC<{
             Lecture enchaînée en continu. Ferme les yeux et écoute.
           </p>
         </div>
-        <div className="inline-flex items-center gap-2 rounded-full bg-[#FFE6F0] px-4 py-2 text-[12.5px] font-bold text-[#D8155E] dark:bg-[#3A1427] dark:text-[#FF8BB4]">
+        <div className="inline-flex items-center gap-2 rounded-full bg-[#FFE6F0] px-4 py-2 text-[12.5px] font-bold text-[#D01057] dark:bg-[#3A1427] dark:text-[#FF8BB4]">
           <Headphones className="h-4 w-4" />
-          <span className="tabular-nums">{formatNumberFR(listeningCount)} écoutent</span>
+          <span className="tabular-nums">
+            {listeningCount > 1 ? `${formatNumberFR(listeningCount)} écoutent` : 'Écoute en direct'}
+          </span>
         </div>
       </div>
 
@@ -341,24 +340,28 @@ export const CommunityPage: React.FC<{
       Communauté <span className="text-pink-gradient">en direct</span>
     </h1>
     <p className="mt-1 text-[15px] text-[#5F545A] dark:text-zinc-400">
-      Des milliers de personnes lisent, écoutent et s&apos;entraident en ce moment même.
+      Un espace anonyme et bienveillant pour lire, écouter et s&apos;entraider sans jugement.
     </p>
 
-    <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
-      <div className="rounded-[20px] bg-[#0B0A0D] p-5 text-white">
-        <p className="text-[12px] font-semibold text-zinc-400">En ligne maintenant</p>
-        <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-white">
-          {formatNumberFR(onlineCount)}
-        </p>
-      </div>
+    <div className={`mt-6 grid grid-cols-1 gap-4 ${onlineCount > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}>
+      {onlineCount > 1 && (
+        <div className="rounded-[20px] bg-[#0B0A0D] p-5 text-white">
+          <p className="text-[12px] font-semibold text-zinc-400">En ligne maintenant</p>
+          <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-white">
+            {formatNumberFR(onlineCount)}
+          </p>
+        </div>
+      )}
+      {listeningCount > 1 && (
+        <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
+          <p className="text-[12px] font-semibold text-[#6B5F66] dark:text-zinc-400">Écoutent un vocal</p>
+          <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-[#FF2E7A]">
+            {formatNumberFR(listeningCount)}
+          </p>
+        </div>
+      )}
       <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-        <p className="text-[12px] font-semibold text-[#7A6B73] dark:text-zinc-400">Écoutent un vocal</p>
-        <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-[#FF2E7A]">
-          {formatNumberFR(listeningCount)}
-        </p>
-      </div>
-      <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-        <p className="text-[12px] font-semibold text-[#7A6B73] dark:text-zinc-400">Tes lectures session</p>
+        <p className="text-[12px] font-semibold text-[#6B5F66] dark:text-zinc-400">Tes lectures session</p>
         <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
           {readCount}
         </p>
@@ -973,67 +976,4 @@ export const LegalPage: React.FC<{
   );
 };
 
-export const Footer: React.FC<{
-  lang: LanguageCode;
-  onNavigate: (path: string) => void;
-  onOpenCookies: () => void;
-}> = ({ lang, onNavigate, onOpenCookies }) => {
-  const f = (LEGAL_CONTENT[lang] || LEGAL_CONTENT.FR).footer;
-  return (
-    <footer className="mt-10 border-t border-[#F2E3EB] bg-white/70 pb-24 pt-7 md:pb-10 dark:border-white/10 dark:bg-[#0E0B12]">
-      <div className="mx-auto flex max-w-[1260px] flex-col items-center justify-between gap-4 px-4 text-center sm:flex-row sm:text-left md:px-6">
-        <div>
-          <span className="font-display text-[17px] font-extrabold text-[#0A0A0A] dark:text-white">
-            confess<span className="text-[#FF2E7A]">.</span>
-          </span>
-          <span className="ml-2 text-[12.5px] text-[#7A6B73] dark:text-zinc-400">
-            {f.tagline}
-          </span>
-        </div>
-        <nav
-          aria-label="Liens légaux"
-          className="flex flex-wrap items-center justify-center gap-4 text-[12.5px] font-semibold text-[#5C5157] sm:gap-5 dark:text-zinc-400"
-        >
-          <button
-            type="button"
-            onClick={() => onNavigate('/confidentialite')}
-            className="hover:text-[#FF2E7A]"
-          >
-            {f.privacy}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/conditions')}
-            className="hover:text-[#FF2E7A]"
-          >
-            {f.terms}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/regles')}
-            className="hover:text-[#FF2E7A]"
-          >
-            {f.rules}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/a-propos')}
-            className="hover:text-[#FF2E7A]"
-          >
-            {f.about}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/contact')}
-            className="hover:text-[#FF2E7A]"
-          >
-            {f.contact}
-          </button>
-          <button type="button" onClick={onOpenCookies} className="hover:text-[#FF2E7A]">
-            {f.cookies}
-          </button>
-        </nav>
-      </div>
-    </footer>
-  );
-};
+export { Footer } from './Footer';

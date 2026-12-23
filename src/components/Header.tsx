@@ -63,17 +63,19 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <header className="sticky top-0 z-40 border-b border-[#F2E3EB] bg-[#FFF9FB]/90 backdrop-blur-md dark:border-white/10 dark:bg-[#0B090D]/90">
-      {/* Subtle floating live online indicator anchored right on desktop */}
-      <div className="pointer-events-none hidden justify-center md:flex">
-        <div className="pointer-events-auto -mb-2.5 mt-1 inline-flex items-center gap-2 rounded-full border border-[#F3DFE8] bg-white px-3 py-0.5 text-[11px] font-semibold text-[#0A0A0A] shadow-sm dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-100">
-          <span className="relative flex h-2 w-2">
-            <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FF2E7A] opacity-75" />
-            <span className="relative inline-flex h-2 w-2 rounded-full bg-[#FF2E7A]" />
-          </span>
-          <span className="tabular-nums">{formatNumberFR(onlineCount)}</span>
-          <span className="font-normal text-[#6B5F66] dark:text-zinc-400">en ligne maintenant</span>
+      {/* Subtle floating live online indicator anchored right on desktop when real multi-user count is available */}
+      {onlineCount > 1 && (
+        <div className="pointer-events-none hidden justify-center md:flex">
+          <div className="pointer-events-auto -mb-2.5 mt-1 inline-flex items-center gap-2 rounded-full border border-[#F3DFE8] bg-white px-3 py-0.5 text-[11px] font-semibold text-[#0A0A0A] shadow-sm dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-100">
+            <span className="relative flex h-2 w-2">
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FF2E7A] opacity-75" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-[#FF2E7A]" />
+            </span>
+            <span className="tabular-nums">{formatNumberFR(onlineCount)}</span>
+            <span className="font-normal text-[#6B5F66] dark:text-zinc-400">en ligne maintenant</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <div className="mx-auto flex h-[58px] max-w-[1260px] items-center justify-between gap-2.5 px-3.5 md:h-[68px] md:gap-3 md:px-6">
         <BrandLogo onClick={() => onNavigate('/')} />
@@ -172,7 +174,7 @@ export const Header: React.FC<HeaderProps> = ({
               onChange={(e) => onSearchChange(e.target.value)}
               autoFocus
               placeholder="Rechercher une émotion, un mot..."
-              className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#8E7F87] focus:outline-none sm:text-[14px] dark:text-white dark:placeholder:text-zinc-500"
+              className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#6B5F66] focus:outline-none sm:text-[14px] dark:text-white dark:placeholder:text-zinc-500"
             />
             {searchQuery && (
               <button

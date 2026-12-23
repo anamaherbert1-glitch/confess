@@ -25,9 +25,17 @@
         "reportsCount": { "type": "number" },
         "isHidden": { "type": "boolean" },
         "detectedCategory": { "type": "string", "maxLength": 40 },
+        "categorie": { "type": "string", "maxLength": 40 },
+        "langue": { "type": "string", "enum": ["fr", "en", "es", "pt", "ar", "zh"] },
         "subCategory": { "type": "string", "maxLength": 40 },
+        "sousCategorie": { "type": "string", "maxLength": 40 },
         "emotion": { "type": "string", "maxLength": 40 },
+        "intensite": { "type": "number", "minimum": 1, "maximum": 10 },
+        "confiance": { "type": "number", "minimum": 0, "maximum": 100 },
         "tags": { "type": "array" },
+        "transcription": { "type": "string", "maxLength": 10000 },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "moderatedBy": { "type": "string", "maxLength": 160 },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -82,6 +90,9 @@
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reason": { "type": "string", "maxLength": 240 },
+        "status": { "type": "string", "enum": ["en_attente", "traite", "rejete"] },
+        "moderatedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "reason", "createdAt"]
@@ -94,6 +105,7 @@
         "pseudo": { "type": "string", "maxLength": 32 },
         "avatarGradient": { "type": "string", "maxLength": 160 },
         "userTaste": { "type": "object" },
+        "isAnonymous": { "type": "boolean" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["updatedAt"]
@@ -143,6 +155,8 @@
         "email": { "type": "string", "minLength": 3, "maxLength": 160 },
         "message": { "type": "string", "minLength": 1, "maxLength": 3000 },
         "status": { "type": "string", "enum": ["nouveau", "traite", "archive"] },
+        "moderatedBy": { "type": "string", "maxLength": 160 },
+        "updatedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["email", "message", "status", "createdAt"]

@@ -85,8 +85,16 @@ service cloud.firestore {
         && data.reportsCount is number && data.reportsCount >= 0
         && data.isHidden is bool
         && (!('detectedCategory' in data) || (data.detectedCategory is string && data.detectedCategory.size() <= 40))
+        && (!('categorie' in data) || (data.categorie is string && data.categorie.size() <= 40))
+        && (!('langue' in data) || (data.langue is string && data.langue in ['fr', 'en', 'es', 'pt', 'ar', 'zh']))
         && (!('subCategory' in data) || (data.subCategory is string && data.subCategory.size() <= 40))
+        && (!('sousCategorie' in data) || (data.sousCategorie is string && data.sousCategorie.size() <= 40))
         && (!('emotion' in data) || (data.emotion is string && data.emotion.size() <= 40))
+        && (!('intensite' in data) || (data.intensite is number && data.intensite >= 1 && data.intensite <= 10))
+        && (!('confiance' in data) || (data.confiance is number && data.confiance >= 0 && data.confiance <= 100))
+        && (!('transcription' in data) || (data.transcription is string && data.transcription.size() <= 10000))
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && (!('moderatedBy' in data) || (data.moderatedBy is string && data.moderatedBy.size() <= 160))
         && (!('tags' in data) || (
           data.tags is list
           && data.tags.size() <= 3
@@ -107,7 +115,8 @@ service cloud.firestore {
           'title', 'text', 'lang', 'category', 'author', 'authorId', 'isAnonymous',
           'avatarGradient', 'audioUrl', 'audioDurationSec', 'views', 'moiAussi',
           'reactions', 'commentsCount', 'reportsCount', 'isHidden', 'createdAt',
-          'detectedCategory', 'subCategory', 'emotion', 'tags'
+          'detectedCategory', 'categorie', 'langue', 'subCategory', 'sousCategorie',
+          'emotion', 'intensite', 'confiance', 'tags', 'transcription'
         ])
         && isValidStoryFields(data)
         && data.authorId == request.auth.uid
@@ -285,10 +294,11 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['updatedAt'])
-        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'userTaste', 'updatedAt'])
+        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'userTaste', 'isAnonymous', 'updatedAt'])
         && (!('pseudo' in data) || (data.pseudo is string && data.pseudo.size() <= 32))
         && (!('avatarGradient' in data) || (data.avatarGradient is string && data.avatarGradient.size() <= 160))
         && (!('userTaste' in data) || isValidUserTaste(data.userTaste))
+        && (!('isAnonymous' in data) || data.isAnonymous is bool)
         && data.updatedAt == request.time;
     }
 
@@ -346,6 +356,8 @@ service cloud.firestore {
 
     function isValidContactMessageUpdate(data) {
       return data.status in ['nouveau', 'traite', 'archive']
+        && (!('updatedAt' in data) || data.updatedAt is timestamp)
+        && (!('moderatedBy' in data) || (data.moderatedBy is string && data.moderatedBy.size() <= 160))
         && data.email == existing().email
         && data.message == existing().message
         && data.createdAt == existing().createdAt;
@@ -415,6 +427,10 @@ service cloud.firestore {
       allow list: if isAdmin();
     }
 
+    match /{path=**}/reactions/{reactionId} {
+      allow list: if isAdmin();
+    }
+
     // ─── Stories Collection ───────────────────────────────────────────────
     match /stories/{storyId} {
       // Public read of non-hidden stories; owner/admin can read hidden
@@ -468,6 +484,11 @@ service cloud.firestore {
         allow create: if isSignedIn() && isValidId(storyId) && isValidId(userId)
           && isValidReportCreate(incoming(), userId)
           && exists(/databases/$(database)/documents/stories/$(storyId));
+        allow update: if isAdmin() && isValidId(storyId) && isValidId(userId)
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'moderatedBy'])
+          && incoming().status in ['en_attente', 'traite', 'rejete']
+          && incoming().updatedAt == request.time
+          && (!('moderatedBy' in incoming()) || (incoming().moderatedBy is string && incoming().moderatedBy.size() <= 160));
         allow delete: if isAdmin();
       }
     }
@@ -493,7 +514,7 @@ service cloud.firestore {
       allow create: if isValidId(messageId) && isValidContactMessageCreate(incoming());
       allow get, list: if isAdmin();
       allow update: if isAdmin() && isValidId(messageId)
-        && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt', 'moderatedBy'])
         && isValidContactMessageUpdate(incoming());
       allow delete: if isAdmin() && isValidId(messageId);
     }
