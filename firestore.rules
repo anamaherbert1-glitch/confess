@@ -203,6 +203,17 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function reactionCounter(story, type) {
+      return type == 'moiAussi' ? story.moiAussi : story.reactions[type];
+    }
+
+    // Vrai si le même batch fait varier le compteur de l'histoire de `delta`
+    function reactionCounterMoves(storyId, type, delta) {
+      let storyPath = /databases/$(database)/documents/stories/$(storyId);
+      return reactionCounter(getAfter(storyPath).data, type)
+        == reactionCounter(get(storyPath).data, type) + delta;
+    }
+
     function isValidReportCreate(data, userId) {
       return data.keys().hasAll(['userId', 'reason', 'createdAt'])
         && data.keys().hasOnly(['userId', 'reason', 'createdAt'])
@@ -442,9 +453,12 @@ service cloud.firestore {
         allow list: if isSignedIn() && existing().userId == request.auth.uid;
         allow create: if isSignedIn() && isValidId(storyId) && isValidId(reactionDocId)
           && isValidReactionCreate(incoming(), reactionDocId)
-          && exists(/databases/$(database)/documents/stories/$(storyId));
+          && exists(/databases/$(database)/documents/stories/$(storyId))
+          && reactionCounterMoves(storyId, incoming().type, 1);
         allow delete: if isSignedIn() && isValidId(storyId) && isValidId(reactionDocId)
-          && isOwner(existing().userId);
+          && isOwner(existing().userId)
+          && (!existsAfter(/databases/$(database)/documents/stories/$(storyId))
+            || reactionCounterMoves(storyId, existing().type, -1));
       }
 
       // Reports subcollection (1 per user per story; owner & admin readable only)

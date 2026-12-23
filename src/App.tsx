@@ -1397,6 +1397,10 @@ export default function App() {
       let publishedRemotely = false;
       const ok = await ensureSignedIn();
 
+      // Un vocal ne peut pas être conservé localement : on arrête et on prévient
+      const audioFailure = 'Ton vocal n’a pas pu être envoyé. Ton histoire n’est pas publiée, réessaie.';
+      if (audioBlob && !ok) throw new Error(audioFailure);
+
       if (ok) {
         let remoteAudioUrl = '';
         if (audioBlob) {
@@ -1406,9 +1410,9 @@ export default function App() {
               audioBlob,
               siteConfig.maxAudioSizeMB ?? 10
             );
-          } catch {
-            // Continue publishing story cleanly without blocking the user
-            remoteAudioUrl = '';
+          } catch (err) {
+            console.error('Audio upload failed:', err);
+            throw new Error(audioFailure);
           }
         }
 
@@ -1431,6 +1435,7 @@ export default function App() {
           });
           publishedRemotely = true;
         } catch {
+          if (audioBlob) throw new Error(audioFailure);
           // Fall back seamlessly to local publication with zero error banner
           publishedRemotely = false;
         }

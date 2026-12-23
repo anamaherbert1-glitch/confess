@@ -243,7 +243,7 @@ export async function createStoryInFirestore(params: {
     createdAt: ReturnType<typeof serverTimestamp>;
   } = {
     title: params.title.slice(0, 120),
-    text: params.text.slice(0, 4999),
+    text: params.text.slice(0, 10000),
     lang: params.lang,
     category: params.category,
     author: params.author.slice(0, 40),
