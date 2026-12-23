@@ -1,18 +1,61 @@
 import React from 'react';
+import { ErrorPage } from './ErrorPage';
 
 interface State {
   hasError: boolean;
+  errorCode: string;
+  errorType: string;
   message: string;
+}
+
+function classifyRuntimeError(error: Error): { code: string; type: string; message: string } {
+  const rawName = (error?.name || '').trim();
+  const rawMessage = (error?.message || '').trim();
+  const lowerMsg = rawMessage.toLowerCase();
+
+  if (
+    rawName === 'ChunkLoadError' ||
+    lowerMsg.includes('loading chunk') ||
+    lowerMsg.includes('failed to fetch dynamically imported module') ||
+    lowerMsg.includes('importing a module script failed')
+  ) {
+    return {
+      code: '503',
+      type: 'ChunkLoadError • Chargement de page',
+      message: rawMessage || 'Le module de cette page n’a pas pu être téléchargé.',
+    };
+  }
+
+  if (lowerMsg.includes('network') || lowerMsg.includes('failed to fetch')) {
+    return {
+      code: 'ERR',
+      type: 'NetworkError • Connexion interrompue',
+      message: rawMessage || 'Impossible de joindre le serveur.',
+    };
+  }
+
+  const label = rawName ? `${rawName} • Erreur d'exécution` : 'RuntimeError • Erreur interne';
+  return {
+    code: '500',
+    type: label,
+    message: rawMessage || 'Une erreur inattendue est survenue pendant l’affichage.',
+  };
 }
 
 export class ErrorBoundary extends React.Component<{ children: React.ReactNode }, State> {
   constructor(props: { children: React.ReactNode }) {
     super(props);
-    this.state = { hasError: false, message: '' };
+    this.state = { hasError: false, errorCode: '500', errorType: '', message: '' };
   }
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, message: error?.message || 'Erreur inattendue' };
+    const info = classifyRuntimeError(error);
+    return {
+      hasError: true,
+      errorCode: info.code,
+      errorType: info.type,
+      message: info.message,
+    };
   }
 
   componentDidCatch(error: Error) {
@@ -22,20 +65,14 @@ export class ErrorBoundary extends React.Component<{ children: React.ReactNode }
   render() {
     if (this.state.hasError) {
       return (
-        <div className="flex min-h-screen flex-col items-center justify-center bg-[#FFF9FB] px-6 text-center dark:bg-[#0B090D]">
-          <h1 className="font-display text-[26px] font-extrabold text-[#0A0A0A] dark:text-white">
-            Quelque chose s&apos;est interrompu
-          </h1>
-          <p className="mt-2 max-w-[420px] text-[14px] text-[#6B5F66] dark:text-zinc-400">
-            Recharge la page pour retrouver le feed des confessions anonymes.
-          </p>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="bg-pink-gradient shadow-pink-btn mt-5 rounded-full px-6 py-2.5 text-[14px] font-bold text-white"
-          >
-            Recharger la page
-          </button>
+        <div className="min-h-screen bg-[#FFF9FB] text-[#0A0A0A] dark:bg-[#0B090D] dark:text-[#F8F5F7]">
+          <ErrorPage
+            code={this.state.errorCode}
+            errorType={this.state.errorType}
+            title="Cette page a rencontré une erreur"
+            description="L'affichage s'est interrompu de façon inattendue. Recharge la page ou retourne à l'accueil pour continuer."
+            detail={this.state.message}
+          />
         </div>
       );
     }

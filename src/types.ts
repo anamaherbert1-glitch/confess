@@ -101,7 +101,8 @@ export type AppRoute =
   | { page: 'confidentialite' }
   | { page: 'conditions' }
   | { page: 'a-propos' }
-  | { page: 'contact' };
+  | { page: 'contact' }
+  | { page: 'not-found'; path: string };
 
 export const HEADER_LANGUAGES: LanguageCode[] = ['FR', 'EN', 'ES', 'PT'];
 export const ALL_LANGUAGES: LanguageCode[] = ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'];

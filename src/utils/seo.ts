@@ -375,7 +375,12 @@ export function applyClientSeo(params: {
   // Clear old hreflang links before adding fresh ones
   document.head.querySelectorAll('link[rel="alternate"][hreflang]').forEach((n) => n.remove());
 
-  if (route.page === 'admin' || route.page === 'profil') {
+  if (route.page === 'not-found') {
+    title = '404 — Page introuvable | confess.';
+    description = 'Cette page est introuvable ou ne fonctionne plus sur confess.';
+    canonicalPath = '/';
+    robots = 'noindex,nofollow';
+  } else if (route.page === 'admin' || route.page === 'profil') {
     title = route.page === 'admin' ? 'Administration — confess.' : 'Mon profil — confess.';
     description =
       route.page === 'admin'

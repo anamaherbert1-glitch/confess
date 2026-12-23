@@ -11,6 +11,7 @@ import {
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { ChevronRight, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
 import { AdPlaceholder } from './components/AdPlaceholder';
+import { ErrorPage } from './components/ErrorPage';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
@@ -234,7 +235,8 @@ function parseRoute(pathname: string, hash = ''): AppRoute {
       return { page: 'home', lang, category };
     }
   }
-  return { page: 'home' };
+  if (clean === '/' || clean === '') return { page: 'home' };
+  return { page: 'not-found', path: raw };
 }
 
 function isLegalPage(page: AppRoute['page']): boolean {
@@ -489,7 +491,10 @@ export default function App() {
 
   // Real-time presence/{uid} heartbeat: every 20s while visible, pauses if hidden >60s, sets online:false on leave
   const isOnboardingActive =
-    route.page !== 'admin' && !isLegalPage(route.page) && !userTaste.onboardingCompleted;
+    route.page !== 'admin' &&
+    route.page !== 'not-found' &&
+    !isLegalPage(route.page) &&
+    !userTaste.onboardingCompleted;
 
   const currentPageLabel = useMemo(() => {
     if (route.page === 'home') return 'feed';
@@ -583,10 +588,10 @@ export default function App() {
   // Track internal daily pageViews + consent-gated GA4 page_view
   useEffect(() => {
     const pagePath = window.location.pathname || '/';
-    if (route.page !== 'admin') {
+    if (route.page !== 'admin' && route.page !== 'not-found') {
       trackGA4PageView(pagePath, document.title);
     }
-    if (!authReady || !authUser || route.page === 'admin') return;
+    if (!authReady || !authUser || route.page === 'admin' || route.page === 'not-found') return;
     const key = route.page === 'histoire' ? `histoire:${route.id}` : `${route.page}:${pagePath}`;
     if (trackedPageViewsRef.current.has(key)) return;
     trackedPageViewsRef.current.add(key);
@@ -684,7 +689,7 @@ export default function App() {
   }, [pushToast, selectedLang, currentPageLabel, profile.pseudo]);
 
   // ── 2. Single real-time Firestore feed listener (skipped behind onboarding & /admin) ──
-  const shouldLoadFeed = !isOnboardingActive && route.page !== 'admin';
+  const shouldLoadFeed = !isOnboardingActive && route.page !== 'admin' && route.page !== 'not-found';
 
   useEffect(() => {
     if (!shouldLoadFeed) return;
@@ -2362,6 +2367,17 @@ export default function App() {
               onNotify={(msg) => pushToast(msg, undefined, 'success')}
             />
           )}
+          {route.page === 'not-found' && (
+            <ErrorPage
+              code="404"
+              errorType="HTTP 404 • Page introuvable"
+              title="Cette page ne fonctionne pas"
+              description="L'adresse que tu as ouverte est introuvable, déplacée ou n'existe pas sur confess."
+              detail={`Chemin : ${route.path}`}
+              onGoHome={() => navigate('/')}
+              onRetry={() => window.location.reload()}
+            />
+          )}
         </Suspense>
       </main>
 
@@ -2466,6 +2482,7 @@ export default function App() {
       )}
 
       {route.page !== 'admin' &&
+        route.page !== 'not-found' &&
         !isLegalPage(route.page) &&
         (!userTaste.onboardingCompleted || returnPromptOpen) && (
           <Suspense fallback={null}>
