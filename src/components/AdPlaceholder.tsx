@@ -101,7 +101,7 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
           Espace publicitaire AdSense
         </p>
         <span className="mt-1 text-[11px] text-[#9A8991] dark:text-zinc-500">
-          {cleanPubId ? 'Renseigne adSlot Sidebar dans /admin' : '300 × 250 responsive'}
+          {cleanPubId ? 'Renseigne adSlot Sidebar' : '300 × 250 responsive'}
         </span>
       </div>
     );
@@ -118,7 +118,7 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
         </span>
         <p className="mt-0.5 text-[13px] font-medium text-[#6B5F66] dark:text-zinc-400">
           {cleanPubId
-            ? 'Emplacement Feed prêt — renseigne adSlot Feed dans /admin'
+            ? 'Emplacement Feed prêt — renseigne adSlot Feed'
             : 'Espace sponsorisé discret • Format natif AdSense'}
         </p>
       </div>

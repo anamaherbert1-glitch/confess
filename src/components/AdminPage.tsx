@@ -595,7 +595,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       if (currentlyBanned) {
         await adminUnbanUser(uid);
-        await logAdminAction('user_unban', uid, 'Débanni depuis /admin');
+        await logAdminAction('user_unban', uid, 'Débanni depuis le dashboard');
         onNotify('Utilisateur débanni', uid.slice(0, 12), 'success');
       } else {
         const cleanReason = reason.trim() || 'Non-respect des règles';

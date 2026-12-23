@@ -381,7 +381,7 @@ export function applyClientSeo(params: {
       route.page === 'admin'
         ? 'Espace de modération confess.'
         : 'Tes lectures et confessions locales sur confess.';
-    canonicalPath = route.page === 'admin' ? '/admin' : '/profil';
+    canonicalPath = route.page === 'admin' ? '/herbert' : '/profil';
     robots = 'noindex,nofollow';
   } else if (route.page === 'histoire') {
     if (story && !story.isHidden && !storyNotFound) {

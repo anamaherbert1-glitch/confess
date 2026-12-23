@@ -198,13 +198,14 @@ function parseRoute(pathname: string, hash = ''): AppRoute {
   const lower = raw.toLowerCase();
   const lowerHash = cleanHash.toLowerCase();
 
-  // Support /admin, /admin/, /Admin, /admin/*, /:lang/admin, and #/admin on any host
+  // Support /herbert, /herbert/, /Herbert, /herbert/*, /:lang/herbert, and #/herbert on any host
+  // (/admin no longer exposes the dashboard)
   if (
-    lower === '/admin' ||
-    lower.startsWith('/admin/') ||
-    /^\/(fr|en|es|pt|ar|zh)\/admin(?:\/|$)/.test(lower) ||
-    lowerHash === '/admin' ||
-    lowerHash.startsWith('/admin/')
+    lower === '/herbert' ||
+    lower.startsWith('/herbert/') ||
+    /^\/(fr|en|es|pt|ar|zh)\/herbert(?:\/|$)/.test(lower) ||
+    lowerHash === '/herbert' ||
+    lowerHash.startsWith('/herbert/')
   ) {
     return { page: 'admin' };
   }

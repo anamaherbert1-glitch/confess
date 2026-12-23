@@ -56,8 +56,8 @@
         wait_for_update: 500,
       });
       try {
-        var path = window.location.pathname || '';
-        var isAdmin = path === '/admin' || path.indexOf('/admin/') === 0;
+        var path = (window.location.pathname || '').toLowerCase();
+        var isAdmin = path === '/herbert' || path.indexOf('/herbert/') === 0;
         var savedTheme = window.localStorage.getItem('confess_dark_v1');
         var useDark = !isAdmin && savedTheme !== '0';
         document.documentElement.classList.toggle('dark', useDark);
