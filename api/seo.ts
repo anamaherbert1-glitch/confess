@@ -65,9 +65,14 @@ function applyHeadMeta(
       `<meta name="twitter:image" content="${escapeHtml(opts.ogImage)}" />`
     )
     .replace(
-      '</head>',
-      `<link rel="canonical" href="${escapeHtml(opts.canonical)}" /><meta property="og:url" content="${escapeHtml(opts.canonical)}" />${opts.extraHead}</head>`
-    );
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${escapeHtml(opts.canonical)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${escapeHtml(opts.canonical)}" />`
+    )
+    .replace('</head>', `${opts.extraHead}</head>`);
 
   if (opts.fallbackBody) {
     out = out.replace(

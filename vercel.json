@@ -31,8 +31,40 @@
       "destination": "/api/seo?slug=:slug"
     },
     {
-      "source": "/((?!api/|assets/|src/assets/|.*\\..*).*)",
+      "source": "/:page(tendances|vocal|communaute|profil|regles|confidentialite|conditions|a-propos|contact)",
       "destination": "/index.html"
+    },
+    {
+      "source": "/:page(tendances|vocal|communaute|profil|regles|confidentialite|conditions|a-propos|contact)/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:secret(herbert|Herbert)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:secret(herbert|Herbert)/(.*)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:lang(fr|en|es|pt|ar|zh)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:lang(fr|en|es|pt|ar|zh)/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:lang(fr|en|es|pt|ar|zh)/:cat([a-z-]+)",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/:lang(fr|en|es|pt|ar|zh)/:cat([a-z-]+)/",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/((?!api/|assets/|src/assets/|.*\\..*).*)",
+      "destination": "/api/not-found"
     }
   ]
 }

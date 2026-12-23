@@ -92,18 +92,11 @@
             "name": "confess.",
             "url": "https://www.confess.website",
             "inLanguage": ["fr", "en", "es", "pt", "ar", "zh"],
-            "description": "Plateforme multilingue de confessions anonymes et d'histoires vraies en texte et vocal."
-          },
-          {
-            "@type": "WebApplication",
-            "name": "confess.",
-            "url": "https://www.confess.website",
-            "applicationCategory": "SocialNetworkingApplication",
-            "operatingSystem": "Web",
-            "offers": {
-              "@type": "Offer",
-              "price": "0",
-              "priceCurrency": "EUR"
+            "description": "Plateforme multilingue de confessions anonymes et d'histoires vraies en texte et vocal.",
+            "potentialAction": {
+              "@type": "SearchAction",
+              "target": "https://www.confess.website/?q={search_term_string}",
+              "query-input": "required name=search_term_string"
             }
           }
         ]
@@ -130,19 +123,96 @@
     </noscript>
   </head>
   <body class="bg-[#FFF9FB] text-[#0A0A0A] antialiased selection:bg-[#FF2E7A]/25 selection:text-white dark:bg-[#0B090D] dark:text-white">
-    <div id="root"></div>
+    <div id="root">
+      <div style="max-width:980px;margin:0 auto;padding:32px 20px 64px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65">
+        <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,0.08)">
+          <a href="/" style="font-size:24px;font-weight:800;text-decoration:none;color:inherit">confess<span style="color:#FF2E7A">.</span></a>
+          <nav aria-label="Navigation principale" style="display:flex;flex-wrap:wrap;gap:16px;font-size:14px;font-weight:600">
+            <a href="/tendances" style="color:inherit;text-decoration:none">Tendances</a>
+            <a href="/vocal" style="color:inherit;text-decoration:none">Vocal</a>
+            <a href="/communaute" style="color:inherit;text-decoration:none">Communauté</a>
+            <a href="/a-propos" style="color:inherit;text-decoration:none">À propos</a>
+            <a href="/contact" style="color:inherit;text-decoration:none">Contact</a>
+          </nav>
+        </header>
+        <main style="padding-top:28px">
+          <h1 style="font-size:34px;line-height:1.15;font-weight:800;margin:0 0 12px">confess. — Confessions anonymes et histoires vraies</h1>
+          <p style="font-size:16px;max-width:720px;margin:0 0 24px;opacity:0.86">
+            Bienvenue sur confess., un espace bienveillant et multilingue pour lire, écouter et partager des confessions anonymes et des histoires de vie authentiques, en texte ou en message vocal, sans inscription obligatoire et sans jugement.
+          </p>
+          <img
+            src="/og-default.jpg"
+            alt="confess. — plateforme communautaire de confessions anonymes et d'histoires vraies en texte et vocal"
+            width="1200"
+            height="630"
+            style="width:100%;max-width:760px;height:auto;border-radius:20px;display:block;margin:0 0 32px"
+          />
+          <section aria-labelledby="ssr-featured">
+            <h2 id="ssr-featured" style="font-size:22px;font-weight:800;margin:0 0 16px">Histoires anonymes à la une</h2>
+            <article style="margin:0 0 20px;padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.1)">
+              <h3 style="font-size:17px;margin:0 0 8px">La lettre cachée dans son vieux manteau</h3>
+              <p style="margin:0;font-size:14.5px;opacity:0.85">
+                En faisant le tri d'hiver chez mes parents, j'ai retrouvé le manteau que mon premier amour avait oublié chez moi il y a six ans. Dans la poche intérieure se trouvait une enveloppe avec mon prénom que je n'avais jamais vue. À l'intérieur, dix lignes sincères qui ont changé ma façon de voir ce chapitre passé.
+              </p>
+            </article>
+            <article style="margin:0 0 20px;padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.1)">
+              <h3 style="font-size:17px;margin:0 0 8px">J'ai adopté le mauvais chat pendant trois heures</h3>
+              <p style="margin:0;font-size:14.5px;opacity:0.85">
+                Persuadé d'avoir retrouvé mon chat tigré dans la rue, je lui ai offert une boîte entière de thon et une séance de brossage royale. À midi, mon vrai chat est descendu tranquillement de l'armoire où il dormait depuis la veille, pendant que l'invité repartait sereinement par la fenêtre.
+              </p>
+            </article>
+            <article style="margin:0 0 20px;padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.1)">
+              <h3 style="font-size:17px;margin:0 0 8px">J'ai remboursé ma dernière dette sans rien dire à personne</h3>
+              <p style="margin:0;font-size:14.5px;opacity:0.85">
+                Après six années à compter chaque euro et à renoncer aux sorties pour rembourser mes crédits, j'ai effectué mon tout dernier virement le mois dernier. Mon compte affichait douze euros, mais pour la première fois je ne devais plus rien à personne et j'ai dormi en paix.
+              </p>
+            </article>
+          </section>
+          <section aria-labelledby="ssr-categories" style="margin-top:28px">
+            <h2 id="ssr-categories" style="font-size:22px;font-weight:800;margin:0 0 12px">Explorez nos 8 rubriques thématiques</h2>
+            <p style="font-size:14.5px;max-width:740px;opacity:0.85;margin:0 0 12px">
+              Chaque histoire publiée est classée automatiquement par langue et par thème afin de vous proposer un fil personnalisé et apaisant. Découvrez des témoignages sincères dans nos catégories :
+              <a href="/fr/amour" style="color:#FF5E96">Amour</a>,
+              <a href="/fr/drole" style="color:#FF5E96">Drôle</a>,
+              <a href="/fr/triste" style="color:#FF5E96">Triste</a>,
+              <a href="/fr/famille" style="color:#FF5E96">Famille</a>,
+              <a href="/fr/argent" style="color:#FF5E96">Argent</a>,
+              <a href="/fr/nuit" style="color:#FF5E96">Nuit</a>,
+              <a href="/fr/secrets" style="color:#FF5E96">Secrets</a> et
+              <a href="/fr/travail" style="color:#FF5E96">Travail</a>.
+            </p>
+          </section>
+          <section aria-labelledby="ssr-how" style="margin-top:28px">
+            <h2 id="ssr-how" style="font-size:22px;font-weight:800;margin:0 0 12px">Anonymat, vocal et modération bienveillante</h2>
+            <p style="font-size:14.5px;max-width:740px;opacity:0.85;margin:0 0 12px">
+              confess. ne demande ni nom réel, ni adresse e-mail, ni création de compte. Vous pouvez publier une confession écrite ou enregistrer un vocal transformé pour préserver votre identité. Avant la mise en ligne, une modération automatique filtre les données personnelles (numéros de téléphone, e-mails, liens externes) et détecte les situations de détresse afin d'afficher des ressources d'aide vérifiées.
+            </p>
+            <p style="font-size:14.5px;max-width:740px;opacity:0.85;margin:0">
+              Disponible en six langues pour réunir une communauté internationale :
+              <a href="/fr" style="color:#FF5E96">Français</a>,
+              <a href="/en" style="color:#FF5E96">English</a>,
+              <a href="/es" style="color:#FF5E96">Español</a>,
+              <a href="/pt" style="color:#FF5E96">Português</a>,
+              <a href="/ar" style="color:#FF5E96">العربية</a> et
+              <a href="/zh" style="color:#FF5E96">中文</a>.
+            </p>
+          </section>
+        </main>
+        <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.08);font-size:13.5px;opacity:0.82">
+          <nav aria-label="Liens légaux" style="display:flex;flex-wrap:wrap;gap:16px">
+            <a href="/confidentialite" style="color:inherit">Politique de confidentialité</a>
+            <a href="/conditions" style="color:inherit">Conditions d'utilisation</a>
+            <a href="/regles" style="color:inherit">Règles de la communauté</a>
+            <a href="/a-propos" style="color:inherit">À propos</a>
+            <a href="/contact" style="color:inherit">Contact</a>
+          </nav>
+        </footer>
+      </div>
+    </div>
     <noscript>
-      <main style="max-width:960px;margin:0 auto;padding:48px 20px;font-family:system-ui,-apple-system,sans-serif;line-height:1.6">
-        <h1>confess. — Confessions anonymes et histoires de vie</h1>
-        <p>confess. est une plateforme communautaire multilingue où chacun peut lire, écouter et partager des confessions et histoires vraies 100% anonymement, en texte ou en audio, sans inscription obligatoire.</p>
-        <p>Nos contenus couvrent l’amour, la famille, l’humour, les secrets, le travail, l’argent et les histoires de nuit, avec une modération automatique et humaine stricte pour protéger la vie privée et la sécurité de tous.</p>
-        <nav aria-label="Navigation principale">
-          <a href="/">Accueil</a> · <a href="/tendances">Tendances</a> · <a href="/vocal">Vocal</a> · <a href="/communaute">Communauté</a> · <a href="/fr">FR</a> · <a href="/en">EN</a> · <a href="/es">ES</a> · <a href="/pt">PT</a> · <a href="/ar">AR</a> · <a href="/zh">ZH</a>
-        </nav>
-        <nav aria-label="Informations légales" style="margin-top:16px">
-          <a href="/confidentialite">Politique de confidentialité</a> · <a href="/conditions">Conditions d’utilisation</a> · <a href="/regles">Règles de la communauté</a> · <a href="/a-propos">À propos</a> · <a href="/contact">Contact</a>
-        </nav>
-      </main>
+      <p style="max-width:980px;margin:0 auto;padding:12px 20px;font-family:system-ui,sans-serif;font-size:13px">
+        Activez JavaScript pour réagir aux histoires, écouter les confessions vocales et publier anonymement sur confess.
+      </p>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
