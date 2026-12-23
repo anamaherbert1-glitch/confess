@@ -21,8 +21,9 @@ import { INITIAL_STORIES } from './data/stories';
 import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
 import {
   checkIsUserBanned,
-  touchPresenceSession,
+  markUserOffline,
   trackAnalyticsEvent,
+  updateUserPresence,
 } from './services/adminService';
 import {
   DEFAULT_SITE_CONFIG,
@@ -302,9 +303,10 @@ export default function App() {
   const tasteSyncTimerRef = useRef<number | null>(null);
   const [darkMode, setDarkMode] = useState<boolean>(() => {
     try {
-      return localStorage.getItem(STORAGE_THEME_KEY) === '1';
+      const saved = localStorage.getItem(STORAGE_THEME_KEY);
+      return saved === null ? true : saved === '1';
     } catch {
-      return false;
+      return true;
     }
   });
 
@@ -484,20 +486,82 @@ export default function App() {
     return () => unsub();
   }, []);
 
-  // Throttled presence heartbeat for real online/listening counts in /admin
+  // Real-time presence/{uid} heartbeat: every 20s while visible, pauses if hidden >60s, sets online:false on leave
   const isOnboardingActive =
     route.page !== 'admin' && !isLegalPage(route.page) && !userTaste.onboardingCompleted;
 
+  const currentPageLabel = useMemo(() => {
+    if (route.page === 'home') return 'feed';
+    if (route.page === 'histoire') return 'story';
+    if (route.page === 'profil') return 'profile';
+    if (route.page === 'tendances') return 'trending';
+    if (route.page === 'vocal') return 'vocal';
+    if (route.page === 'communaute') return 'community';
+    if (route.page === 'admin') return 'admin';
+    return route.page;
+  }, [route.page]);
+
   useEffect(() => {
-    if (!authReady || !authUser || isOnboardingActive || route.page === 'admin') return;
+    if (!authReady || !authUser) return;
     const activeLang: LanguageCode = selectedLang === 'ALL' ? 'FR' : selectedLang;
     const mode: 'reading' | 'listening' = isAudioPlaying ? 'listening' : 'reading';
-    void touchPresenceSession(mode, activeLang);
-    const id = window.setInterval(() => {
-      void touchPresenceSession(mode, activeLang);
-    }, 120000);
-    return () => window.clearInterval(id);
-  }, [authReady, authUser, isOnboardingActive, route.page, isAudioPlaying, selectedLang]);
+    const displayName =
+      profile.pseudo.trim() ||
+      (!authUser.isAnonymous && authUser.displayName ? authUser.displayName : 'Anonyme');
+
+    let hiddenSinceMs: number | null =
+      typeof document !== 'undefined' && document.hidden ? Date.now() : null;
+
+    const sendPresence = (online: boolean) => {
+      void updateUserPresence({
+        displayName,
+        language: activeLang,
+        currentPage: currentPageLabel,
+        mode,
+        online,
+      });
+    };
+
+    if (typeof document === 'undefined' || !document.hidden) {
+      sendPresence(true);
+    }
+
+    const intervalId = window.setInterval(() => {
+      if (document.hidden) {
+        if (hiddenSinceMs === null) hiddenSinceMs = Date.now();
+        // Do not write to Firestore if tab has been hidden for more than 60s
+        if (Date.now() - hiddenSinceMs > 60_000) return;
+        return;
+      }
+      hiddenSinceMs = null;
+      sendPresence(true);
+    }, 20_000);
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        hiddenSinceMs = Date.now();
+        sendPresence(false);
+      } else {
+        hiddenSinceMs = null;
+        sendPresence(true);
+      }
+    };
+
+    const handleBeforeUnload = () => {
+      sendPresence(false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pagehide', handleBeforeUnload);
+
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pagehide', handleBeforeUnload);
+    };
+  }, [authReady, authUser, currentPageLabel, isAudioPlaying, selectedLang, profile.pseudo]);
 
   // Subscribe to cookie consent changes & sync Google Consent Mode v2
   useEffect(() => {
@@ -604,12 +668,19 @@ export default function App() {
   const handleSignOut = useCallback(async () => {
     try {
       setAdminAuthError(null);
+      if (auth.currentUser) {
+        await markUserOffline(
+          selectedLang === 'ALL' ? 'FR' : selectedLang,
+          currentPageLabel,
+          profile.pseudo.trim() || undefined
+        );
+      }
       await signOut(auth);
       pushToast('Déconnecté', 'Retour en mode anonyme', 'dark');
     } catch (err) {
       console.error('Sign-out error:', err);
     }
-  }, [pushToast]);
+  }, [pushToast, selectedLang, currentPageLabel, profile.pseudo]);
 
   // ── 2. Single real-time Firestore feed listener (skipped behind onboarding & /admin) ──
   const shouldLoadFeed = !isOnboardingActive && route.page !== 'admin';
@@ -820,17 +891,39 @@ export default function App() {
 
   // Audio helpers
   const audioStories = useMemo(() => visibleStories.filter((s) => s.isAudio), [visibleStories]);
-  const activeStory = useMemo(
-    () => stories.find((s) => s.id === activeAudioId) || null,
-    [stories, activeAudioId]
-  );
   const featuredStory = useMemo(() => {
-    if (siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId) {
-      const pinned = visibleStories.find((s) => s.id === siteConfig.heroStoryId);
-      if (pinned) return pinned;
+    const base =
+      siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId
+        ? visibleStories.find((s) => s.id === siteConfig.heroStoryId) ||
+          audioStories[0] ||
+          visibleStories[0] ||
+          INITIAL_STORIES[4]
+        : audioStories[0] || visibleStories[0] || INITIAL_STORIES[4];
+
+    if (siteConfig.heroAudioUrl && siteConfig.heroAudioUrl.startsWith('https://')) {
+      return {
+        ...base,
+        isAudio: true,
+        audioUrl: siteConfig.heroAudioUrl,
+        audioDurationSec: siteConfig.heroAudioDurationSec || base.audioDurationSec || 47,
+        title: siteConfig.heroAudioTitle.trim() ? siteConfig.heroAudioTitle.trim() : base.title,
+      };
     }
-    return audioStories[0] || visibleStories[0] || INITIAL_STORIES[4];
-  }, [siteConfig.heroMode, siteConfig.heroStoryId, visibleStories, audioStories]);
+    return base;
+  }, [
+    siteConfig.heroMode,
+    siteConfig.heroStoryId,
+    siteConfig.heroAudioUrl,
+    siteConfig.heroAudioTitle,
+    siteConfig.heroAudioDurationSec,
+    visibleStories,
+    audioStories,
+  ]);
+  const activeStory = useMemo(() => {
+    if (!activeAudioId) return null;
+    if (featuredStory && activeAudioId === featuredStory.id) return featuredStory;
+    return stories.find((s) => s.id === activeAudioId) || null;
+  }, [stories, activeAudioId, featuredStory]);
   const activeDuration = activeStory?.audioDurationSec || 40;
 
   const trackView = useCallback((story: Story) => {

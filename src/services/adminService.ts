@@ -109,9 +109,69 @@ export interface AdminLogItem {
   createdAtMs: number;
 }
 
+export const PRESENCE_ONLINE_WINDOW_MS = 60 * 1000;
+export const PRESENCE_MAX_DISPLAY_AGE_MS = 24 * 60 * 60 * 1000;
+
+export interface PresenceUserItem {
+  uid: string;
+  isAnonymous: boolean;
+  displayName: string;
+  language: string;
+  currentPage: string;
+  lastSeenMs: number;
+  lastSeenLabel: string;
+  online: boolean;
+  mode: 'reading' | 'listening';
+}
+
 export interface PresenceSnapshot {
   onlineCount: number;
+  anonCount: number;
+  registeredCount: number;
   listeningCount: number;
+  onlineUsers: PresenceUserItem[];
+}
+
+export function computePresenceSnapshot(
+  items: PresenceUserItem[],
+  nowMs = Date.now()
+): PresenceSnapshot {
+  // Strictly deduplicate by uid, keeping the newest document
+  const byUid = new Map<string, PresenceUserItem>();
+  for (const item of items) {
+    if (!item.uid || item.lastSeenMs <= 0) continue;
+    if (nowMs - item.lastSeenMs > PRESENCE_MAX_DISPLAY_AGE_MS) continue;
+    const prev = byUid.get(item.uid);
+    if (!prev || item.lastSeenMs >= prev.lastSeenMs) {
+      byUid.set(item.uid, item);
+    }
+  }
+
+  const onlineUsers: PresenceUserItem[] = [];
+  let anonCount = 0;
+  let registeredCount = 0;
+  let listeningCount = 0;
+
+  byUid.forEach((user) => {
+    const isFreshOnline = user.online && nowMs - user.lastSeenMs < PRESENCE_ONLINE_WINDOW_MS;
+    if (!isFreshOnline) return;
+    onlineUsers.push({
+      ...user,
+      lastSeenLabel: formatRelativeTimeFR(new Date(user.lastSeenMs)),
+    });
+    if (user.isAnonymous) anonCount += 1;
+    else registeredCount += 1;
+    if (user.mode === 'listening') listeningCount += 1;
+  });
+
+  onlineUsers.sort((a, b) => b.lastSeenMs - a.lastSeenMs);
+  return {
+    onlineCount: onlineUsers.length,
+    anonCount,
+    registeredCount,
+    listeningCount,
+    onlineUsers,
+  };
 }
 
 // ── Public helpers: Contact, Ban check, Presence, Analytics ─────────────────
@@ -140,36 +200,54 @@ export async function checkIsUserBanned(uid: string): Promise<boolean> {
   }
 }
 
-const SESSION_KEY = 'confess_presence_session_v1';
-function getOrCreateSessionId(): string {
+export interface PresenceWriteInput {
+  displayName?: string;
+  language: LanguageCode;
+  currentPage: string;
+  mode?: 'reading' | 'listening';
+  online: boolean;
+}
+
+/** Write presence/{uid} for the currently authenticated user (never creates an anonymous account). */
+export async function updateUserPresence(input: PresenceWriteInput): Promise<void> {
+  const user = auth.currentUser;
+  if (!user?.uid) return;
+  const displayName = (input.displayName || user.displayName || (user.isAnonymous ? 'Anonyme' : 'Utilisateur'))
+    .trim()
+    .slice(0, 64) || 'Anonyme';
+  const currentPage = (input.currentPage || 'feed').trim().slice(0, 64) || 'feed';
   try {
-    const existing = sessionStorage.getItem(SESSION_KEY);
-    if (existing && /^[a-zA-Z0-9_-]{4,64}$/.test(existing)) return existing;
-    const next = `s_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
-    sessionStorage.setItem(SESSION_KEY, next);
-    return next;
+    await setDoc(
+      doc(db, PRESENCE_COLLECTION, user.uid),
+      {
+        uid: user.uid,
+        isAnonymous: Boolean(user.isAnonymous),
+        displayName,
+        language: input.language,
+        currentPage,
+        mode: input.mode === 'listening' ? 'listening' : 'reading',
+        online: Boolean(input.online),
+        lastSeen: serverTimestamp(),
+      },
+      { merge: true }
+    );
   } catch {
-    return `s_${Date.now().toString(36)}`;
+    // Non-blocking heartbeat: never loop or throw into UI
   }
 }
 
-export async function touchPresenceSession(
-  mode: 'reading' | 'listening',
-  lang: LanguageCode
+export async function markUserOffline(
+  language: LanguageCode = 'FR',
+  currentPage = 'feed',
+  displayName?: string
 ): Promise<void> {
-  const uid = auth.currentUser?.uid;
-  if (!uid) return;
-  const sessionId = getOrCreateSessionId();
-  try {
-    await setDoc(doc(db, PRESENCE_COLLECTION, sessionId), {
-      userId: uid,
-      mode,
-      lang,
-      updatedAt: serverTimestamp(),
-    });
-  } catch {
-    // Non-blocking heartbeat
-  }
+  await updateUserPresence({
+    displayName,
+    language,
+    currentPage,
+    mode: 'reading',
+    online: false,
+  });
 }
 
 export function getTodayDateKey(): string {
@@ -428,25 +506,33 @@ export function subscribeAdminContactMessages(
 }
 
 export function subscribeAdminPresence(
-  onUpdate: (presence: PresenceSnapshot) => void,
+  onUpdate: (presence: PresenceSnapshot, rawItems: PresenceUserItem[]) => void,
   onError?: (err: Error) => void
 ): () => void {
   return onSnapshot(
     collection(db, PRESENCE_COLLECTION),
     (snap) => {
-      const cutoff = Date.now() - 5 * 60 * 1000;
-      let onlineCount = 0;
-      let listeningCount = 0;
+      const now = Date.now();
+      const rawItems: PresenceUserItem[] = [];
       snap.docs.forEach((d) => {
         const data = d.data();
-        const ts = data.updatedAt as Timestamp | undefined;
-        const ms = ts?.toDate ? ts.toDate().getTime() : 0;
-        if (ms >= cutoff) {
-          onlineCount += 1;
-          if (data.mode === 'listening') listeningCount += 1;
-        }
+        const ts = (data.lastSeen || data.updatedAt) as Timestamp | undefined;
+        const lastSeenMs = ts?.toDate ? ts.toDate().getTime() : 0;
+        if (lastSeenMs <= 0 || now - lastSeenMs > PRESENCE_MAX_DISPLAY_AGE_MS) return;
+        const uid = String(data.uid || data.userId || d.id);
+        rawItems.push({
+          uid,
+          isAnonymous: typeof data.isAnonymous === 'boolean' ? data.isAnonymous : true,
+          displayName: String(data.displayName || 'Anonyme').slice(0, 64),
+          language: String(data.language || data.lang || 'FR'),
+          currentPage: String(data.currentPage || 'feed'),
+          lastSeenMs,
+          lastSeenLabel: formatRelativeTimeFR(new Date(lastSeenMs)),
+          online: data.online === true,
+          mode: data.mode === 'listening' ? 'listening' : 'reading',
+        });
       });
-      onUpdate({ onlineCount, listeningCount });
+      onUpdate(computePresenceSnapshot(rawItems, now), rawItems);
     },
     (error) => {
       console.error('Admin presence live listener error:', error);

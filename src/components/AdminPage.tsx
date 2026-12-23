@@ -50,6 +50,8 @@ import {
   ContactMessageItem,
   logAdminAction,
   PresenceSnapshot,
+  PresenceUserItem,
+  computePresenceSnapshot,
   ReportStatus,
   subscribeAdminAnalyticsDaily,
   subscribeAdminBannedUsers,
@@ -71,6 +73,7 @@ import {
   adminSetStoryHidden,
   adminSubscribeAllStories,
   deleteCommentInFirestore,
+  uploadStoryAudio,
 } from '../services/storiesService';
 import {
   ALL_LANGUAGES,
@@ -175,7 +178,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [rawUsers, setRawUsers] = useState<Omit<AdminUserSummary, 'isBanned'>[]>([]);
   const [bannedUsers, setBannedUsers] = useState<BannedUserItem[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsDailyDoc[]>([]);
-  const [presence, setPresence] = useState<PresenceSnapshot>({ onlineCount: 0, listeningCount: 0 });
+  const [rawPresence, setRawPresence] = useState<PresenceUserItem[]>([]);
+  const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
+  const [uploadingHeroAudio, setUploadingHeroAudio] = useState(false);
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [config, setConfig] = useState<SiteConfig>(siteConfig || DEFAULT_SITE_CONFIG);
   const [forbiddenDraft, setForbiddenDraft] = useState<string>(
@@ -296,8 +301,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         (err) => markErr('contactMessages', err)
       ),
       subscribeAdminPresence(
-        (snap) => {
-          setPresence(snap);
+        (_snap, rawItems) => {
+          setRawPresence(rawItems);
+          setPresenceNowMs(Date.now());
           markOk('presence');
         },
         (err) => markErr('presence', err)
@@ -320,7 +326,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       ),
     ];
 
+    // Re-evaluate online/offline cutoff every 10s so stale sessions drop to 0 within 60s
+    const presenceTicker = window.setInterval(() => {
+      setPresenceNowMs(Date.now());
+    }, 10_000);
+
     return () => {
+      window.clearInterval(presenceTicker);
       unsubscribers.forEach((unsub) => {
         try {
           unsub();
@@ -330,6 +342,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       });
     };
   }, [authReady, isVerifiedAdmin]);
+
+  // Real-time deduplicated presence snapshot (online = true && lastSeen < 60s, ignores >24h docs)
+  const presence: PresenceSnapshot = useMemo(
+    () => computePresenceSnapshot(rawPresence, presenceNowMs),
+    [rawPresence, presenceNowMs]
+  );
 
   // Merge live bannedUsers set into live users list without duplicating listeners
   const users = useMemo(() => {
@@ -1062,7 +1080,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 {activeTab === 'logs' && 'Journal d’audit'}
               </h1>
               <p className="text-[13px] text-[#7A6B73]">
-                Données réelles Firestore · {presence.onlineCount} en ligne ({presence.listeningCount} en écoute)
+                En ligne maintenant : <strong className="text-[#0A0A0A]">{presence.onlineCount}</strong> ({presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''} · {presence.listeningCount} en écoute)
               </p>
             </div>
           </div>
@@ -1152,18 +1170,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
               <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
                 <div className="flex items-center justify-between">
-                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#FFF0F6] text-[#FF2E7A]">
+                  <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#E8FAF2] text-[#0C7A4D]">
                     <Users className="h-4.5 w-4.5" />
                   </span>
                   <span className="rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-bold text-[#0C7A4D]">
-                    {kpis.onboardingDone} onboardés
+                    {presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''}
                   </span>
                 </div>
                 <p className="mt-4 font-display text-[32px] font-extrabold leading-none tabular-nums">
-                  {kpis.active24h} / {kpis.active7d} / {kpis.active30d}
+                  {presence.onlineCount}
                 </p>
                 <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73]">
-                  Actifs 24h / 7j / 30j
+                  En ligne maintenant · {kpis.active24h}/{kpis.active7d}/{kpis.active30d} (24h/7j/30j)
                 </p>
               </div>
 
@@ -1183,6 +1201,74 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   Signalements en attente · {kpis.hiddenStories} cachées
                 </p>
               </div>
+            </div>
+
+            {/* Live Online Users Panel (presence/{uid}, <60s) */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                    Utilisateurs en ligne en direct ({presence.onlineCount})
+                  </h2>
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0C7A4D]">
+                    <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
+                    {presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''}
+                  </span>
+                </div>
+                <span className="text-[11.5px] text-[#7A6B73]">
+                  Actifs &lt; 60 s · mis à jour automatiquement
+                </span>
+              </div>
+              {presence.onlineUsers.length === 0 ? (
+                <p className="py-4 text-center text-[13.5px] text-[#7A6B73]">
+                  0 utilisateur en ligne pour le moment.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[540px] text-left text-[13px]">
+                    <thead>
+                      <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
+                        <th className="pb-2 pr-3">Utilisateur</th>
+                        <th className="pb-2 pr-3">Type</th>
+                        <th className="pb-2 pr-3">Langue</th>
+                        <th className="pb-2 pr-3">Page actuelle</th>
+                        <th className="pb-2 text-right">Dernière activité</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#F6ECF1]">
+                      {presence.onlineUsers.map((u) => (
+                        <tr key={u.uid}>
+                          <td className="py-2.5 pr-3">
+                            <p className="font-bold text-[#0A0A0A]">{u.displayName || 'Anonyme'}</p>
+                            <p className="font-mono text-[10.5px] text-[#8A7B83]">{u.uid.slice(0, 12)}…</p>
+                          </td>
+                          <td className="py-2.5 pr-3">
+                            <span
+                              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
+                                u.isAnonymous
+                                  ? 'bg-[#FAF2F6] text-[#5C5157]'
+                                  : 'bg-[#FFEAF2] text-[#D8155E]'
+                              }`}
+                            >
+                              {u.isAnonymous ? 'Anonyme' : 'Inscrit'}
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-3 font-semibold text-[#4E4449]">{u.language}</td>
+                          <td className="py-2.5 pr-3">
+                            <span className="rounded-full bg-[#FFF8FB] px-2.5 py-0.5 text-[11px] font-semibold text-[#0A0A0A]">
+                              {u.currentPage}
+                              {u.mode === 'listening' ? ' · 🎧' : ''}
+                            </span>
+                          </td>
+                          <td className="py-2.5 text-right text-[12px] text-[#6B5F66]">
+                            {u.lastSeenLabel}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </div>
 
             {/* Chart + Breakdowns Row */}
@@ -2227,6 +2313,155 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     ))}
                   </select>
                 </label>
+
+                {/* Custom Audio Picker for the Hero Pinned Card */}
+                <div className="rounded-[16px] border border-[#F3E4EC] bg-[#FFF9FB] p-4 sm:col-span-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="flex items-center gap-1.5 text-[13px] font-bold text-[#0A0A0A]">
+                      <Mic className="h-4 w-4 text-[#FF2E7A]" />
+                      Audio personnalisé pour la carte épinglée (Hero)
+                    </p>
+                    {config.heroAudioUrl && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setConfig((c) => ({
+                            ...c,
+                            heroAudioUrl: '',
+                            heroAudioTitle: '',
+                            heroAudioDurationSec: 0,
+                          }))
+                        }
+                        className="text-[11.5px] font-bold text-[#C81255] hover:underline"
+                      >
+                        Retirer l’audio personnalisé
+                      </button>
+                    )}
+                  </div>
+                  <p className="mt-1 text-[11.5px] text-[#7A6B73]">
+                    Choisis l’audio d’une confession existante, importe un fichier audio (MP3, M4A, WebM, OGG) ou colle un lien HTTPS direct.
+                  </p>
+
+                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block text-[12px] font-bold">
+                      Choisir depuis les vocaux existants
+                      <select
+                        value=""
+                        onChange={(e) => {
+                          const picked = stories.find((s) => s.id === e.target.value);
+                          const pickedAudioUrl = picked?.audioUrl;
+                          if (!picked || !pickedAudioUrl) return;
+                          setConfig((c) => ({
+                            ...c,
+                            heroAudioUrl: pickedAudioUrl,
+                            heroAudioTitle: picked.title,
+                            heroAudioDurationSec: picked.audioDurationSec || 47,
+                          }));
+                        }}
+                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-normal"
+                      >
+                        <option value="">— Sélectionner un vocal —</option>
+                        {stories
+                          .filter((s) => s.isAudio && Boolean(s.audioUrl))
+                          .map((s) => (
+                            <option key={s.id} value={s.id}>
+                              🎤 {s.title} ({formatDuration(s.audioDurationSec || 0)})
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+
+                    <label className="block text-[12px] font-bold">
+                      Importer un fichier audio (Firebase Storage)
+                      <input
+                        type="file"
+                        accept="audio/*"
+                        disabled={uploadingHeroAudio}
+                        onChange={async (e) => {
+                          const file = e.target.files?.[0];
+                          if (!file) return;
+                          setUploadingHeroAudio(true);
+                          try {
+                            const url = await uploadStoryAudio(`hero_${Date.now()}`, file, 10);
+                            const objectUrl = URL.createObjectURL(file);
+                            const probe = new Audio(objectUrl);
+                            const duration = await new Promise<number>((resolve) => {
+                              probe.onloadedmetadata = () => {
+                                URL.revokeObjectURL(objectUrl);
+                                resolve(Number.isFinite(probe.duration) ? Math.min(600, Math.round(probe.duration)) : 45);
+                              };
+                              probe.onerror = () => {
+                                URL.revokeObjectURL(objectUrl);
+                                resolve(45);
+                              };
+                            });
+                            setConfig((c) => ({
+                              ...c,
+                              heroAudioUrl: url,
+                              heroAudioTitle: c.heroAudioTitle || file.name.replace(/\.[^.]+$/, '').slice(0, 80),
+                              heroAudioDurationSec: duration,
+                            }));
+                            onNotify('Audio importé', 'Pense à enregistrer les paramètres.', 'success');
+                          } catch (err) {
+                            console.error('Hero audio upload error:', err);
+                            onNotify('Échec import audio', err instanceof Error ? err.message : undefined, 'dark');
+                          } finally {
+                            setUploadingHeroAudio(false);
+                            e.target.value = '';
+                          }
+                        }}
+                        className="mt-1 block w-full cursor-pointer rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-1.5 text-[12px] font-normal file:mr-2.5 file:rounded-full file:border-0 file:bg-[#FFEAF2] file:px-3 file:py-1 file:text-[11px] file:font-bold file:text-[#D8155E]"
+                      />
+                    </label>
+
+                    <label className="block text-[12px] font-bold sm:col-span-2">
+                      URL audio HTTPS active
+                      <input
+                        type="url"
+                        value={config.heroAudioUrl}
+                        onChange={(e) => setConfig((c) => ({ ...c, heroAudioUrl: e.target.value }))}
+                        placeholder="https://firebasestorage.googleapis.com/..."
+                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-mono text-[11.5px] font-normal"
+                      />
+                    </label>
+
+                    <label className="block text-[12px] font-bold">
+                      Titre affiché (optionnel)
+                      <input
+                        type="text"
+                        value={config.heroAudioTitle}
+                        onChange={(e) => setConfig((c) => ({ ...c, heroAudioTitle: e.target.value }))}
+                        placeholder="Laisse vide pour garder le titre de l'histoire"
+                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-normal"
+                      />
+                    </label>
+
+                    <label className="block text-[12px] font-bold">
+                      Durée (secondes)
+                      <input
+                        type="number"
+                        min={0}
+                        max={600}
+                        value={config.heroAudioDurationSec}
+                        onChange={(e) =>
+                          setConfig((c) => ({
+                            ...c,
+                            heroAudioDurationSec: Math.max(0, Math.min(600, Number(e.target.value) || 0)),
+                          }))
+                        }
+                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-normal"
+                      />
+                    </label>
+                  </div>
+                  {uploadingHeroAudio && (
+                    <p className="mt-2 text-[12px] font-semibold text-[#D8155E]">
+                      Import de l’audio en cours...
+                    </p>
+                  )}
+                  {config.heroAudioUrl && (
+                    <audio controls src={config.heroAudioUrl} className="mt-3 h-9 w-full" preload="none" />
+                  )}
+                </div>
 
                 <label className="flex items-center gap-2.5 text-[13px] font-bold sm:col-span-2">
                   <input

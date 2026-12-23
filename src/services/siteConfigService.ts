@@ -8,6 +8,9 @@ export const SITE_CONFIG_DOC = 'global';
 export interface SiteConfig {
   heroMode: 'auto' | 'pinned';
   heroStoryId: string;
+  heroAudioUrl: string;
+  heroAudioTitle: string;
+  heroAudioDurationSec: number;
   announcementEnabled: boolean;
   announcementText: string;
   announcementLink: string;
@@ -39,6 +42,9 @@ export interface SiteConfig {
 export const DEFAULT_SITE_CONFIG: SiteConfig = {
   heroMode: 'auto',
   heroStoryId: '',
+  heroAudioUrl: '',
+  heroAudioTitle: '',
+  heroAudioDurationSec: 0,
   announcementEnabled: false,
   announcementText: '',
   announcementLink: '',
@@ -89,6 +95,12 @@ export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfi
   return {
     heroMode: raw.heroMode === 'pinned' ? 'pinned' : 'auto',
     heroStoryId: typeof raw.heroStoryId === 'string' ? raw.heroStoryId.slice(0, 128) : '',
+    heroAudioUrl:
+      typeof raw.heroAudioUrl === 'string' && (raw.heroAudioUrl === '' || raw.heroAudioUrl.startsWith('https://'))
+        ? raw.heroAudioUrl.trim().slice(0, 1200)
+        : '',
+    heroAudioTitle: typeof raw.heroAudioTitle === 'string' ? raw.heroAudioTitle.trim().slice(0, 160) : '',
+    heroAudioDurationSec: clampInt(raw.heroAudioDurationSec, 0, 0, 600),
     announcementEnabled: Boolean(raw.announcementEnabled),
     announcementText:
       typeof raw.announcementText === 'string' ? raw.announcementText.slice(0, 240) : '',

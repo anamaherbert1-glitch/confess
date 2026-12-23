@@ -305,7 +305,8 @@ service cloud.firestore {
     function isValidSiteConfig(data) {
       return data.keys().hasAll(['updatedAt'])
         && data.keys().hasOnly([
-          'heroMode', 'heroStoryId', 'announcementEnabled', 'announcementText',
+          'heroMode', 'heroStoryId', 'heroAudioUrl', 'heroAudioTitle', 'heroAudioDurationSec',
+          'announcementEnabled', 'announcementText',
           'announcementLink', 'maintenancePublish', 'maintenanceMessage', 'forbiddenWords',
           'autoHideThreshold', 'maxAudioDurationSec', 'maxTextLength', 'adFeedFrequency',
           'adsEnabled', 'adsensePubId', 'adsenseSlotFeed', 'adsenseSlotSidebar', 'adsTxt',
@@ -316,6 +317,9 @@ service cloud.firestore {
         ])
         && (!('heroMode' in data) || data.heroMode in ['auto', 'pinned'])
         && (!('heroStoryId' in data) || (data.heroStoryId is string && data.heroStoryId.size() <= 128))
+        && (!('heroAudioUrl' in data) || (data.heroAudioUrl is string && data.heroAudioUrl.size() <= 1200 && (data.heroAudioUrl == '' || data.heroAudioUrl.matches('^https://.*'))))
+        && (!('heroAudioTitle' in data) || (data.heroAudioTitle is string && data.heroAudioTitle.size() <= 160))
+        && (!('heroAudioDurationSec' in data) || (data.heroAudioDurationSec is number && data.heroAudioDurationSec >= 0 && data.heroAudioDurationSec <= 600))
         && (!('announcementEnabled' in data) || data.announcementEnabled is bool)
         && (!('announcementText' in data) || (data.announcementText is string && data.announcementText.size() <= 240))
         && (!('announcementLink' in data) || (data.announcementLink is string && data.announcementLink.size() <= 300))
@@ -372,13 +376,17 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
-    function isValidPresence(data) {
-      return data.keys().hasAll(['userId', 'mode', 'lang', 'updatedAt'])
-        && data.keys().hasOnly(['userId', 'mode', 'lang', 'updatedAt'])
-        && data.userId == request.auth.uid && isValidId(data.userId)
-        && data.mode in ['reading', 'listening']
-        && isValidLang(data.lang)
-        && data.updatedAt == request.time;
+    function isValidPresence(data, docUid) {
+      return data.keys().hasAll(['uid', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online'])
+        && data.keys().hasOnly(['uid', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online', 'mode'])
+        && data.uid == request.auth.uid && data.uid == docUid && isValidId(docUid)
+        && data.isAnonymous is bool
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
+        && isValidLang(data.language)
+        && data.currentPage is string && data.currentPage.size() >= 1 && data.currentPage.size() <= 64
+        && data.online is bool
+        && (!('mode' in data) || data.mode in ['reading', 'listening'])
+        && data.lastSeen == request.time;
     }
 
     function isValidAnalyticsMap(m, allowedKeys) {
@@ -527,11 +535,12 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // ─── Presence Heartbeats (protected: owner write, admin list) ─────────
-    match /presence/{sessionId} {
-      allow get, delete: if isValidId(sessionId) && (isOwner(existing().userId) || isAdmin());
+    // ─── Presence Heartbeats (owner writes presence/{uid}, admin reads all) ─
+    match /presence/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
       allow list: if isAdmin();
-      allow create, update: if isSignedIn() && isValidId(sessionId) && isValidPresence(incoming());
+      allow create, update: if isSignedIn() && isOwner(uid) && isValidId(uid) && isValidPresence(incoming(), uid);
+      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
     }
 
     // ─── Daily Internal Analytics (admin read, controlled +1 writes) ──────

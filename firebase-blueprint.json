@@ -117,6 +117,9 @@
       "properties": {
         "heroMode": { "type": "string", "enum": ["auto", "pinned"] },
         "heroStoryId": { "type": "string", "maxLength": 128 },
+        "heroAudioUrl": { "type": "string", "maxLength": 1200 },
+        "heroAudioTitle": { "type": "string", "maxLength": 160 },
+        "heroAudioDurationSec": { "type": "number", "minimum": 0, "maximum": 600 },
         "announcementEnabled": { "type": "boolean" },
         "announcementText": { "type": "string", "maxLength": 240 },
         "announcementLink": { "type": "string", "maxLength": 300 },
@@ -175,15 +178,19 @@
     },
     "PresenceSession": {
       "title": "PresenceSession",
-      "description": "Lightweight active session heartbeat for real online/listening presence counts.",
+      "description": "Real-time presence document presence/{uid}; owner writes, admin reads all.",
       "type": "object",
       "properties": {
-        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "isAnonymous": { "type": "boolean" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "language": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "currentPage": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "online": { "type": "boolean" },
         "mode": { "type": "string", "enum": ["reading", "listening"] },
-        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
-        "updatedAt": { "type": "string", "format": "date-time" }
+        "lastSeen": { "type": "string", "format": "date-time" }
       },
-      "required": ["userId", "mode", "lang", "updatedAt"]
+      "required": ["uid", "isAnonymous", "displayName", "language", "currentPage", "online", "lastSeen"]
     },
     "AnalyticsDaily": {
       "title": "AnalyticsDaily",

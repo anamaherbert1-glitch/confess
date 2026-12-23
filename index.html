@@ -8,8 +8,18 @@
       name="description"
       content="Lis et écoute des confessions anonymes et histoires vraies en texte et vocal. Amour, famille, secrets, humour — sans inscription et sans jugement."
     />
-    <meta name="theme-color" content="#FF2E7A" />
-    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#0B090D" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />
+    <meta name="author" content="confess." />
+    <meta name="application-name" content="confess." />
+    <link rel="canonical" href="https://confess-l-flame.vercel.app/" />
+    <link rel="alternate" hreflang="fr" href="https://confess-l-flame.vercel.app/fr" />
+    <link rel="alternate" hreflang="en" href="https://confess-l-flame.vercel.app/en" />
+    <link rel="alternate" hreflang="es" href="https://confess-l-flame.vercel.app/es" />
+    <link rel="alternate" hreflang="pt" href="https://confess-l-flame.vercel.app/pt" />
+    <link rel="alternate" hreflang="ar" href="https://confess-l-flame.vercel.app/ar" />
+    <link rel="alternate" hreflang="zh" href="https://confess-l-flame.vercel.app/zh" />
+    <link rel="alternate" hreflang="x-default" href="https://confess-l-flame.vercel.app/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -45,6 +55,47 @@
         analytics_storage: 'denied',
         wait_for_update: 500,
       });
+      try {
+        var path = window.location.pathname || '';
+        var isAdmin = path === '/admin' || path.indexOf('/admin/') === 0;
+        var savedTheme = window.localStorage.getItem('confess_dark_v1');
+        var useDark = !isAdmin && savedTheme !== '0';
+        document.documentElement.classList.toggle('dark', useDark);
+      } catch (e) {
+        document.documentElement.classList.add('dark');
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "confess.",
+            "url": "https://confess-l-flame.vercel.app",
+            "logo": "https://confess-l-flame.vercel.app/pwa-512x512.png"
+          },
+          {
+            "@type": "WebSite",
+            "name": "confess.",
+            "url": "https://confess-l-flame.vercel.app",
+            "inLanguage": ["fr", "en", "es", "pt", "ar", "zh"],
+            "description": "Plateforme multilingue de confessions anonymes et d'histoires vraies en texte et vocal."
+          },
+          {
+            "@type": "WebApplication",
+            "name": "confess.",
+            "url": "https://confess-l-flame.vercel.app",
+            "applicationCategory": "SocialNetworkingApplication",
+            "operatingSystem": "Web",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "EUR"
+            }
+          }
+        ]
+      }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -66,7 +117,7 @@
       />
     </noscript>
   </head>
-  <body class="bg-[#FFF9FB] text-[#0A0A0A] antialiased selection:bg-[#FF2E7A]/20 selection:text-[#0A0A0A]">
+  <body class="bg-[#FFF9FB] text-[#0A0A0A] antialiased selection:bg-[#FF2E7A]/25 selection:text-white dark:bg-[#0B090D] dark:text-white">
     <div id="root"></div>
     <noscript>
       <main style="max-width:960px;margin:0 auto;padding:48px 20px;font-family:'Plus Jakarta Sans',system-ui,sans-serif">
