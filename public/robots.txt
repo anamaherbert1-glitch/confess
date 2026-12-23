@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://confess-l-flame.vercel.app/sitemap.xml
+Sitemap: https://www.confess.website/sitemap.xml

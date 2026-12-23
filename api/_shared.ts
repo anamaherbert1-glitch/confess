@@ -20,7 +20,7 @@ export function getBaseUrl(req: VercelReq): string {
   const envUrl = process.env.APP_URL;
   if (envUrl && envUrl.trim()) return envUrl.trim().replace(/\/+$/, '');
   const proto = getHeader(req, 'x-forwarded-proto') || 'https';
-  const host = getHeader(req, 'x-forwarded-host') || getHeader(req, 'host') || 'confess-l-flame.vercel.app';
+  const host = getHeader(req, 'x-forwarded-host') || getHeader(req, 'host') || 'www.confess.website';
   return `${proto}://${host}`.replace(/\/+$/, '');
 }
 

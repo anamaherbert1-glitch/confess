@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url><loc>https://confess-l-flame.vercel.app/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/tendances</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/vocal</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/communaute</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/fr</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/en</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/es</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/pt</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/ar</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/zh</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/confidentialite</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/conditions</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/regles</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/a-propos</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
-  <url><loc>https://confess-l-flame.vercel.app/contact</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.confess.website/</loc><changefreq>hourly</changefreq><priority>1.0</priority></url>
+  <url><loc>https://www.confess.website/tendances</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/vocal</loc><changefreq>daily</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/communaute</loc><changefreq>daily</changefreq><priority>0.7</priority></url>
+  <url><loc>https://www.confess.website/fr</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/en</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/es</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/pt</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/ar</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/zh</loc><changefreq>hourly</changefreq><priority>0.9</priority></url>
+  <url><loc>https://www.confess.website/confidentialite</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.confess.website/conditions</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.confess.website/regles</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
+  <url><loc>https://www.confess.website/a-propos</loc><changefreq>monthly</changefreq><priority>0.7</priority></url>
+  <url><loc>https://www.confess.website/contact</loc><changefreq>monthly</changefreq><priority>0.6</priority></url>
 </urlset>

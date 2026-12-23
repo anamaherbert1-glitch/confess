@@ -90,41 +90,56 @@ export const Footer: React.FC<{
           aria-label="Liens légaux"
           className="flex flex-wrap items-center justify-center gap-4 text-[12.5px] font-semibold text-[#5C5157] sm:gap-5 dark:text-zinc-400"
         >
-          <button
-            type="button"
-            onClick={() => onNavigate('/confidentialite')}
+          <a
+            href="/confidentialite"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/confidentialite');
+            }}
             className="hover:text-[#D01057]"
           >
             {f.privacy}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/conditions')}
+          </a>
+          <a
+            href="/conditions"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/conditions');
+            }}
             className="hover:text-[#D01057]"
           >
             {f.terms}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/regles')}
+          </a>
+          <a
+            href="/regles"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/regles');
+            }}
             className="hover:text-[#D01057]"
           >
             {f.rules}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/a-propos')}
+          </a>
+          <a
+            href="/a-propos"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/a-propos');
+            }}
             className="hover:text-[#D01057]"
           >
             {f.about}
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('/contact')}
+          </a>
+          <a
+            href="/contact"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/contact');
+            }}
             className="hover:text-[#D01057]"
           >
             {f.contact}
-          </button>
+          </a>
           <button type="button" onClick={onOpenCookies} className="hover:text-[#D01057]">
             {f.cookies}
           </button>

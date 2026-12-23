@@ -69,7 +69,7 @@ export const LEGAL_CONTENT: Record<LanguageCode, LegalLocalePack> = {
         sections: [
           {
             heading: '1. Responsable de traitement & engagement anonymat',
-            body: "confess. (accessible depuis confess-l-flame.vercel.app) est édité en tant que plateforme communautaire d'histoires et de confessions anonymes. Nous appliquons le principe de minimisation des données (art. 5 du RGPD) : aucune inscription nominative n'est exigée pour lire, écouter, réagir ou publier.",
+            body: "confess. (accessible depuis https://www.confess.website) est édité en tant que plateforme communautaire d'histoires et de confessions anonymes. Nous appliquons le principe de minimisation des données (art. 5 du RGPD) : aucune inscription nominative n'est exigée pour lire, écouter, réagir ou publier.",
           },
           {
             heading: '2. Données traitées et bases légales',
@@ -85,7 +85,7 @@ export const LEGAL_CONTENT: Record<LanguageCode, LegalLocalePack> = {
           },
           {
             heading: '5. Cookies, Consent Mode v2, Analytics & AdSense',
-            body: "Conformément au RGPD et aux recommandations de la CNIL, Google Consent Mode v2 est configuré par défaut sur « denied ». Aucun cookie publicitaire ni mesure d'audience Google Analytics n'est activé sans votre acceptation explicite. Si vous acceptez, les statistiques sont agrégées et ne contiennent jamais le texte intégral ni le titre de vos confessions. Vous pouvez retirer ou modifier votre consentement à tout moment via le lien « Cookies » en bas de page.",
+            body: "Conformément au RGPD et aux recommandations de la CNIL, Google Consent Mode v2 est configuré par défaut sur « denied ». Aucun cookie publicitaire ni mesure d'audience Google Analytics n'est activé sans votre acceptation explicite. Si vous acceptez, les statistiques sont agrégées et ne contiennent jamais le texte intégral ni le titre de vos confessions. Des fournisseurs tiers, dont Google (Google AdSense), utilisent des cookies pour diffuser des annonces en fonction des visites antérieures des utilisateurs sur ce site ou sur d'autres sites web. L'utilisation des cookies publicitaires permet à Google et à ses partenaires de proposer des annonces adaptées à votre navigation (plus d'informations : https://policies.google.com/technologies/ads). Vous pouvez désactiver la publicité personnalisée à tout moment via les Paramètres des annonces Google (https://adssettings.google.com) ou via https://www.aboutads.info/choices/, et modifier votre consentement via le lien « Cookies » en bas de page.",
           },
           {
             heading: '6. Vos droits (RGPD)',
