@@ -1,13 +1,122 @@
 import fs from 'fs';
 import path from 'path';
 import {
+  ALL_STORY_CATS,
   buildStoryPath,
+  CANONICAL_SITE_URL,
+  CATEGORY_LABELS,
+  CATEGORY_SLUGS_BY_LANG,
   escapeHtml,
+  fetchPublicStoriesForSeo,
   fetchSingleStoryForSeo,
-  getBaseUrl,
+  getCategorySeoCopy,
+  HOME_SEO_COPY,
+  LANG_SLUGS,
   parseStoryIdFromSegment,
+  slugToCategory,
+  slugToLang,
+  STATIC_ROUTE_SEO,
 } from './_shared.js';
-import type { VercelReq, VercelRes } from './_shared.js';
+import type { DynamicStorySeo, LangCode, StoryCat, VercelReq, VercelRes } from './_shared.js';
+
+function buildHreflangTags(baseUrl: string, category?: StoryCat): string {
+  const tags: string[] = [];
+  for (const slug of LANG_SLUGS) {
+    const lang = slug.toUpperCase() as LangCode;
+    const href = category
+      ? `${baseUrl}/${slug}/${CATEGORY_SLUGS_BY_LANG[lang][category]}`
+      : `${baseUrl}/${slug}`;
+    tags.push(`<link rel="alternate" hreflang="${slug}" href="${escapeHtml(href)}" />`);
+  }
+  const defaultHref = category
+    ? `${baseUrl}/fr/${CATEGORY_SLUGS_BY_LANG.FR[category]}`
+    : `${baseUrl}/`;
+  tags.push(`<link rel="alternate" hreflang="x-default" href="${escapeHtml(defaultHref)}" />`);
+  return tags.join('');
+}
+
+function buildBaseJsonLd(baseUrl: string): string {
+  return JSON.stringify([
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Organization',
+      name: 'confess.',
+      url: baseUrl,
+      logo: `${baseUrl}/pwa-512x512.png`,
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'WebSite',
+      name: 'confess.',
+      url: baseUrl,
+      inLanguage: ['fr', 'en', 'es', 'pt', 'ar', 'zh'],
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${baseUrl}/?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ]);
+}
+
+function renderStoryListHtml(stories: DynamicStorySeo[], heading: string): string {
+  if (stories.length === 0) return '';
+  const items = stories
+    .slice(0, 12)
+    .map(
+      (s) =>
+        `<article style="margin:0 0 18px;padding:16px;border-radius:16px;border:1px solid rgba(255,255,255,0.12)"><h3 style="font-size:17px;margin:0 0 6px"><a href="${escapeHtml(buildStoryPath(s.id))}" style="color:inherit;text-decoration:none">${escapeHtml(s.title)}</a></h3><p style="margin:0;font-size:14.5px;opacity:0.86">${escapeHtml(s.snippet)}</p></article>`
+    )
+    .join('');
+  return `<section style="margin-top:28px"><h2 style="font-size:21px;font-weight:800;margin:0 0 14px">${escapeHtml(heading)}</h2>${items}</section>`;
+}
+
+function renderShellHtml(opts: {
+  heading: string;
+  intro: string;
+  paragraphs?: string[];
+  extraHtml?: string;
+}): string {
+  const paras = (opts.paragraphs || [])
+    .map((p) => `<p style="font-size:15px;max-width:740px;margin:0 0 14px;opacity:0.86">${escapeHtml(p)}</p>`)
+    .join('');
+  const catLinks = ALL_STORY_CATS.map(
+    (c) =>
+      `<a href="/fr/${CATEGORY_SLUGS_BY_LANG.FR[c]}" style="color:#FF5E96;text-decoration:none">${escapeHtml(CATEGORY_LABELS.FR[c])}</a>`
+  ).join(' · ');
+
+  return `<div style="max-width:980px;margin:0 auto;padding:32px 20px 64px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65">
+    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,0.08)">
+      <a href="/" style="font-size:24px;font-weight:800;text-decoration:none;color:inherit">confess<span style="color:#FF2E7A">.</span></a>
+      <nav aria-label="Navigation principale" style="display:flex;flex-wrap:wrap;gap:16px;font-size:14px;font-weight:600">
+        <a href="/tendances" style="color:inherit;text-decoration:none">Tendances</a>
+        <a href="/vocal" style="color:inherit;text-decoration:none">Vocal</a>
+        <a href="/communaute" style="color:inherit;text-decoration:none">Communauté</a>
+        <a href="/a-propos" style="color:inherit;text-decoration:none">À propos</a>
+        <a href="/contact" style="color:inherit;text-decoration:none">Contact</a>
+      </nav>
+    </header>
+    <main style="padding-top:28px">
+      <h1 style="font-size:32px;line-height:1.18;font-weight:800;margin:0 0 12px">${escapeHtml(opts.heading)}</h1>
+      <p style="font-size:16px;max-width:740px;margin:0 0 20px;opacity:0.88">${escapeHtml(opts.intro)}</p>
+      ${paras}
+      ${opts.extraHtml || ''}
+      <section style="margin-top:28px">
+        <h2 style="font-size:20px;font-weight:800;margin:0 0 10px">Rubriques</h2>
+        <p style="font-size:14.5px;margin:0">${catLinks}</p>
+      </section>
+    </main>
+    <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.08);font-size:13.5px;opacity:0.82">
+      <nav aria-label="Liens légaux" style="display:flex;flex-wrap:wrap;gap:16px">
+        <a href="/confidentialite" style="color:inherit">Politique de confidentialité</a>
+        <a href="/conditions" style="color:inherit">Conditions d'utilisation</a>
+        <a href="/regles" style="color:inherit">Règles de la communauté</a>
+        <a href="/a-propos" style="color:inherit">À propos</a>
+        <a href="/contact" style="color:inherit">Contact</a>
+      </nav>
+    </footer>
+  </div>`;
+}
 
 function applyHeadMeta(
   html: string,
@@ -21,10 +130,13 @@ function applyHeadMeta(
     ogType: string;
     ogImage: string;
     extraHead: string;
-    fallbackBody: string;
+    bodyHtml: string;
   }
 ): string {
+  // Remove existing hreflang and JSON-LD blocks so every page outputs only its own accurate tags
   let out = html
+    .replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/?>\s*/gi, '')
+    .replace(/<script\s+id="confess-jsonld"[^>]*>[\s\S]*?<\/script>\s*/gi, '')
     .replace(/<html[^>]*>/i, `<html lang="${escapeHtml(opts.lang)}" dir="${opts.dir}">`)
     .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(opts.title)}</title>`)
     .replace(
@@ -73,10 +185,10 @@ function applyHeadMeta(
     )
     .replace('</head>', `${opts.extraHead}</head>`);
 
-  if (opts.fallbackBody) {
+  if (opts.bodyHtml) {
     out = out.replace(
-      /<div id="root">[\s\S]*?<script/,
-      `<div id="root"></div><noscript>${opts.fallbackBody}</noscript><script`
+      /<div id="root">[\s\S]*?(?=\s*<noscript|\s*<script\s+type="module"|\s*<script>)/i,
+      `<div id="root">${opts.bodyHtml}</div>`
     );
   }
   return out;
@@ -102,78 +214,269 @@ async function loadIndexHtml(baseUrl: string): Promise<string> {
   } catch {
     // Fall through to minimal HTML shell
   }
-  return '<!doctype html><html lang="fr"><head><meta charset="UTF-8" /><title>confess.</title><meta name="description" content="Confessions anonymes" /><meta name="robots" content="index,follow" /><meta property="og:type" content="website" /><meta property="og:title" content="confess." /><meta property="og:description" content="Confessions anonymes" /><meta property="og:image" content="" /><meta name="twitter:title" content="confess." /><meta name="twitter:description" content="Confessions anonymes" /><meta name="twitter:image" content="" /></head><body><div id="root"></div><script></script></body></html>';
+  return '<!doctype html><html lang="fr"><head><meta charset="UTF-8" /><title>confess.</title><meta name="description" content="Confessions anonymes" /><meta name="robots" content="index,follow" /><link rel="canonical" href="https://www.confess.website/" /><meta property="og:type" content="website" /><meta property="og:url" content="https://www.confess.website/" /><meta property="og:title" content="confess." /><meta property="og:description" content="Confessions anonymes" /><meta property="og:image" content="" /><meta name="twitter:title" content="confess." /><meta name="twitter:description" content="Confessions anonymes" /><meta name="twitter:image" content="" /></head><body><div id="root"></div><script type="module" src="/src/main.tsx"></script></body></html>';
+}
+
+function sendHtml(res: VercelRes, status: number, cacheControl: string, html: string): void {
+  res.statusCode = status;
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', cacheControl);
+  res.end(html);
 }
 
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
-  const baseUrl = getBaseUrl(req);
-  const rawSlug = Array.isArray(req.query?.slug) ? req.query?.slug[0] : req.query?.slug;
-  const fallbackMatch = (req.url || '').match(/^\/histoire\/([^/?#]+)/);
-  const slugSegment = (rawSlug || fallbackMatch?.[1] || '').trim();
-  const storyId = parseStoryIdFromSegment(slugSegment);
+  const baseUrl = CANONICAL_SITE_URL;
   const defaultOgImage = `${baseUrl}/og-default.jpg`;
   const template = await loadIndexHtml(baseUrl);
 
-  const found = storyId ? await fetchSingleStoryForSeo(storyId) : null;
+  const rawSlug = Array.isArray(req.query?.slug) ? req.query?.slug[0] : req.query?.slug;
+  const rawRoute = Array.isArray(req.query?.route) ? req.query?.route[0] : req.query?.route;
+  const reqPathOnly = (req.url || '/').split('?')[0].replace(/\/+$/, '') || '/';
 
-  if (!found) {
-    res.statusCode = 404;
-    res.setHeader('Content-Type', 'text/html; charset=utf-8');
-    res.setHeader('Cache-Control', 'public, s-maxage=60');
-    res.end(
+  // 1. Story route: /histoire/:slug
+  const storyFallbackMatch = reqPathOnly.match(/^\/histoire\/([^/]+)$/);
+  if (rawSlug || storyFallbackMatch) {
+    const slugSegment = (rawSlug || storyFallbackMatch?.[1] || '').trim();
+    const storyId = parseStoryIdFromSegment(slugSegment);
+    const found = storyId ? await fetchSingleStoryForSeo(storyId) : null;
+
+    if (!found) {
+      sendHtml(
+        res,
+        404,
+        'public, s-maxage=60',
+        applyHeadMeta(template, {
+          lang: 'fr',
+          dir: 'ltr',
+          title: 'Histoire introuvable — confess.',
+          description: "Cette confession n'est plus disponible ou a été masquée.",
+          robots: 'noindex,nofollow',
+          canonical: `${baseUrl}/histoire/${encodeURIComponent(storyId)}`,
+          ogType: 'website',
+          ogImage: defaultOgImage,
+          extraHead: '',
+          bodyHtml: renderShellHtml({
+            heading: 'Histoire introuvable',
+            intro: "Cette confession n'est plus disponible ou a été masquée par la modération.",
+            paragraphs: ['Retourne sur la page d’accueil pour lire d’autres histoires anonymes.'],
+          }),
+        })
+      );
+      return;
+    }
+
+    const canonicalPath = buildStoryPath(found.id);
+    const canonical = `${baseUrl}${canonicalPath}`;
+    const title = `${found.title} — ${found.detectedCategory} | confess.`;
+    const description = found.snippet || 'Lis et écoute cette confession anonyme sur confess.';
+    const articleLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: found.title,
+      description,
+      inLanguage: found.lang,
+      articleSection: found.detectedCategory,
+      ...(found.createdAtIso ? { datePublished: found.createdAtIso } : {}),
+      ...(found.lastmodIso ? { dateModified: found.lastmodIso } : {}),
+      author: { '@type': 'Person', name: found.isAnonymous ? 'Anonyme' : found.author },
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+      },
+      mainEntityOfPage: canonical,
+      image: defaultOgImage,
+    });
+
+    const storyParagraphs = (found.fullText || found.snippet)
+      .split(/\n+/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+
+    sendHtml(
+      res,
+      200,
+      'public, s-maxage=60, stale-while-revalidate=300',
       applyHeadMeta(template, {
-        lang: 'fr',
-        dir: 'ltr',
-        title: 'Histoire introuvable — confess.',
-        description: "Cette confession n'est plus disponible ou a été masquée.",
-        robots: 'noindex,nofollow',
-        canonical: `${baseUrl}/histoire/${encodeURIComponent(storyId)}`,
-        ogType: 'website',
+        lang: found.lang,
+        dir: found.lang === 'ar' ? 'rtl' : 'ltr',
+        title,
+        description,
+        robots: 'index,follow',
+        canonical,
+        ogType: 'article',
         ogImage: defaultOgImage,
-        extraHead: '',
-        fallbackBody:
-          '<main style="max-width:720px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>Histoire introuvable</h1><p>Cette confession n\'est plus disponible.</p><a href="/">Retour à confess.</a></main>',
+        extraHead: `<script id="confess-jsonld" type="application/ld+json">${articleLd}</script>`,
+        bodyHtml: renderShellHtml({
+          heading: found.title,
+          intro: `Confession anonyme · ${found.detectedCategory} · ${found.lang.toUpperCase()}`,
+          paragraphs: storyParagraphs,
+          extraHtml: `<p style="font-size:13.5px;opacity:0.75">Publiée par ${escapeHtml(found.isAnonymous ? 'Anonyme' : found.author)}${found.createdAtIso ? ` le ${escapeHtml(found.createdAtIso.slice(0, 10))}` : ''}.</p>`,
+        }),
       })
     );
     return;
   }
 
-  const canonicalPath = buildStoryPath(found.id, found.title);
-  const title = `${found.title} — ${found.detectedCategory} | confess.`;
-  const description = found.snippet || 'Lis et écoute cette confession anonyme sur confess.';
-  const articleLd = JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'Article',
-    headline: found.title,
-    description,
-    inLanguage: found.lang,
-    articleSection: found.detectedCategory,
-    ...(found.createdAtIso ? { datePublished: found.createdAtIso } : {}),
-    author: { '@type': 'Person', name: found.isAnonymous ? 'Anonyme' : found.author },
-    publisher: {
-      '@type': 'Organization',
-      name: 'confess.',
-      logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
-    },
-    mainEntityOfPage: `${baseUrl}${canonicalPath}`,
-    image: defaultOgImage,
-  });
+  const routePath = (rawRoute || reqPathOnly).replace(/\/+$/, '') || '/';
 
-  res.statusCode = 200;
-  res.setHeader('Content-Type', 'text/html; charset=utf-8');
-  res.setHeader('Cache-Control', 'public, s-maxage=120, stale-while-revalidate=600');
-  res.end(
+  // 2. Fixed public pages (each with its own unique title, description, canonical, and body content)
+  const staticSeo = STATIC_ROUTE_SEO[routePath];
+  if (staticSeo) {
+    const stories =
+      routePath === '/tendances' || routePath === '/vocal'
+        ? await fetchPublicStoriesForSeo()
+        : [];
+    sendHtml(
+      res,
+      200,
+      'public, s-maxage=300, stale-while-revalidate=3600',
+      applyHeadMeta(template, {
+        lang: 'fr',
+        dir: 'ltr',
+        title: staticSeo.title,
+        description: staticSeo.description,
+        robots: 'index,follow',
+        canonical: `${baseUrl}${routePath}`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        extraHead: `<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+        bodyHtml: renderShellHtml({
+          heading: staticSeo.heading,
+          intro: staticSeo.intro,
+          paragraphs: staticSeo.paragraphs,
+          extraHtml: renderStoryListHtml(
+            stories,
+            routePath === '/vocal' ? 'Histoires récentes de la communauté' : 'Histoires récentes en tendance'
+          ),
+        }),
+      })
+    );
+    return;
+  }
+
+  // 3. Language & category pages (/:lang and /:lang/:cat)
+  const langCatMatch = routePath.match(/^\/(fr|en|es|pt|ar|zh)(?:\/([a-z-]+))?$/i);
+  if (langCatMatch) {
+    const lang = slugToLang(langCatMatch[1]);
+    const catSlug = langCatMatch[2];
+    if (lang && catSlug) {
+      const cat = slugToCategory(lang, catSlug);
+      if (cat) {
+        const copy = getCategorySeoCopy(lang, cat);
+        const canonical = `${baseUrl}/${lang.toLowerCase()}/${CATEGORY_SLUGS_BY_LANG[lang][cat]}`;
+        const allStories = await fetchPublicStoriesForSeo();
+        const catStories = allStories.filter(
+          (s) => s.lang === lang.toLowerCase() && s.category === cat
+        );
+        sendHtml(
+          res,
+          200,
+          'public, s-maxage=120, stale-while-revalidate=600',
+          applyHeadMeta(template, {
+            lang: lang.toLowerCase(),
+            dir: lang === 'AR' ? 'rtl' : 'ltr',
+            title: copy.title,
+            description: copy.description,
+            robots: 'index,follow',
+            canonical,
+            ogType: 'website',
+            ogImage: defaultOgImage,
+            extraHead: `${buildHreflangTags(baseUrl, cat)}<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+            bodyHtml: renderShellHtml({
+              heading: copy.heading,
+              intro: copy.intro,
+              extraHtml: renderStoryListHtml(
+                catStories.length > 0 ? catStories : allStories.slice(0, 6),
+                catStories.length > 0
+                  ? `Histoires récentes (${CATEGORY_LABELS[lang][cat]})`
+                  : 'Dernières histoires de la communauté'
+              ),
+            }),
+          })
+        );
+        return;
+      }
+    } else if (lang) {
+      const copy = HOME_SEO_COPY[lang];
+      const canonical = `${baseUrl}/${lang.toLowerCase()}`;
+      const allStories = await fetchPublicStoriesForSeo();
+      const langStories = allStories.filter((s) => s.lang === lang.toLowerCase());
+      sendHtml(
+        res,
+        200,
+        'public, s-maxage=120, stale-while-revalidate=600',
+        applyHeadMeta(template, {
+          lang: lang.toLowerCase(),
+          dir: lang === 'AR' ? 'rtl' : 'ltr',
+          title: copy.title,
+          description: copy.description,
+          robots: 'index,follow',
+          canonical,
+          ogType: 'website',
+          ogImage: defaultOgImage,
+          extraHead: `${buildHreflangTags(baseUrl)}<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+          bodyHtml: renderShellHtml({
+            heading: copy.heading,
+            intro: copy.intro,
+            extraHtml: renderStoryListHtml(
+              langStories.length > 0 ? langStories : allStories.slice(0, 8),
+              'Dernières confessions anonymes'
+            ),
+          }),
+        })
+      );
+      return;
+    }
+  }
+
+  // 4. Homepage /
+  if (routePath === '/') {
+    const home = HOME_SEO_COPY.FR;
+    const allStories = await fetchPublicStoriesForSeo();
+    sendHtml(
+      res,
+      200,
+      'public, s-maxage=120, stale-while-revalidate=600',
+      applyHeadMeta(template, {
+        lang: 'fr',
+        dir: 'ltr',
+        title: home.title,
+        description: home.description,
+        robots: 'index,follow',
+        canonical: `${baseUrl}/`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        extraHead: `${buildHreflangTags(baseUrl)}<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+        bodyHtml: renderShellHtml({
+          heading: home.heading,
+          intro: home.intro,
+          extraHtml: renderStoryListHtml(allStories, 'Dernières histoires anonymes'),
+        }),
+      })
+    );
+    return;
+  }
+
+  // 5. Any unknown path -> real HTTP 404
+  sendHtml(
+    res,
+    404,
+    'no-store',
     applyHeadMeta(template, {
-      lang: found.lang,
-      dir: found.lang === 'ar' ? 'rtl' : 'ltr',
-      title,
-      description,
-      robots: 'index,follow',
-      canonical: `${baseUrl}${canonicalPath}`,
-      ogType: 'article',
+      lang: 'fr',
+      dir: 'ltr',
+      title: 'Page introuvable — confess.',
+      description: "Cette page n'existe pas sur confess.",
+      robots: 'noindex,nofollow',
+      canonical: `${baseUrl}/`,
+      ogType: 'website',
       ogImage: defaultOgImage,
-      extraHead: `<script type="application/ld+json">${articleLd}</script>`,
-      fallbackBody: `<main style="max-width:760px;margin:40px auto;padding:20px;font-family:sans-serif"><article><h1>${escapeHtml(found.title)}</h1><p>${escapeHtml(found.snippet)}</p><p>Confession anonyme · ${escapeHtml(found.detectedCategory)} · ${escapeHtml(found.lang.toUpperCase())}</p></article></main>`,
+      extraHead: '',
+      bodyHtml: renderShellHtml({
+        heading: '404 — Page introuvable',
+        intro: "Cette page n'existe pas ou a été déplacée.",
+      }),
     })
   );
 }

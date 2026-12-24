@@ -27,15 +27,27 @@
       "destination": "/api/ads"
     },
     {
+      "source": "/",
+      "destination": "/api/seo?route=/"
+    },
+    {
       "source": "/histoire/:slug",
       "destination": "/api/seo?slug=:slug"
     },
     {
-      "source": "/:page(tendances|vocal|communaute|profil|regles|confidentialite|conditions|a-propos|contact)",
+      "source": "/:page(tendances|vocal|communaute|regles|confidentialite|conditions|a-propos|contact)",
+      "destination": "/api/seo?route=/:page"
+    },
+    {
+      "source": "/:page(tendances|vocal|communaute|regles|confidentialite|conditions|a-propos|contact)/",
+      "destination": "/api/seo?route=/:page"
+    },
+    {
+      "source": "/profil",
       "destination": "/index.html"
     },
     {
-      "source": "/:page(tendances|vocal|communaute|profil|regles|confidentialite|conditions|a-propos|contact)/",
+      "source": "/profil/",
       "destination": "/index.html"
     },
     {
@@ -48,19 +60,19 @@
     },
     {
       "source": "/:lang(fr|en|es|pt|ar|zh)",
-      "destination": "/index.html"
+      "destination": "/api/seo?route=/:lang"
     },
     {
       "source": "/:lang(fr|en|es|pt|ar|zh)/",
-      "destination": "/index.html"
+      "destination": "/api/seo?route=/:lang"
     },
     {
       "source": "/:lang(fr|en|es|pt|ar|zh)/:cat([a-z-]+)",
-      "destination": "/index.html"
+      "destination": "/api/seo?route=/:lang/:cat"
     },
     {
       "source": "/:lang(fr|en|es|pt|ar|zh)/:cat([a-z-]+)/",
-      "destination": "/index.html"
+      "destination": "/api/seo?route=/:lang/:cat"
     },
     {
       "source": "/((?!api/|assets/|src/assets/|.*\\..*).*)",

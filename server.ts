@@ -432,9 +432,8 @@ function parseStoryIdFromSegment(segment: string): string {
   return clean;
 }
 
-function buildStoryPath(storyId: string, title?: string): string {
-  const slug = title ? slugifyText(title, 48) : '';
-  return slug ? `/histoire/${storyId}-${slug}` : `/histoire/${storyId}`;
+function buildStoryPath(storyId: string, _title?: string): string {
+  return `/histoire/${encodeURIComponent(storyId)}`;
 }
 
 function slugToLang(slug: string): LangCode | null {
@@ -783,10 +782,7 @@ async function injectSeo(
       };
     }
 
-    const canonicalPath = buildStoryPath(found.id, found.title);
-    if (cleanPath !== canonicalPath) {
-      return { status: 301, html: '', redirectTo: canonicalPath };
-    }
+    const canonicalPath = buildStoryPath(found.id);
 
     const ogImage = `${baseUrl}/og/story/${encodeURIComponent(found.id)}.svg`;
     const title = `${found.title} — ${found.detectedCategory} | confess.`;
@@ -1071,12 +1067,11 @@ async function startServer() {
       .send(content || '# ads.txt non configuré dans /admin\n');
   });
 
-  // Dynamic /robots.txt protecting /admin and linking full sitemap URL
-  app.get('/robots.txt', (req, res) => {
-    const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  // Dynamic /robots.txt linking canonical sitemap URL
+  app.get('/robots.txt', (_req, res) => {
     res
       .type('text/plain; charset=utf-8')
-      .send(`User-agent: *\nAllow: /\nDisallow: /admin\nSitemap: ${baseUrl}/sitemap.xml\n`);
+      .send('User-agent: *\nAllow: /\n\nSitemap: https://www.confess.website/sitemap.xml\n');
   });
 
   // Dynamic OG SVG card for each public story mirroring NGL theme colors
@@ -1114,8 +1109,8 @@ async function startServer() {
   });
 
   // Dynamic /sitemap.xml generated from real public Firestore stories + multilingual routes
-  app.get('/sitemap.xml', async (req, res) => {
-    const baseUrl = (process.env.APP_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
+  app.get('/sitemap.xml', async (_req, res) => {
+    const baseUrl = 'https://www.confess.website';
     const coreRoutes = [
       { path: '/', freq: 'hourly', priority: '1.0' },
       { path: '/tendances', freq: 'daily', priority: '0.9' },
@@ -1148,7 +1143,7 @@ async function startServer() {
           `<url><loc>${escapeXml(baseUrl + r.path)}</loc><changefreq>${r.freq}</changefreq><priority>${r.priority}</priority></url>`
       ),
       ...stories.map((s) => {
-        const storyPath = buildStoryPath(s.id, s.title);
+        const storyPath = buildStoryPath(s.id);
         const lastmod = s.createdAtIso ? `<lastmod>${escapeXml(s.createdAtIso.slice(0, 10))}</lastmod>` : '';
         return `<url><loc>${escapeXml(baseUrl + storyPath)}</loc>${lastmod}<changefreq>weekly</changefreq><priority>0.7</priority></url>`;
       }),

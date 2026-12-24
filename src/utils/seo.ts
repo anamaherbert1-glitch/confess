@@ -123,9 +123,8 @@ export function parseStoryIdFromSegment(segment: string): string {
   return clean;
 }
 
-export function buildStoryPath(storyId: string, titleOrText?: string): string {
-  const slug = titleOrText ? slugifyText(titleOrText, 48) : '';
-  return slug ? `/histoire/${storyId}-${slug}` : `/histoire/${storyId}`;
+export function buildStoryPath(storyId: string, _titleOrText?: string): string {
+  return `/histoire/${encodeURIComponent(storyId)}`;
 }
 
 export function buildLangPath(lang: LanguageCode): string {
