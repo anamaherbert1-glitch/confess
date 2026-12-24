@@ -1,5 +1,5 @@
-import { classifyStoryWithGemini } from './_gemini';
-import { VercelReq, VercelRes } from './_shared';
+import { classifyStoryWithGemini } from './_gemini.js';
+import type { VercelReq, VercelRes } from './_shared.js';
 
 export default async function handler(
   req: VercelReq & { method?: string; body?: { title?: string; text?: string } },

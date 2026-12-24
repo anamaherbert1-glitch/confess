@@ -6,9 +6,8 @@ import {
   fetchSingleStoryForSeo,
   getBaseUrl,
   parseStoryIdFromSegment,
-  VercelReq,
-  VercelRes,
-} from './_shared';
+} from './_shared.js';
+import type { VercelReq, VercelRes } from './_shared.js';
 
 function applyHeadMeta(
   html: string,

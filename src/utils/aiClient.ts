@@ -8,6 +8,11 @@ import {
 const ANALYZE_TIMEOUT_MS = 6500;
 const TRANSCRIBE_TIMEOUT_MS = 25000;
 
+// Gemini API calls are strictly opt-in so apps without a GEMINI_API_KEY run
+// instantaneously via the local keyword classifier with zero errors or delays.
+const env = (import.meta.env ?? {}) as Record<string, string | undefined>;
+const GEMINI_ENABLED = env.VITE_ENABLE_GEMINI === 'true';
+
 export async function analyzeStoryWithAiOrFallback(
   title: string,
   text: string
@@ -16,6 +21,10 @@ export async function analyzeStoryWithAiOrFallback(
   const cleanText = text.trim();
   if (!cleanTitle && !cleanText) {
     return classifyConfession('', '');
+  }
+
+  if (!GEMINI_ENABLED) {
+    return classifyConfession(cleanTitle, cleanText);
   }
 
   try {
@@ -60,7 +69,7 @@ export async function blobToBase64(blob: Blob): Promise<string> {
 }
 
 export async function transcribeAudioWithGemini(blob: Blob): Promise<string> {
-  if (!blob || blob.size === 0 || blob.size > 12 * 1024 * 1024) {
+  if (!GEMINI_ENABLED || !blob || blob.size === 0 || blob.size > 12 * 1024 * 1024) {
     return '';
   }
   try {

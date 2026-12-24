@@ -1,5 +1,5 @@
-import { transcribeAudioWithGeminiServer } from './_gemini';
-import { VercelReq, VercelRes } from './_shared';
+import { transcribeAudioWithGeminiServer } from './_gemini.js';
+import type { VercelReq, VercelRes } from './_shared.js';
 
 export default async function handler(
   req: VercelReq & { method?: string; body?: { audioBase64?: string; mimeType?: string } },

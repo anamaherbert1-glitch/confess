@@ -255,13 +255,72 @@ export async function fetchSingleStoryForSeo(storyId: string): Promise<DynamicSt
   }
 }
 
-export async function fetchAdsTxtFromConfig(): Promise<string> {
+export interface PublicSiteConfigResult {
+  reachable: boolean;
+  exists: boolean;
+  config: Record<string, string | number | boolean>;
+  adsTxt: string;
+}
+
+export async function fetchPublicSiteConfigFromFirestore(): Promise<PublicSiteConfigResult> {
   try {
-    const res = await fetch(`${FIRESTORE_BASE}/siteConfig/global`);
-    if (!res.ok) return '';
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`${FIRESTORE_BASE}/siteConfig/global`, {
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    if (res.status === 404) {
+      return { reachable: true, exists: false, config: {}, adsTxt: '' };
+    }
+    if (!res.ok) {
+      return { reachable: false, exists: false, config: {}, adsTxt: '' };
+    }
     const doc = (await res.json()) as { fields?: FirestoreFields };
-    return readStringField(doc.fields, 'adsTxt').trim();
+    const f = doc.fields || {};
+    const num = (key: string, fallback: number): number => {
+      const raw = (f[key] as { integerValue?: string; doubleValue?: number } | undefined);
+      const val = raw?.doubleValue ?? (raw?.integerValue !== undefined ? Number(raw.integerValue) : NaN);
+      return Number.isFinite(val) ? val : fallback;
+    };
+    const bool = (key: string, fallback: boolean): boolean => {
+      const val = f[key]?.booleanValue;
+      return typeof val === 'boolean' ? val : fallback;
+    };
+    return {
+      reachable: true,
+      exists: true,
+      adsTxt: readStringField(f, 'adsTxt').trim(),
+      config: {
+        heroMode: readStringField(f, 'heroMode') === 'pinned' ? 'pinned' : 'auto',
+        heroStoryId: readStringField(f, 'heroStoryId'),
+        heroAudioUrl: readStringField(f, 'heroAudioUrl'),
+        heroAudioTitle: readStringField(f, 'heroAudioTitle'),
+        heroAudioDurationSec: num('heroAudioDurationSec', 0),
+        announcementEnabled: bool('announcementEnabled', false),
+        announcementText: readStringField(f, 'announcementText'),
+        announcementLink: readStringField(f, 'announcementLink'),
+        maintenancePublish: bool('maintenancePublish', false),
+        maintenanceMessage: readStringField(f, 'maintenanceMessage'),
+        autoHideThreshold: num('autoHideThreshold', 5),
+        maxAudioDurationSec: num('maxAudioDurationSec', 180),
+        maxTextLength: num('maxTextLength', 5000),
+        adFeedFrequency: num('adFeedFrequency', 5),
+        adsEnabled: bool('adsEnabled', false),
+        adsensePubId: readStringField(f, 'adsensePubId'),
+        adsenseSlotFeed: readStringField(f, 'adsenseSlotFeed'),
+        adsenseSlotSidebar: readStringField(f, 'adsenseSlotSidebar'),
+        ga4MeasurementId: readStringField(f, 'ga4MeasurementId'),
+        publishCooldownSec: num('publishCooldownSec', 30),
+        maxAudioSizeMB: num('maxAudioSizeMB', 10),
+      },
+    };
   } catch {
-    return '';
+    return { reachable: false, exists: false, config: {}, adsTxt: '' };
   }
+}
+
+export async function fetchAdsTxtFromConfig(): Promise<string> {
+  const result = await fetchPublicSiteConfigFromFirestore();
+  return result.adsTxt;
 }

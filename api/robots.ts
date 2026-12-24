@@ -1,4 +1,5 @@
-import { getBaseUrl, VercelReq, VercelRes } from './_shared';
+import { getBaseUrl } from './_shared.js';
+import type { VercelReq, VercelRes } from './_shared.js';
 
 export default function handler(req: VercelReq, res: VercelRes): void {
   const baseUrl = getBaseUrl(req);

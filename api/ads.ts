@@ -1,4 +1,5 @@
-import { fetchAdsTxtFromConfig, VercelReq, VercelRes } from './_shared';
+import { fetchAdsTxtFromConfig } from './_shared.js';
+import type { VercelReq, VercelRes } from './_shared.js';
 
 export default async function handler(_req: VercelReq, res: VercelRes): Promise<void> {
   const content = await fetchAdsTxtFromConfig();

@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
-import { escapeHtml, VercelReq, VercelRes } from './_shared';
+import { escapeHtml } from './_shared.js';
+import type { VercelReq, VercelRes } from './_shared.js';
 
 function loadNotFoundTemplate(): string {
   const candidates = [

@@ -5,10 +5,8 @@ import {
   fetchPublicStoriesForSeo,
   getBaseUrl,
   LANG_SLUGS,
-  LangCode,
-  VercelReq,
-  VercelRes,
-} from './_shared';
+} from './_shared.js';
+import type { LangCode, VercelReq, VercelRes } from './_shared.js';
 
 export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
   const baseUrl = getBaseUrl(req);

@@ -148,18 +148,27 @@ export async function loadSiteConfig(): Promise<SiteConfig> {
   }
 }
 
-export function subscribeSiteConfig(onUpdate: (cfg: SiteConfig) => void): () => void {
+export function subscribeSiteConfig(
+  onUpdate: (cfg: SiteConfig) => void,
+  onError?: (err: Error) => void
+): () => void {
+  let hasReceivedSnapshot = false;
   return onSnapshot(
     doc(db, SITE_CONFIG_COLLECTION, SITE_CONFIG_DOC),
     (snap) => {
+      hasReceivedSnapshot = true;
       if (snap.exists()) {
         onUpdate(normalizeSiteConfig(snap.data() as Partial<SiteConfig>));
       } else {
         onUpdate(normalizeSiteConfig());
       }
     },
-    () => {
-      onUpdate(normalizeSiteConfig());
+    (error) => {
+      console.error('siteConfig live listener error:', error);
+      if (!hasReceivedSnapshot) {
+        onUpdate(normalizeSiteConfig());
+      }
+      if (onError) onError(error);
     }
   );
 }
