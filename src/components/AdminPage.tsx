@@ -18,6 +18,7 @@ import {
   LogIn,
   LogOut,
   Mail,
+  MapPin,
   Menu,
   MessageCircle,
   Mic,
@@ -26,6 +27,7 @@ import {
   Search,
   Settings,
   Shield,
+  Smartphone,
   Sparkles,
   Trash2,
   Users,
@@ -1228,11 +1230,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[620px] text-left text-[13px]">
+                  <table className="w-full min-w-[740px] text-left text-[13px]">
                     <thead>
                       <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
                         <th className="pb-2 pr-3">Utilisateur</th>
                         <th className="pb-2 pr-3">Appareil</th>
+                        <th className="pb-2 pr-3">Lieu</th>
                         <th className="pb-2 pr-3">Type</th>
                         <th className="pb-2 pr-3">Langue</th>
                         <th className="pb-2 pr-3">Page actuelle</th>
@@ -1257,7 +1260,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               <p className="font-mono text-[10.5px] text-[#8A7B83]">{rowKey.slice(0, 14)}…</p>
                             </td>
                             <td className="py-2.5 pr-3 text-[12.5px] font-medium text-[#4E4449]">
-                              {u.deviceLabel || 'Appareil web'}
+                              <span className="inline-flex items-center gap-1.5">
+                                <Smartphone className="h-3.5 w-3.5 shrink-0 text-[#8A7B83]" />
+                                <span>{u.deviceLabel || 'Appareil web'}</span>
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3 text-[12.5px] text-[#4E4449]">
+                              <span className="inline-flex items-center gap-1">
+                                <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF2E7A]" />
+                                <span>{u.locationLabel || 'Non détecté'}</span>
+                              </span>
                             </td>
                             <td className="py-2.5 pr-3">
                               <span
@@ -1711,6 +1723,18 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <p className="mt-1.5 text-[11.5px] tabular-nums text-[#8A7B83]">
                           ID: {story.id} · {formatCompact(story.views)} vues · {story.meTooCount} Moi aussi · {story.commentsCount ?? 0} commentaires
                         </p>
+                        {(story.deviceLabel || story.locationLabel) && (
+                          <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11.5px] text-[#5C5157]">
+                            <span className="inline-flex items-center gap-1">
+                              <Smartphone className="h-3.5 w-3.5 text-[#8A7B83]" />
+                              <span>{story.deviceLabel || 'Appareil inconnu'}</span>
+                            </span>
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                              <span>{story.locationLabel || 'Lieu non détecté'}</span>
+                            </span>
+                          </div>
+                        )}
 
                         {expandedReports[story.id] && (
                           <div className="mt-3 space-y-1.5 rounded-[14px] bg-[#FFF8FB] p-3 text-[12px]">
@@ -1721,6 +1745,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                               expandedReports[story.id].map((r) => (
                                 <p key={r.id} className="text-[#4E4449]">
                                   • <strong>{r.reason}</strong> — {r.createdAtLabel} (uid: {r.userId.slice(0, 8)}…)
+                                  {r.deviceLabel ? ` · ${r.deviceLabel}` : ''}
+                                  {r.locationLabel ? ` · ${r.locationLabel}` : ''}
                                 </p>
                               ))
                             )}
@@ -1764,40 +1790,101 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
         {/* ═══════════════ TAB: COMMENTS ═══════════════ */}
         {activeTab === 'comments' && (
-          <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
-            <h2 className="mb-4 font-display text-[17px] font-extrabold text-[#0A0A0A]">
-              Derniers commentaires ({comments.length})
-            </h2>
-            {comments.length === 0 ? (
-              <p className="py-8 text-center text-[13.5px] text-[#7A6B73]">
-                Aucun commentaire trouvé.
-              </p>
-            ) : (
-              <div className="divide-y divide-[#F5E9EF]">
-                {comments.map((c) => (
-                  <div key={`${c.storyId}-${c.id}`} className="flex items-start justify-between gap-3 py-3.5">
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                        <strong className="text-[#0A0A0A]">{c.author}</strong>
-                        <span className="text-[#8A7B83]">{c.createdAtLabel}</span>
-                        <span className="rounded-full bg-[#FAF2F6] px-2 py-0.5 text-[10.5px] font-semibold text-[#6B5F66]">
-                          Histoire: {c.storyId}
+          <div className="space-y-4">
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <h2 className="mb-4 font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                Derniers commentaires ({comments.length})
+              </h2>
+              {comments.length === 0 ? (
+                <p className="py-8 text-center text-[13.5px] text-[#7A6B73]">
+                  Aucun commentaire trouvé.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#F5E9EF]">
+                  {comments.map((c) => (
+                    <div key={`${c.storyId}-${c.id}`} className="flex items-start justify-between gap-3 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 text-[12px]">
+                          <strong className="text-[#0A0A0A]">{c.author}</strong>
+                          <span className="text-[#8A7B83]">{c.createdAtLabel}</span>
+                          <span className="rounded-full bg-[#FAF2F6] px-2 py-0.5 text-[10.5px] font-semibold text-[#6B5F66]">
+                            Histoire: {c.storyId}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-[13.5px] text-[#3E363B]">{c.text}</p>
+                        <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11.5px] text-[#6B5F66]">
+                          <span className="inline-flex items-center gap-1">
+                            <Smartphone className="h-3.5 w-3.5 text-[#8A7B83]" />
+                            <span>{c.deviceLabel || 'Appareil inconnu'}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                            <span>{c.locationLabel || 'Lieu non détecté'}</span>
+                          </span>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteComment(c)}
+                        className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFE6F0] px-3 py-1.5 text-[11.5px] font-bold text-[#C81255] hover:bg-[#FF2E7A] hover:text-white"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        <span>Supprimer</span>
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <h2 className="mb-3 font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                Dernières réactions ({reactions.length})
+              </h2>
+              {reactions.length === 0 ? (
+                <p className="py-4 text-center text-[13.5px] text-[#7A6B73]">
+                  Aucune réaction enregistrée.
+                </p>
+              ) : (
+                <div className="divide-y divide-[#F5E9EF]">
+                  {reactions.slice(0, 50).map((rx) => (
+                    <div key={`${rx.storyId}-${rx.id}`} className="flex flex-wrap items-center justify-between gap-2 py-2.5 text-[12.5px]">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-[#FFEAF2] px-2.5 py-0.5 text-[10.5px] font-bold text-[#D8155E]">
+                          {rx.type === 'moiAussi'
+                            ? 'Moi aussi'
+                            : rx.type === 'love'
+                              ? 'J’aime'
+                              : rx.type === 'laugh'
+                                ? 'Drôle'
+                                : rx.type === 'sad'
+                                  ? 'Triste'
+                                  : rx.type === 'hug'
+                                    ? 'Soutien'
+                                    : rx.type}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#8A7B83]">
+                          Histoire: {rx.storyId}
+                        </span>
+                        <span className="font-mono text-[11px] text-[#8A7B83]">
+                          · UID: {rx.userId.slice(0, 8)}…
                         </span>
                       </div>
-                      <p className="mt-1 text-[13.5px] text-[#3E363B]">{c.text}</p>
+                      <div className="flex flex-wrap items-center gap-3 text-[11.5px] text-[#6B5F66]">
+                        <span className="inline-flex items-center gap-1">
+                          <Smartphone className="h-3.5 w-3.5 text-[#8A7B83]" />
+                          <span>{rx.deviceLabel || 'Appareil inconnu'}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                          <span>{rx.locationLabel || 'Lieu non détecté'}</span>
+                        </span>
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteComment(c)}
-                      className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#FFE6F0] px-3 py-1.5 text-[11.5px] font-bold text-[#C81255] hover:bg-[#FF2E7A] hover:text-white"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                      <span>Supprimer</span>
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
 
@@ -1835,6 +1922,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           Histoire: {r.storyId} · Signalé {r.createdAtLabel} · UID: {r.userId.slice(0, 10)}
                           {r.moderatedBy ? ` · Modéré par ${r.moderatedBy}` : ''}
                         </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-3 text-[11.5px] text-[#6B5F66]">
+                          <span className="inline-flex items-center gap-1">
+                            <Smartphone className="h-3.5 w-3.5 text-[#8A7B83]" />
+                            <span>{r.deviceLabel || 'Appareil inconnu'}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                            <span>{r.locationLabel || 'Lieu non détecté'}</span>
+                          </span>
+                        </div>
                       </div>
                       <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                         <button
@@ -1902,6 +1999,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             expandedReports[story.id].map((r) => (
                               <p key={r.id}>
                                 • <strong>{r.reason}</strong> — {r.createdAtLabel}
+                                {r.deviceLabel ? ` · ${r.deviceLabel}` : ''}
+                                {r.locationLabel ? ` · ${r.locationLabel}` : ''}
                               </p>
                             ))
                           )}
@@ -1987,6 +2086,16 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <p className="mt-2 whitespace-pre-wrap text-[14px] leading-relaxed text-[#3E363B]">
                           {msg.message}
                         </p>
+                        <div className="mt-2 flex flex-wrap items-center gap-3 text-[11.5px] text-[#6B5F66]">
+                          <span className="inline-flex items-center gap-1">
+                            <Smartphone className="h-3.5 w-3.5 text-[#8A7B83]" />
+                            <span>{msg.deviceLabel || 'Appareil inconnu'}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                            <span>{msg.locationLabel || 'Lieu non détecté'}</span>
+                          </span>
+                        </div>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-1.5">

@@ -29,6 +29,7 @@ import {
   StoryComment,
 } from '../types';
 import { makeWaveform } from '../utils/audio';
+import { getClientActivityMeta } from '../utils/clientMeta';
 
 export const STORIES_COLLECTION = 'stories';
 export const USERS_COLLECTION = 'users';
@@ -68,6 +69,10 @@ export interface FirestoreStoryDoc {
   createdAt?: Timestamp | null;
   updatedAt?: Timestamp | null;
   moderatedBy?: string;
+  deviceId?: string;
+  deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
 }
 
 export function formatRelativeTimeFR(date: Date): string {
@@ -135,6 +140,10 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
         ? (data.updatedAt as Timestamp).toDate().getTime()
         : undefined,
     moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
+    deviceId: typeof data.deviceId === 'string' ? data.deviceId : undefined,
+    deviceLabel: typeof data.deviceLabel === 'string' ? data.deviceLabel : undefined,
+    locationLabel: typeof data.locationLabel === 'string' ? data.locationLabel : undefined,
+    countryCode: typeof data.countryCode === 'string' ? data.countryCode : undefined,
     comments: [],
     isFromFirestore: true,
   };
@@ -280,6 +289,8 @@ export async function createStoryInFirestore(params: {
       ? Math.max(0, Math.min(100, Math.round(params.confiance)))
       : 0;
 
+  const meta = await getClientActivityMeta();
+
   const payload: Omit<FirestoreStoryDoc, 'createdAt'> & {
     createdAt: ReturnType<typeof serverTimestamp>;
   } = {
@@ -309,6 +320,10 @@ export async function createStoryInFirestore(params: {
     confiance: safeConfiance,
     tags: cleanTags,
     ...(params.transcription ? { transcription: params.transcription.slice(0, 9999) } : {}),
+    deviceId: meta.deviceId,
+    deviceLabel: meta.deviceLabel,
+    ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
+    ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
     createdAt: serverTimestamp(),
   };
 
@@ -351,9 +366,14 @@ export async function toggleReactionInFirestore(
       batch.update(storyRef, { [`reactions.${type}`]: increment(-1) });
     }
   } else {
+    const meta = await getClientActivityMeta();
     batch.set(reactionRef, {
       userId: uid,
       type,
+      deviceId: meta.deviceId,
+      deviceLabel: meta.deviceLabel,
+      ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
+      ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
       createdAt: serverTimestamp(),
     });
     if (type === 'moiAussi') {
@@ -462,6 +482,7 @@ export async function addCommentInFirestore(
   const commentId = `c_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`;
   const storyRef = doc(db, STORIES_COLLECTION, storyId);
   const commentRef = doc(db, STORIES_COLLECTION, storyId, 'comments', commentId);
+  const meta = await getClientActivityMeta();
   const batch = writeBatch(db);
 
   batch.set(commentRef, {
@@ -470,6 +491,10 @@ export async function addCommentInFirestore(
     avatarGradient: avatarGradient.slice(0, 160),
     text: text.slice(0, 1000),
     likes: 0,
+    deviceId: meta.deviceId,
+    deviceLabel: meta.deviceLabel,
+    ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
+    ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
     createdAt: serverTimestamp(),
   });
   batch.update(storyRef, { commentsCount: increment(1) });
@@ -503,10 +528,15 @@ export async function reportStoryInFirestore(
   const reportRef = doc(db, STORIES_COLLECTION, storyId, 'reports', uid);
   const willHide = currentReportsCount + 1 >= Math.max(1, autoHideThreshold);
 
+  const meta = await getClientActivityMeta();
   const batch = writeBatch(db);
   batch.set(reportRef, {
     userId: uid,
     reason: reason.slice(0, 240),
+    deviceId: meta.deviceId,
+    deviceLabel: meta.deviceLabel,
+    ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
+    ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
     createdAt: serverTimestamp(),
   });
   batch.update(storyRef, {

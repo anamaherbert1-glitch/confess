@@ -18,6 +18,14 @@ import {
 import { auth, db, handleFirestoreError, OperationType } from '../firebase';
 import { LanguageCode, StoryCategory } from '../types';
 import { formatRelativeTimeFR } from './storiesService';
+import {
+  getClientActivityMeta,
+  getDeviceLabel,
+  getOrCreateDeviceId,
+  resetDeviceId,
+} from '../utils/clientMeta';
+
+export { getDeviceLabel, getOrCreateDeviceId, resetDeviceId };
 
 export const CONTACT_COLLECTION = 'contactMessages';
 export const BANNED_COLLECTION = 'bannedUsers';
@@ -32,6 +40,9 @@ export interface AdminCommentItem {
   authorId: string;
   avatarGradient: string;
   text: string;
+  deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
   createdAtLabel: string;
   createdAtMs: number;
 }
@@ -44,6 +55,9 @@ export interface AdminReportItem {
   userId: string;
   reason: string;
   status: ReportStatus;
+  deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
   moderatedBy?: string;
   updatedAtLabel?: string;
   createdAtLabel: string;
@@ -55,6 +69,9 @@ export interface AdminReactionItem {
   storyId: string;
   userId: string;
   type: string;
+  deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
   createdAtMs: number;
 }
 
@@ -63,6 +80,9 @@ export interface ContactMessageItem {
   email: string;
   message: string;
   status: 'nouveau' | 'traite' | 'archive';
+  deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
   moderatedBy?: string;
   createdAtLabel: string;
   createdAtMs: number;
@@ -112,89 +132,12 @@ export interface AdminLogItem {
 export const PRESENCE_ONLINE_WINDOW_MS = 60 * 1000;
 export const PRESENCE_MAX_DISPLAY_AGE_MS = 24 * 60 * 60 * 1000;
 
-const DEVICE_ID_STORAGE_KEY = 'confess_device_id_v1';
-let memoryDeviceId = '';
-
-function sanitizeDeviceId(raw: string): string {
-  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
-}
-
-function generateDeviceId(): string {
-  const randomUuid =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? sanitizeDeviceId(crypto.randomUUID())
-      : '';
-  if (randomUuid.length >= 12) {
-    return `dev_${randomUuid}`.slice(0, 64);
-  }
-  const ts = Date.now().toString(36);
-  const rand = Math.random().toString(36).slice(2, 12);
-  const fallback = sanitizeDeviceId(`${ts}_${rand}_${Math.random().toString(36).slice(2, 8)}`);
-  return `dev_${fallback.padEnd(16, 'x')}`.slice(0, 64);
-}
-
-export function getOrCreateDeviceId(): string {
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
-      if (existing && /^dev_[a-zA-Z0-9_-]{12,60}$/.test(existing)) {
-        memoryDeviceId = existing;
-        return existing;
-      }
-      const next = generateDeviceId();
-      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, next);
-      memoryDeviceId = next;
-      return next;
-    }
-  } catch {
-    // Storage blocked (private mode / strict browser policy): fall back to in-memory device id
-  }
-  if (!memoryDeviceId || !/^dev_[a-zA-Z0-9_-]{12,60}$/.test(memoryDeviceId)) {
-    memoryDeviceId = generateDeviceId();
-  }
-  return memoryDeviceId;
-}
-
-export function resetDeviceId(): string {
-  const next = generateDeviceId();
-  memoryDeviceId = next;
-  try {
-    if (typeof window !== 'undefined' && window.localStorage) {
-      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, next);
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return next;
-}
-
-export function getDeviceLabel(): string {
-  if (typeof navigator === 'undefined') return 'Appareil web';
-  const ua = navigator.userAgent || '';
-  let os = 'Web';
-  if (/iPhone/i.test(ua)) os = 'iPhone';
-  else if (/iPad/i.test(ua)) os = 'iPad';
-  else if (/Android/i.test(ua)) os = 'Android';
-  else if (/Windows/i.test(ua)) os = 'Windows';
-  else if (/Macintosh|Mac OS X/i.test(ua)) os = 'Mac';
-  else if (/Linux/i.test(ua)) os = 'Linux';
-
-  let browser = '';
-  if (/EdgA?|Edge/i.test(ua)) browser = 'Edge';
-  else if (/OPR|Opera/i.test(ua)) browser = 'Opera';
-  else if (/Firefox|FxiOS/i.test(ua)) browser = 'Firefox';
-  else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung';
-  else if (/Chrome|CriOS/i.test(ua)) browser = 'Chrome';
-  else if (/Safari/i.test(ua)) browser = 'Safari';
-
-  const label = browser ? `${os} · ${browser}` : os;
-  return label.slice(0, 48) || 'Appareil web';
-}
-
 export interface PresenceUserItem {
   sessionId: string;
   uid: string;
   deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
   isAnonymous: boolean;
   displayName: string;
   language: string;
@@ -261,11 +204,16 @@ export function computePresenceSnapshot(
 export async function submitContactMessage(email: string, message: string): Promise<void> {
   const id = `msg_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
   const path = `${CONTACT_COLLECTION}/${id}`;
+  const meta = await getClientActivityMeta();
   try {
     await setDoc(doc(db, CONTACT_COLLECTION, id), {
       email: email.trim().slice(0, 160),
       message: message.trim().slice(0, 3000),
       status: 'nouveau',
+      deviceId: meta.deviceId,
+      deviceLabel: meta.deviceLabel,
+      ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
+      ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
       createdAt: serverTimestamp(),
     });
   } catch (error) {
@@ -293,9 +241,8 @@ export interface PresenceWriteInput {
 /** Write presence/{deviceId} for the current device (works with or without Firebase Auth). */
 export async function updateUserPresence(input: PresenceWriteInput): Promise<void> {
   const user = auth.currentUser;
-  const deviceId = getOrCreateDeviceId();
-  const deviceLabel = getDeviceLabel();
-  const uid = user?.uid || deviceId;
+  const meta = await getClientActivityMeta();
+  const uid = user?.uid || meta.deviceId;
   const isAnonymous = user ? Boolean(user.isAnonymous) : true;
   const fallbackName = isAnonymous ? 'Anonyme' : 'Utilisateur';
   const displayName = (input.displayName || user?.displayName || fallbackName)
@@ -303,10 +250,12 @@ export async function updateUserPresence(input: PresenceWriteInput): Promise<voi
     .slice(0, 64) || 'Anonyme';
   const currentPage = (input.currentPage || 'feed').trim().slice(0, 64) || 'feed';
   try {
-    await setDoc(doc(db, PRESENCE_COLLECTION, deviceId), {
+    await setDoc(doc(db, PRESENCE_COLLECTION, meta.deviceId), {
       uid,
-      deviceId,
-      deviceLabel,
+      deviceId: meta.deviceId,
+      deviceLabel: meta.deviceLabel,
+      ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
+      ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
       isAnonymous,
       displayName,
       language: input.language,
@@ -473,6 +422,9 @@ export function subscribeAdminReports(
             userId: String(data.userId || d.id),
             reason: String(data.reason || 'Contenu inapproprié'),
             status,
+            deviceLabel: typeof data.deviceLabel === 'string' && data.deviceLabel.trim() ? data.deviceLabel.trim().slice(0, 64) : undefined,
+            locationLabel: typeof data.locationLabel === 'string' && data.locationLabel.trim() ? data.locationLabel.trim().slice(0, 80) : undefined,
+            countryCode: typeof data.countryCode === 'string' && data.countryCode.trim() ? data.countryCode.trim().slice(0, 2) : undefined,
             moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
             updatedAtLabel: upd?.toDate ? formatRelativeTimeFR(upd.toDate()) : undefined,
             createdAtLabel: formatRelativeTimeFR(date),
@@ -512,6 +464,9 @@ export function subscribeAdminComments(
               data.avatarGradient || 'linear-gradient(135deg, #FF2E7A 0%, #FFB1CE 100%)'
             ),
             text: String(data.text || ''),
+            deviceLabel: typeof data.deviceLabel === 'string' && data.deviceLabel.trim() ? data.deviceLabel.trim().slice(0, 64) : undefined,
+            locationLabel: typeof data.locationLabel === 'string' && data.locationLabel.trim() ? data.locationLabel.trim().slice(0, 80) : undefined,
+            countryCode: typeof data.countryCode === 'string' && data.countryCode.trim() ? data.countryCode.trim().slice(0, 2) : undefined,
             createdAtLabel: formatRelativeTimeFR(date),
             createdAtMs: date.getTime(),
           };
@@ -544,6 +499,9 @@ export function subscribeAdminReactions(
             storyId: d.ref.parent.parent?.id || '',
             userId: String(data.userId || ''),
             type: String(data.type || ''),
+            deviceLabel: typeof data.deviceLabel === 'string' && data.deviceLabel.trim() ? data.deviceLabel.trim().slice(0, 64) : undefined,
+            locationLabel: typeof data.locationLabel === 'string' && data.locationLabel.trim() ? data.locationLabel.trim().slice(0, 80) : undefined,
+            countryCode: typeof data.countryCode === 'string' && data.countryCode.trim() ? data.countryCode.trim().slice(0, 2) : undefined,
             createdAtMs: date.getTime(),
           };
         })
@@ -575,6 +533,9 @@ export function subscribeAdminContactMessages(
           email: String(data.email || ''),
           message: String(data.message || ''),
           status: st,
+          deviceLabel: typeof data.deviceLabel === 'string' && data.deviceLabel.trim() ? data.deviceLabel.trim().slice(0, 64) : undefined,
+          locationLabel: typeof data.locationLabel === 'string' && data.locationLabel.trim() ? data.locationLabel.trim().slice(0, 80) : undefined,
+          countryCode: typeof data.countryCode === 'string' && data.countryCode.trim() ? data.countryCode.trim().slice(0, 2) : undefined,
           moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
           createdAtLabel: formatRelativeTimeFR(date),
           createdAtMs: date.getTime(),
@@ -607,12 +568,22 @@ export function subscribeAdminPresence(
         const uid = String(data.uid || data.userId || d.id);
         const deviceLabel =
           typeof data.deviceLabel === 'string' && data.deviceLabel.trim()
-            ? data.deviceLabel.trim().slice(0, 48)
+            ? data.deviceLabel.trim().slice(0, 64)
+            : undefined;
+        const locationLabel =
+          typeof data.locationLabel === 'string' && data.locationLabel.trim()
+            ? data.locationLabel.trim().slice(0, 80)
+            : undefined;
+        const countryCode =
+          typeof data.countryCode === 'string' && data.countryCode.trim()
+            ? data.countryCode.trim().slice(0, 2)
             : undefined;
         rawItems.push({
           sessionId,
           uid,
           deviceLabel,
+          locationLabel,
+          countryCode,
           isAnonymous: typeof data.isAnonymous === 'boolean' ? data.isAnonymous : true,
           displayName: String(data.displayName || 'Anonyme').slice(0, 64),
           language: String(data.language || data.lang || 'FR'),
@@ -766,6 +737,9 @@ export async function adminFetchStoryReports(storyId: string): Promise<AdminRepo
           userId: String(data.userId || d.id),
           reason: String(data.reason || 'Contenu inapproprié'),
           status,
+          deviceLabel: typeof data.deviceLabel === 'string' && data.deviceLabel.trim() ? data.deviceLabel.trim().slice(0, 64) : undefined,
+          locationLabel: typeof data.locationLabel === 'string' && data.locationLabel.trim() ? data.locationLabel.trim().slice(0, 80) : undefined,
+          countryCode: typeof data.countryCode === 'string' && data.countryCode.trim() ? data.countryCode.trim().slice(0, 2) : undefined,
           moderatedBy: typeof data.moderatedBy === 'string' ? data.moderatedBy : undefined,
           createdAtLabel: formatRelativeTimeFR(date),
           createdAtMs: date.getTime(),

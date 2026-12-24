@@ -93,6 +93,7 @@ service cloud.firestore {
         && (!('intensite' in data) || (data.intensite is number && data.intensite >= 1 && data.intensite <= 10))
         && (!('confiance' in data) || (data.confiance is number && data.confiance >= 0 && data.confiance <= 100))
         && (!('transcription' in data) || (data.transcription is string && data.transcription.size() <= 10000))
+        && isValidClientMeta(data)
         && (!('updatedAt' in data) || data.updatedAt is timestamp)
         && (!('moderatedBy' in data) || (data.moderatedBy is string && data.moderatedBy.size() <= 160))
         && (!('tags' in data) || (
@@ -103,6 +104,13 @@ service cloud.firestore {
           && (data.tags.size() < 3 || (data.tags[2] is string && data.tags[2].size() <= 40))
         ))
         && data.createdAt is timestamp;
+    }
+
+    function isValidClientMeta(data) {
+      return (!('deviceId' in data) || (data.deviceId is string && data.deviceId.size() <= 64 && (data.deviceId == '' || data.deviceId.matches('^[a-zA-Z0-9_-]+$'))))
+        && (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 64))
+        && (!('locationLabel' in data) || (data.locationLabel is string && data.locationLabel.size() <= 80))
+        && (!('countryCode' in data) || (data.countryCode is string && data.countryCode.size() <= 2 && (data.countryCode == '' || data.countryCode.matches('^[A-Z]{2}$'))));
     }
 
     function isValidStoryCreate(data) {
@@ -116,7 +124,8 @@ service cloud.firestore {
           'avatarGradient', 'audioUrl', 'audioDurationSec', 'views', 'moiAussi',
           'reactions', 'commentsCount', 'reportsCount', 'isHidden', 'createdAt',
           'detectedCategory', 'categorie', 'langue', 'subCategory', 'sousCategorie',
-          'emotion', 'intensite', 'confiance', 'tags', 'transcription'
+          'emotion', 'intensite', 'confiance', 'tags', 'transcription',
+          'deviceId', 'deviceLabel', 'locationLabel', 'countryCode'
         ])
         && isValidStoryFields(data)
         && data.authorId == request.auth.uid
@@ -194,21 +203,23 @@ service cloud.firestore {
 
     function isValidCommentCreate(data) {
       return data.keys().hasAll(['author', 'authorId', 'avatarGradient', 'text', 'likes', 'createdAt'])
-        && data.keys().hasOnly(['author', 'authorId', 'avatarGradient', 'text', 'likes', 'createdAt'])
+        && data.keys().hasOnly(['author', 'authorId', 'avatarGradient', 'text', 'likes', 'createdAt', 'deviceId', 'deviceLabel', 'locationLabel', 'countryCode'])
         && data.author is string && data.author.size() >= 1 && data.author.size() <= 40
         && data.authorId == request.auth.uid && isValidId(data.authorId)
         && data.avatarGradient is string && data.avatarGradient.size() <= 160
         && data.text is string && data.text.size() >= 1 && data.text.size() <= 1000
         && data.likes == 0
+        && isValidClientMeta(data)
         && data.createdAt == request.time;
     }
 
     function isValidReactionCreate(data, reactionDocId) {
       return data.keys().hasAll(['userId', 'type', 'createdAt'])
-        && data.keys().hasOnly(['userId', 'type', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'type', 'createdAt', 'deviceId', 'deviceLabel', 'locationLabel', 'countryCode'])
         && data.userId == request.auth.uid && isValidId(data.userId)
         && data.type in ['love', 'laugh', 'sad', 'hug', 'moiAussi']
         && reactionDocId == request.auth.uid + '_' + data.type
+        && isValidClientMeta(data)
         && data.createdAt == request.time;
     }
 
@@ -225,10 +236,11 @@ service cloud.firestore {
 
     function isValidReportCreate(data, userId) {
       return data.keys().hasAll(['userId', 'reason', 'createdAt'])
-        && data.keys().hasOnly(['userId', 'reason', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'reason', 'createdAt', 'deviceId', 'deviceLabel', 'locationLabel', 'countryCode'])
         && userId == request.auth.uid
         && data.userId == request.auth.uid && isValidId(data.userId)
         && data.reason is string && data.reason.size() <= 240
+        && isValidClientMeta(data)
         && data.createdAt == request.time;
     }
 
@@ -351,10 +363,11 @@ service cloud.firestore {
 
     function isValidContactMessageCreate(data) {
       return data.keys().hasAll(['email', 'message', 'status', 'createdAt'])
-        && data.keys().hasOnly(['email', 'message', 'status', 'createdAt'])
+        && data.keys().hasOnly(['email', 'message', 'status', 'createdAt', 'deviceId', 'deviceLabel', 'locationLabel', 'countryCode'])
         && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
         && data.message is string && data.message.size() >= 1 && data.message.size() <= 3000
         && data.status == 'nouveau'
+        && isValidClientMeta(data)
         && data.createdAt == request.time;
     }
 
@@ -382,12 +395,11 @@ service cloud.firestore {
 
     function isValidPresence(data, sessionId) {
       return data.keys().hasAll(['uid', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online'])
-        && data.keys().hasOnly(['uid', 'deviceId', 'deviceLabel', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online', 'mode'])
+        && data.keys().hasOnly(['uid', 'deviceId', 'deviceLabel', 'locationLabel', 'countryCode', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online', 'mode'])
         && isValidId(sessionId)
         && ((isSignedIn() && data.uid == request.auth.uid && (isDeviceDocId(sessionId) || sessionId == request.auth.uid))
           || (!isSignedIn() && isDeviceDocId(sessionId) && data.uid == sessionId && data.isAnonymous == true))
-        && (!('deviceId' in data) || (data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64 && data.deviceId.matches('^[a-zA-Z0-9_-]+$')))
-        && (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 48))
+        && isValidClientMeta(data)
         && data.isAnonymous is bool
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
         && isValidLang(data.language)

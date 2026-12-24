@@ -1020,6 +1020,48 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
+  // Privacy-first approximate GeoIP endpoint mirroring Vercel /api/geo
+  app.get('/api/geo', (req, res) => {
+    const rawCountry = String(
+      req.get('x-vercel-ip-country') || req.get('cf-ipcountry') || req.get('x-geo-country') || ''
+    )
+      .trim()
+      .toUpperCase();
+    const countryCode = /^[A-Z]{2}$/.test(rawCountry) && rawCountry !== 'XX' ? rawCountry : '';
+    const rawCity = String(
+      req.get('x-vercel-ip-city') || req.get('cf-ipcity') || req.get('x-geo-city') || ''
+    ).trim();
+    let city = '';
+    try {
+      city = decodeURIComponent(rawCity).replace(/\s+/g, ' ').trim().slice(0, 48);
+    } catch {
+      city = rawCity.slice(0, 48);
+    }
+    const region = String(
+      req.get('x-vercel-ip-country-region') || req.get('x-geo-region') || ''
+    )
+      .trim()
+      .slice(0, 24);
+    let countryName = countryCode;
+    if (countryCode) {
+      try {
+        countryName = new Intl.DisplayNames(['fr'], { type: 'region' }).of(countryCode) || countryCode;
+      } catch {
+        countryName = countryCode;
+      }
+    }
+    const parts: string[] = [];
+    if (city) parts.push(city);
+    if (countryName) parts.push(countryName);
+    res.set('Cache-Control', 'private, max-age=600');
+    res.json({
+      locationLabel: parts.join(', ').slice(0, 80),
+      countryCode,
+      city,
+      region,
+    });
+  });
+
   // Dynamic /ads.txt served directly from Firestore siteConfig/global
   app.get('/ads.txt', async (_req, res) => {
     const content = await fetchAdsTxtFromConfig();

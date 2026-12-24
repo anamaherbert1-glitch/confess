@@ -73,7 +73,7 @@ export const LEGAL_CONTENT: Record<LanguageCode, LegalLocalePack> = {
           },
           {
             heading: '2. Données traitées et bases légales',
-            body: "Nous traitons uniquement : (a) un identifiant technique anonyme attribué par Firebase Authentication (intérêt légitime : sécuriser les publications et éviter les abus) ; (b) le pseudo facultatif et l'avatar choisis par l'utilisateur (consentement) ; (c) le contenu des confessions texte, enregistrements vocaux, commentaires et réactions volontairement publiés (exécution du service) ; (d) un indicateur technique de présence en ligne temporaire (langue, page courante, horodatage de dernière activité) ; (e) les messages envoyés volontairement via le formulaire Contact.",
+            body: "Nous traitons uniquement : (a) un identifiant technique anonyme attribué par Firebase Authentication (intérêt légitime : sécuriser les publications et éviter les abus) ; (b) le pseudo facultatif et l'avatar choisis par l'utilisateur (consentement) ; (c) le contenu des confessions texte, enregistrements vocaux, commentaires et réactions volontairement publiés (exécution du service) ; (d) des métadonnées techniques temporaires de sécurité et de présence (langue, page courante, type d'appareil/navigateur, ville/pays approximatifs déduits des en-têtes réseau sans stockage d'adresse IP brute ni coordonnées GPS, horodatage de dernière activité) ; (e) les messages envoyés volontairement via le formulaire Contact.",
           },
           {
             heading: '3. Durées de conservation',

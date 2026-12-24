@@ -67,6 +67,10 @@ export interface Story {
   createdAtMs?: number;
   updatedAtMs?: number;
   moderatedBy?: string;
+  deviceId?: string;
+  deviceLabel?: string;
+  locationLabel?: string;
+  countryCode?: string;
   isFromFirestore?: boolean;
   isUserCreated?: boolean;
 }

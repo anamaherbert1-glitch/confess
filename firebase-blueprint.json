@@ -34,6 +34,10 @@
         "confiance": { "type": "number", "minimum": 0, "maximum": 100 },
         "tags": { "type": "array" },
         "transcription": { "type": "string", "maxLength": 10000 },
+        "deviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "moderatedBy": { "type": "string", "maxLength": 160 },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -68,6 +72,10 @@
         "avatarGradient": { "type": "string", "maxLength": 160 },
         "text": { "type": "string", "minLength": 1, "maxLength": 1000 },
         "likes": { "type": "number" },
+        "deviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["author", "authorId", "avatarGradient", "text", "likes", "createdAt"]
@@ -79,6 +87,10 @@
       "properties": {
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "type": { "type": "string", "enum": ["love", "laugh", "sad", "hug", "moiAussi"] },
+        "deviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "type", "createdAt"]
@@ -91,6 +103,10 @@
         "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "reason": { "type": "string", "maxLength": 240 },
         "status": { "type": "string", "enum": ["en_attente", "traite", "rejete"] },
+        "deviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "moderatedBy": { "type": "string", "maxLength": 160 },
         "updatedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -158,6 +174,10 @@
         "email": { "type": "string", "minLength": 3, "maxLength": 160 },
         "message": { "type": "string", "minLength": 1, "maxLength": 3000 },
         "status": { "type": "string", "enum": ["nouveau", "traite", "archive"] },
+        "deviceId": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "moderatedBy": { "type": "string", "maxLength": 160 },
         "updatedAt": { "type": "string", "format": "date-time" },
         "createdAt": { "type": "string", "format": "date-time" }
@@ -183,7 +203,9 @@
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "deviceId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
-        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "locationLabel": { "type": "string", "maxLength": 80 },
+        "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "isAnonymous": { "type": "boolean" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
         "language": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
