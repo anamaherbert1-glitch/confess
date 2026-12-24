@@ -1,6 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Headphones, BookOpen, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Headphones, BookOpen, MapPin, Sparkles } from 'lucide-react';
+import { LANGUAGE_META, LanguageCode } from '../types';
+import { getOnboardingWelcomeCopy } from '../utils/localeDetect';
 import {
+  mapLangCodeToTaste,
   TasteCategory,
   TasteIntention,
   TasteLanguage,
@@ -11,6 +14,8 @@ import {
 interface OnboardingModalProps {
   mode: 'onboarding' | 'return';
   initialTaste: UserTaste;
+  detectedLang: LanguageCode;
+  detectedCountryLabel?: string;
   onCompleteOnboarding: (data: {
     langue: TasteLanguage;
     intention: TasteIntention;
@@ -26,13 +31,6 @@ interface OnboardingModalProps {
   }) => void;
   onSkipReturn: () => void;
 }
-
-const LANG_OPTIONS: Array<{ code: TasteLanguage; emoji: string; label: string; sub: string }> = [
-  { code: 'fr', emoji: '🇫🇷', label: 'Français', sub: 'Histoires en français' },
-  { code: 'en', emoji: '🇬🇧', label: 'English', sub: 'Stories in English' },
-  { code: 'es', emoji: '🇪🇸', label: 'Español', sub: 'Historias en español' },
-  { code: 'pt', emoji: '🇧🇷', label: 'Português', sub: 'Histórias em português' },
-];
 
 const INTENTION_OPTIONS: Array<{
   id: TasteIntention;
@@ -71,12 +69,16 @@ const CATEGORY_OPTIONS: Array<{ id: TasteCategory; emoji: string; label: string 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   mode,
   initialTaste,
+  detectedLang,
+  detectedCountryLabel,
   onCompleteOnboarding,
   onCompleteReturn,
   onSkipReturn,
 }) => {
   const [step, setStep] = useState(0);
-  const [langue, setLangue] = useState<TasteLanguage>(initialTaste.langue || 'fr');
+  const langue: TasteLanguage = mapLangCodeToTaste(detectedLang);
+  const langMeta = LANGUAGE_META[detectedLang];
+  const welcomeCopy = getOnboardingWelcomeCopy(detectedLang);
   const [intention, setIntention] = useState<TasteIntention>(initialTaste.intention || 'lire');
   const [humeur, setHumeur] = useState<TasteMood>(initialTaste.humeur || 'curieux');
   const [selectedCats, setSelectedCats] = useState<TasteCategory[]>(['Amour', 'Famille']);
@@ -295,55 +297,44 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
 
       {/* Main Content */}
       <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center overflow-y-auto px-5 pb-6 sm:px-8">
-        {/* Screen 1: Welcome & Language */}
+        {/* Screen 1: Welcome & Auto-detected Language */}
         {step === 0 && (
-          <div className="animate-fade-up">
+          <div className="animate-fade-up" dir={detectedLang === 'AR' ? 'rtl' : 'ltr'}>
             <p className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#FF2E7A]">
-              100% anonyme • sans jugement
+              {welcomeCopy.eyebrow}
             </p>
             <h1 className="mt-2 font-display text-[34px] font-black leading-[1.06] tracking-tight text-[#0A0A0A] sm:text-[46px]">
-              Des histoires vraies.{' '}
-              <span className="text-[#FF2E7A]">Ta langue.</span>
+              {welcomeCopy.titlePrefix}{' '}
+              <span className="text-[#FF2E7A]">{welcomeCopy.titleAccent}</span>
             </h1>
             <p className="mt-3 max-w-[540px] text-[15.5px] leading-relaxed text-[#5D5158]">
-              Choisis la langue que tu préfères pour personnaliser ton fil dès la première seconde.
+              {welcomeCopy.subtitle}
             </p>
 
-            <div className="mt-7 grid grid-cols-1 gap-3.5 sm:grid-cols-2">
-              {LANG_OPTIONS.map((opt) => {
-                const active = langue === opt.code;
-                return (
-                  <button
-                    key={opt.code}
-                    type="button"
-                    onClick={() => setLangue(opt.code)}
-                    className={`flex items-center justify-between gap-3 rounded-[20px] border-2 px-5 py-4 text-left transition-all active:scale-[0.98] ${
-                      active
-                        ? 'border-[#FF2E7A] bg-[#FFF2F7] shadow-pink-soft'
-                        : 'border-[#F3E4EC] bg-white hover:border-[#FF8BB4]'
-                    }`}
-                  >
-                    <div className="flex items-center gap-3.5">
-                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#FAF2F6] text-[28px]">
-                        {opt.emoji}
-                      </span>
-                      <div>
-                        <p className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
-                          {opt.label}
-                        </p>
-                        <p className="text-[12.5px] text-[#6B5F66]">{opt.sub}</p>
-                      </div>
-                    </div>
-                    <span
-                      className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full ${
-                        active ? 'bg-[#FF2E7A] text-white' : 'border border-[#E2CED8]'
-                      }`}
-                    >
-                      {active && <Check className="h-3.5 w-3.5 stroke-[3]" />}
-                    </span>
-                  </button>
-                );
-              })}
+            <div className="mt-7 flex items-center justify-between gap-4 rounded-[22px] border-2 border-[#FF2E7A] bg-[#FFF2F7] px-5 py-5 shadow-pink-soft">
+              <div className="flex items-center gap-4">
+                <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white text-[30px] shadow-sm">
+                  {langMeta.flag}
+                </span>
+                <div>
+                  <p className="font-display text-[20px] font-extrabold text-[#0A0A0A]">
+                    {langMeta.name}
+                  </p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-[13px] font-medium text-[#5D5158]">
+                    {detectedCountryLabel ? (
+                      <>
+                        <MapPin className="h-3.5 w-3.5 shrink-0 text-[#FF2E7A]" />
+                        <span>{detectedCountryLabel} • {welcomeCopy.autoNote}</span>
+                      </>
+                    ) : (
+                      <span>{welcomeCopy.autoNote}</span>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#FF2E7A] text-white">
+                <Check className="h-4 w-4 stroke-[3]" />
+              </span>
             </div>
           </div>
         )}

@@ -9,7 +9,7 @@ import {
   User,
 } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { ChevronRight, Search, SlidersHorizontal, Sparkles } from 'lucide-react';
+import { MapPin, Search, Sparkles } from 'lucide-react';
 import { AdPlaceholder } from './components/AdPlaceholder';
 import { ErrorPage } from './components/ErrorPage';
 import { Footer } from './components/Footer';
@@ -51,12 +51,10 @@ import {
   uploadStoryAudio,
 } from './services/storiesService';
 import {
-  ALL_LANGUAGES,
   AppRoute,
   AVATAR_GRADIENTS,
   CATEGORIES,
   CategoryId,
-  HEADER_LANGUAGES,
   LANGUAGE_META,
   LanguageCode,
   ReactionType,
@@ -66,7 +64,8 @@ import {
   UserProfile,
 } from './types';
 import { trackGA4Event, trackGA4PageView, syncGA4 } from './utils/analytics';
-import { ambientAudio, formatNumberFR } from './utils/audio';
+import { ambientAudio } from './utils/audio';
+import { fetchApproxLocation, getCachedApproxLocation } from './utils/clientMeta';
 import {
   applyGoogleConsentMode,
   ConsentStatus,
@@ -74,6 +73,12 @@ import {
   setCookieConsent as saveCookieConsent,
   subscribeCookieConsent,
 } from './utils/consent';
+import {
+  formatCountryDisplayName,
+  getAutoFeedHint,
+  getBrowserLanguages,
+  resolveVisitorLocale,
+} from './utils/localeDetect';
 import { checkContentModeration } from './utils/moderation';
 import {
   applyClientSeo,
@@ -91,7 +96,9 @@ import {
   buildInitialTasteFromOnboarding,
   buildPersonalizedHomeFeed,
   computeTrendingScore,
+  filterStoriesByLanguage,
   loadUserTasteLocal,
+  mapLangCodeToTaste,
   mapStoryCategoryToTaste,
   mergeLiveStories,
   mergeUserTaste,
@@ -121,9 +128,6 @@ const ConfessModal = lazy(() =>
 );
 const CookieBanner = lazy(() =>
   import('./components/CookieBanner').then((m) => ({ default: m.CookieBanner }))
-);
-const LanguageFilterModal = lazy(() =>
-  import('./components/LanguageFilterModal').then((m) => ({ default: m.LanguageFilterModal }))
 );
 const OnboardingModal = lazy(() =>
   import('./components/OnboardingModal').then((m) => ({ default: m.OnboardingModal }))
@@ -314,10 +318,17 @@ export default function App() {
     }
   });
 
-  // Filtering & Search (hydrated from clean /:lang/:category URLs when present)
-  const [selectedLang, setSelectedLang] = useState<LanguageCode | 'ALL'>(() => {
+  // Automatic visitor locale (URL route -> country via /api/geo -> browser language -> FR)
+  const [detectedCountryCode, setDetectedCountryCode] = useState<string>(
+    () => getCachedApproxLocation().countryCode
+  );
+  const [activeLang, setActiveLang] = useState<LanguageCode>(() => {
     const initial = parseRoute(window.location.pathname);
-    return initial.page === 'home' && initial.lang ? initial.lang : 'ALL';
+    return resolveVisitorLocale({
+      routeLang: initial.page === 'home' ? initial.lang || null : null,
+      countryCode: getCachedApproxLocation().countryCode,
+      browserLanguages: getBrowserLanguages(),
+    }).lang;
   });
   const [selectedCategory, setSelectedCategory] = useState<CategoryId>(() => {
     const initial = parseRoute(window.location.pathname);
@@ -325,7 +336,6 @@ export default function App() {
   });
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [langModalOpen, setLangModalOpen] = useState(false);
   const [confessOpen, setConfessOpen] = useState(false);
   const [shareStory, setShareStory] = useState<Story | null>(null);
 
@@ -490,6 +500,40 @@ export default function App() {
     return () => unsub();
   }, []);
 
+  // Resolve visitor country automatically via /api/geo (edge CDN headers) and apply strict language feed
+  useEffect(() => {
+    let active = true;
+    void fetchApproxLocation().then((geo) => {
+      if (!active || !geo.countryCode) return;
+      setDetectedCountryCode(geo.countryCode);
+      const current = parseRoute(window.location.pathname, window.location.hash);
+      const explicitUrlLang = current.page === 'home' ? current.lang || null : null;
+      const resolved = resolveVisitorLocale({
+        routeLang: explicitUrlLang,
+        countryCode: geo.countryCode,
+        browserLanguages: getBrowserLanguages(),
+      });
+      setActiveLang((prev) => (prev === resolved.lang ? prev : resolved.lang));
+      if (!explicitUrlLang) {
+        const tasteLang = mapLangCodeToTaste(resolved.lang);
+        setUserTaste((prev) => (prev.langue === tasteLang ? prev : { ...prev, langue: tasteLang }));
+        setFeedTasteSnapshot((prev) =>
+          prev.langue === tasteLang ? prev : { ...prev, langue: tasteLang }
+        );
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Keep <html lang="..."> synced with the auto-detected language
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      document.documentElement.lang = activeLang.toLowerCase();
+    }
+  }, [activeLang]);
+
   // Real-time presence/{uid} heartbeat: every 20s while visible, pauses if hidden >60s, sets online:false on leave
   const isOnboardingActive =
     route.page !== 'admin' &&
@@ -509,7 +553,6 @@ export default function App() {
   }, [route.page]);
 
   useEffect(() => {
-    const activeLang: LanguageCode = selectedLang === 'ALL' ? 'FR' : selectedLang;
     const mode: 'reading' | 'listening' = isAudioPlaying ? 'listening' : 'reading';
     const displayName =
       profile.pseudo.trim() ||
@@ -567,7 +610,7 @@ export default function App() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('pagehide', handleBeforeUnload);
     };
-  }, [authUser, currentPageLabel, isAudioPlaying, selectedLang, profile.pseudo]);
+  }, [authUser, currentPageLabel, isAudioPlaying, activeLang, profile.pseudo]);
 
   // Subscribe to cookie consent changes & sync Google Consent Mode v2
   useEffect(() => {
@@ -595,8 +638,8 @@ export default function App() {
     const key = route.page === 'histoire' ? `histoire:${route.id}` : `${route.page}:${pagePath}`;
     if (trackedPageViewsRef.current.has(key)) return;
     trackedPageViewsRef.current.add(key);
-    void trackAnalyticsEvent('pageViews', selectedLang === 'ALL' ? undefined : selectedLang);
-  }, [authReady, authUser, route, selectedLang, cookieConsent, siteConfig.ga4MeasurementId]);
+    void trackAnalyticsEvent('pageViews', activeLang);
+  }, [authReady, authUser, route, activeLang, cookieConsent, siteConfig.ga4MeasurementId]);
 
   const handleGoogleRedirectSignIn = useCallback(async () => {
     setAdminAuthError(null);
@@ -676,7 +719,7 @@ export default function App() {
       setAdminAuthError(null);
       if (auth.currentUser) {
         await markUserOffline(
-          selectedLang === 'ALL' ? 'FR' : selectedLang,
+          activeLang,
           currentPageLabel,
           profile.pseudo.trim() || undefined
         );
@@ -687,7 +730,7 @@ export default function App() {
     } catch (err) {
       console.error('Sign-out error:', err);
     }
-  }, [pushToast, selectedLang, currentPageLabel, profile.pseudo]);
+  }, [pushToast, activeLang, currentPageLabel, profile.pseudo]);
 
   // ── 2. Single real-time Firestore feed listener (skipped behind onboarding & /admin) ──
   const shouldLoadFeed = !isOnboardingActive && route.page !== 'admin' && route.page !== 'not-found';
@@ -856,13 +899,22 @@ export default function App() {
     };
   }, []);
 
-  // Browser back/forward routing (syncs language & category URLs cleanly)
+  // Browser back/forward routing (keeps auto-detected language when URL has no explicit /:lang)
   useEffect(() => {
     const onPop = () => {
       const next = parseRoute(window.location.pathname, window.location.hash);
       setRoute(next);
       if (next.page === 'home') {
-        setSelectedLang(next.lang || 'ALL');
+        if (next.lang) {
+          setActiveLang(next.lang);
+        } else {
+          setActiveLang(
+            resolveVisitorLocale({
+              countryCode: detectedCountryCode,
+              browserLanguages: getBrowserLanguages(),
+            }).lang
+          );
+        }
         setSelectedCategory(next.category || 'tout');
       }
     };
@@ -872,7 +924,7 @@ export default function App() {
       window.removeEventListener('popstate', onPop);
       window.removeEventListener('hashchange', onPop);
     };
-  }, []);
+  }, [detectedCountryCode]);
 
   const navigate = useCallback((path: string) => {
     if (window.location.pathname !== path) {
@@ -881,10 +933,9 @@ export default function App() {
     const nextRoute = parseRoute(path);
     setRoute(nextRoute);
     if (nextRoute.page === 'home') {
-      if (nextRoute.lang) setSelectedLang(nextRoute.lang);
+      if (nextRoute.lang) setActiveLang(nextRoute.lang);
       if (nextRoute.category) setSelectedCategory(nextRoute.category);
       else if (!nextRoute.lang && path === '/') {
-        setSelectedLang('ALL');
         setSelectedCategory('tout');
       }
       setFeedTasteSnapshot((prev) => {
@@ -895,7 +946,10 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }, []);
 
-  const activeLang: LanguageCode = selectedLang === 'ALL' ? 'FR' : selectedLang;
+  const detectedCountryLabel = useMemo(
+    () => formatCountryDisplayName(detectedCountryCode, activeLang),
+    [detectedCountryCode, activeLang]
+  );
 
   // Dynamic SEO metadata, canonical, hreflang, OG/Twitter, JSON-LD per route
   useEffect(() => {
@@ -910,20 +964,17 @@ export default function App() {
     });
   }, [route, activeLang, selectedCategory, stories, missingStoryId]);
 
-  // Real story counts & optional launch mode baselines (disabled by default)
+  // Real story counts strictly isolated to the visitor's detected language
   const visibleStories = useMemo(() => stories.filter((s) => !s.isHidden), [stories]);
-  const totalStories = visibleStories.length;
-  const countsByLang = useMemo(() => {
-    const map: Partial<Record<LanguageCode, number>> = {};
-    for (const s of visibleStories) {
-      map[s.lang] = (map[s.lang] || 0) + 1;
-    }
-    return map;
-  }, [visibleStories]);
+  const langStories = useMemo(
+    () => filterStoriesByLanguage(visibleStories, activeLang),
+    [visibleStories, activeLang]
+  );
+  const totalStories = langStories.length;
   const storiesTodayReal = useMemo(() => {
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
-    return visibleStories.filter((s) => (s.createdAtMs || 0) >= dayAgo).length;
-  }, [visibleStories]);
+    return langStories.filter((s) => (s.createdAtMs || 0) >= dayAgo).length;
+  }, [langStories]);
   const onlineCount = authUser ? 1 : 0;
   const listeningCount = isAudioPlaying ? 1 : 0;
   const storiesToday = storiesTodayReal;
@@ -937,16 +988,16 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Audio helpers
-  const audioStories = useMemo(() => visibleStories.filter((s) => s.isAudio), [visibleStories]);
+  // Audio helpers (strictly in activeLang)
+  const audioStories = useMemo(() => langStories.filter((s) => s.isAudio), [langStories]);
   const featuredStory = useMemo(() => {
     const base =
       siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId
-        ? visibleStories.find((s) => s.id === siteConfig.heroStoryId) ||
+        ? langStories.find((s) => s.id === siteConfig.heroStoryId) ||
           audioStories[0] ||
-          visibleStories[0] ||
+          langStories[0] ||
           INITIAL_STORIES[4]
-        : audioStories[0] || visibleStories[0] || INITIAL_STORIES[4];
+        : audioStories[0] || langStories[0] || INITIAL_STORIES[4];
 
     if (siteConfig.heroAudioUrl && siteConfig.heroAudioUrl.startsWith('https://')) {
       return {
@@ -964,7 +1015,7 @@ export default function App() {
     siteConfig.heroAudioUrl,
     siteConfig.heroAudioTitle,
     siteConfig.heroAudioDurationSec,
-    visibleStories,
+    langStories,
     audioStories,
   ]);
   const activeStory = useMemo(() => {
@@ -1679,7 +1730,6 @@ export default function App() {
         ...prev,
         myStoryIds: [story.id, ...prev.myStoryIds],
       }));
-      setSelectedLang('ALL');
       setSelectedCategory('tout');
       setSearchQuery('');
       navigate('/');
@@ -1705,50 +1755,22 @@ export default function App() {
     [stories, navigate]
   );
 
-  const handleSelectLangBlock = (code: LanguageCode) => {
-    const nextLang = selectedLang === code ? 'ALL' : code;
-    setSelectedLang(nextLang);
-    setVisibleCount(10);
-    if (nextLang === 'ALL') {
-      window.history.pushState({}, '', '/');
-      setRoute({ page: 'home' });
-    } else {
-      const nextPath =
-        selectedCategory !== 'tout'
-          ? buildCategoryPath(nextLang, selectedCategory as StoryCategory)
-          : buildLangPath(nextLang);
-      window.history.pushState({}, '', nextPath);
-      setRoute({
-        page: 'home',
-        lang: nextLang,
-        category: selectedCategory !== 'tout' ? (selectedCategory as StoryCategory) : undefined,
-      });
-    }
-    if (feedTopRef.current) {
-      feedTopRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    }
-    pushToast(
-      nextLang === 'ALL' ? 'Toutes les langues affichées' : `Feed passé en ${LANGUAGE_META[code].name}`,
-      `${LANGUAGE_META[code].flag} ${formatNumberFR(countsByLang[code] ?? 0)} ${LANGUAGE_META[code].unitLabel}`,
-      'dark'
-    );
-  };
+  const isPersonalizedHome = selectedCategory === 'tout' && searchQuery.trim() === '';
 
-  const isPersonalizedHome =
-    selectedLang === 'ALL' && selectedCategory === 'tout' && searchQuery.trim() === '';
-
-  // Personalized Home feed (dynamic ratios & vocal bonus from siteConfig/global)
+  // Personalized Home feed strictly locked to the visitor's detected language
   const personalizedItems = useMemo(() => {
     if (!isPersonalizedHome) return [];
     const baseTaste: UserTaste = {
       ...feedTasteSnapshot,
+      langue: mapLangCodeToTaste(activeLang),
       dislikedIds: Array.from(
         new Set([...feedTasteSnapshot.dislikedIds, ...userTaste.dislikedIds])
       ),
     };
-    return buildPersonalizedHomeFeed(stories, baseTaste, {
+    return buildPersonalizedHomeFeed(langStories, baseTaste, {
       maxItems: Math.max(visibleCount, 20),
       searchQuery,
+      strictLanguage: true,
       algoWeights: {
         personalizedPct: siteConfig.algoPersonalizedPct,
         discoveryPct: siteConfig.algoDiscoveryPct,
@@ -1758,7 +1780,8 @@ export default function App() {
     });
   }, [
     isPersonalizedHome,
-    stories,
+    langStories,
+    activeLang,
     feedTasteSnapshot,
     userTaste.dislikedIds,
     visibleCount,
@@ -1769,15 +1792,10 @@ export default function App() {
     siteConfig.algoVocalBonus,
   ]);
 
-  // Free rubriques (Drôle, Amour, Famille, lang filters, search): match primary category OR secondary emotion, plus hidden transcription in search
+  // Category & search filtering strictly locked to the visitor's detected language
   const filteredStories = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const matched = stories.filter((s) => {
-      if (s.isHidden) return false;
-      if (selectedLang !== 'ALL') {
-        const storyLang = (s.langue || s.lang).toUpperCase();
-        if (s.lang !== selectedLang && storyLang !== selectedLang) return false;
-      }
+    const matched = langStories.filter((s) => {
       if (selectedCategory !== 'tout') {
         const catMatch = s.category === selectedCategory;
         const rawCat = (s.categorie || s.detectedCategory || '').toLowerCase();
@@ -1819,17 +1837,16 @@ export default function App() {
       return true;
     });
     return sortFreeRubriqueStories(matched);
-  }, [stories, selectedLang, selectedCategory, searchQuery]);
+  }, [langStories, selectedCategory, searchQuery]);
 
   // Feed items (locked order while reading so view increments & pagination never jump cards around)
   const feedSignature = useMemo(
     () =>
       [
-        selectedLang,
+        activeLang,
         selectedCategory,
         searchQuery.trim().toLowerCase(),
         isPersonalizedHome ? 'p' : 'f',
-        feedTasteSnapshot.langue,
         feedTasteSnapshot.lastActiveAt,
         siteConfig.algoPersonalizedPct,
         siteConfig.algoDiscoveryPct,
@@ -1837,11 +1854,10 @@ export default function App() {
         siteConfig.algoVocalBonus,
       ].join('|'),
     [
-      selectedLang,
+      activeLang,
       selectedCategory,
       searchQuery,
       isPersonalizedHome,
-      feedTasteSnapshot.langue,
       feedTasteSnapshot.lastActiveAt,
       siteConfig.algoPersonalizedPct,
       siteConfig.algoDiscoveryPct,
@@ -1919,11 +1935,10 @@ export default function App() {
 
   const trendingStories = useMemo(() => {
     const now = Date.now();
-    return [...stories]
-      .filter((s) => !s.isHidden)
+    return [...langStories]
       .sort((a, b) => computeTrendingScore(b, now) - computeTrendingScore(a, now))
       .slice(0, 5);
-  }, [stories]);
+  }, [langStories]);
 
   const commonHandlers = {
     activeAudioId,
@@ -1965,16 +1980,8 @@ export default function App() {
         <Header
           route={route}
           onNavigate={navigate}
-          selectedLang={selectedLang}
-          onSelectLang={(lang) => {
-            setSelectedLang(lang);
-            setVisibleCount(10);
-            const nextPath =
-              selectedCategory !== 'tout'
-                ? buildCategoryPath(lang, selectedCategory as StoryCategory)
-                : buildLangPath(lang);
-            navigate(nextPath);
-          }}
+          detectedLang={activeLang}
+          countryLabel={detectedCountryLabel}
           onlineCount={onlineCount}
           searchOpen={searchOpen}
           onToggleSearch={setSearchOpen}
@@ -2030,7 +2037,8 @@ export default function App() {
             <Hero
               featuredStory={featuredStory}
               totalStories={totalStories}
-              langCount={ALL_LANGUAGES.length}
+              activeLang={activeLang}
+              countryLabel={detectedCountryLabel}
               onlineCount={onlineCount}
               listeningCount={listeningCount}
               storiesToday={storiesToday}
@@ -2076,19 +2084,12 @@ export default function App() {
                           setVisibleCount(10);
                           const nextPath =
                             cat.id === 'tout'
-                              ? selectedLang === 'ALL'
-                                ? '/'
-                                : buildLangPath(selectedLang)
+                              ? buildLangPath(activeLang)
                               : buildCategoryPath(activeLang, cat.id as StoryCategory);
                           window.history.pushState({}, '', nextPath);
                           setRoute({
                             page: 'home',
-                            lang:
-                              cat.id === 'tout'
-                                ? selectedLang === 'ALL'
-                                  ? undefined
-                                  : selectedLang
-                                : activeLang,
+                            lang: activeLang,
                             category: cat.id === 'tout' ? undefined : (cat.id as StoryCategory),
                           });
                           const tasteCat = mapStoryCategoryToTaste(cat.id);
@@ -2108,79 +2109,34 @@ export default function App() {
                     );
                   })}
                 </div>
-
-                <button
-                  type="button"
-                  onClick={() => setLangModalOpen(true)}
-                  aria-label={
-                    selectedLang === 'ALL' ? 'Filtrer par langue' : `Langue : ${selectedLang}`
-                  }
-                  className={`inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[12.5px] font-bold transition-all active:scale-95 md:hidden ${
-                    selectedLang !== 'ALL'
-                      ? 'border-[#FF2E7A] bg-[#FFF0F6] text-[#D8155E] dark:bg-[#3A1427] dark:text-[#FF8BB4]'
-                      : 'border-[#EFE0E8] bg-white text-[#0A0A0A] dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-200'
-                  }`}
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#FF2E7A]" />
-                  <span>{selectedLang === 'ALL' ? 'Langue' : selectedLang}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => setLangModalOpen(true)}
-                  className="hidden shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-3 py-2 text-[13px] font-bold text-[#0A0A0A] hover:text-[#FF2E7A] md:inline-flex dark:text-zinc-200"
-                >
-                  <SlidersHorizontal className="h-3.5 w-3.5 text-[#FF2E7A]" />
-                  <span>
-                    {selectedLang === 'ALL' ? 'Filtrer par langue' : `Langue : ${selectedLang}`}
-                  </span>
-                  <ChevronRight className="h-4 w-4" />
-                </button>
               </div>
             </div>
 
             <div className="mx-auto mt-5 grid max-w-[1260px] grid-cols-1 gap-6 px-4 md:px-6 lg:grid-cols-[1fr_336px]">
               <div className="min-w-0">
-                {/* 4 Clickable Language Blocks */}
-                <div className="no-scrollbar touch-scroll-x mb-5 grid min-h-[76px] auto-cols-[176px] grid-flow-col snap-x snap-mandatory gap-3 overflow-x-auto pb-1 sm:auto-cols-auto sm:grid-flow-row sm:snap-none sm:grid-cols-2 md:grid-cols-4">
-                  {HEADER_LANGUAGES.map((code) => {
-                    const meta = LANGUAGE_META[code];
-                    const active = selectedLang === code;
-                    return (
-                      <button
-                        key={code}
-                        type="button"
-                        onClick={() => handleSelectLangBlock(code)}
-                        className={`group flex snap-start items-center justify-between gap-2 rounded-[18px] border px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 active:scale-[0.98] ${
-                          active
-                            ? 'border-[#FF2E7A] bg-[#FFF0F6] shadow-pink-soft dark:bg-[#2F1322]'
-                            : 'border-[#F3E4EC] bg-white shadow-pink-soft hover:border-[#FF8BB4] dark:border-white/10 dark:bg-[#141018]'
-                        }`}
-                      >
-                        <div className="flex min-w-0 items-center gap-2.5">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FAF2F6] text-[19px] dark:bg-white/10">
-                            {meta.flag}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="truncate font-display text-[14px] font-extrabold text-[#0A0A0A] dark:text-white">
-                              {meta.name}
-                            </p>
-                            <p className="truncate text-[11.5px] font-medium tabular-nums text-[#6B5F66] dark:text-zinc-400">
-                              {formatNumberFR(countsByLang[code] ?? 0)} {meta.unitLabel}
-                            </p>
-                          </div>
-                        </div>
-                        <ChevronRight
-                          className={`h-4 w-4 shrink-0 transition-transform group-hover:translate-x-0.5 ${
-                            active ? 'text-[#D01057]' : 'text-[#6B5F66] dark:text-zinc-400'
-                          }`}
-                        />
-                      </button>
-                    );
-                  })}
+                {/* Quiet read-only detected region & language banner */}
+                <div
+                  dir={activeLang === 'AR' ? 'rtl' : 'ltr'}
+                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[#F3E4EC] bg-white px-4 py-2.5 text-[12.5px] shadow-pink-soft dark:border-white/10 dark:bg-[#141018]"
+                >
+                  <span className="inline-flex items-center gap-2 font-semibold text-[#0A0A0A] dark:text-white">
+                    <span aria-hidden="true" className="text-[16px]">
+                      {LANGUAGE_META[activeLang].flag}
+                    </span>
+                    <span>{LANGUAGE_META[activeLang].name}</span>
+                    {detectedCountryLabel && (
+                      <span className="inline-flex items-center gap-1 font-normal text-[#6B5F66] dark:text-zinc-400">
+                        <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                        {detectedCountryLabel}
+                      </span>
+                    )}
+                  </span>
+                  <span className="text-[12px] font-medium text-[#6B5F66] dark:text-zinc-400">
+                    {getAutoFeedHint(activeLang)}
+                  </span>
                 </div>
 
-                {(selectedLang !== 'ALL' || selectedCategory !== 'tout' || searchQuery.trim()) && (
+                {(selectedCategory !== 'tout' || searchQuery.trim()) && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F5DCE8] bg-white px-4 py-2.5 text-[12.5px] dark:border-white/10 dark:bg-[#17121C]">
                     <span className="font-medium text-[#52484E] dark:text-zinc-300">
                       <strong className="text-[#0A0A0A] dark:text-white">
@@ -2188,14 +2144,12 @@ export default function App() {
                       </strong>{' '}
                       confession{filteredStories.length > 1 ? 's' : ''} affichée
                       {filteredStories.length > 1 ? 's' : ''}
-                      {selectedLang !== 'ALL' ? ` • ${LANGUAGE_META[selectedLang].name}` : ''}
                       {selectedCategory !== 'tout' ? ` • ${selectedCategory}` : ''}
                       {searchQuery.trim() ? ` • « ${searchQuery.trim()} »` : ''}
                     </span>
                     <button
                       type="button"
                       onClick={() => {
-                        setSelectedLang('ALL');
                         setSelectedCategory('tout');
                         setSearchQuery('');
                       }}
@@ -2320,12 +2274,12 @@ export default function App() {
 
         <Suspense fallback={null}>
           {route.page === 'tendances' && !isOnboardingActive && (
-            <TrendingPage stories={stories} handlers={commonHandlers} />
+            <TrendingPage stories={langStories} handlers={commonHandlers} />
           )}
 
           {route.page === 'vocal' && !isOnboardingActive && (
             <VocalPage
-              stories={stories}
+              stories={langStories}
               activeAudioId={activeAudioId}
               isAudioPlaying={isAudioPlaying}
               audioElapsed={audioElapsed}
@@ -2380,22 +2334,28 @@ export default function App() {
             />
           )}
 
-          {route.page === 'histoire' && !isOnboardingActive && (
-            <StoryDetailPage
-              story={stories.find((s) => s.id === route.id)}
-              related={stories.filter((s) => s.id !== route.id)}
-              currentUid={authUser?.uid || null}
-              isAdmin={Boolean(
-                authUser &&
-                  !authUser.isAnonymous &&
-                  (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
-                  authUser.emailVerified
-              )}
-              onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}
-              onBack={() => navigate('/')}
-              handlers={commonHandlers}
-            />
-          )}
+          {route.page === 'histoire' && !isOnboardingActive && (() => {
+            const currentDetailStory = stories.find((s) => s.id === route.id);
+            const detailLang = currentDetailStory?.lang || activeLang;
+            return (
+              <StoryDetailPage
+                story={currentDetailStory}
+                related={filterStoriesByLanguage(visibleStories, detailLang).filter(
+                  (s) => s.id !== route.id
+                )}
+                currentUid={authUser?.uid || null}
+                isAdmin={Boolean(
+                  authUser &&
+                    !authUser.isAnonymous &&
+                    (authUser.email || '').toLowerCase() === ADMIN_EMAIL.toLowerCase() &&
+                    authUser.emailVerified
+                )}
+                onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}
+                onBack={() => navigate('/')}
+                handlers={commonHandlers}
+              />
+            );
+          })()}
 
           {(route.page === 'regles' ||
             route.page === 'confidentialite' ||
@@ -2460,7 +2420,7 @@ export default function App() {
         <Suspense fallback={null}>
           <ConfessModal
             isOpen={confessOpen}
-            defaultLang={selectedLang === 'ALL' ? 'FR' : selectedLang}
+            defaultLang={activeLang}
             userPseudo={profile.pseudo}
             userAvatarGradient={profile.avatarGradient}
             maxAudioDurationSec={siteConfig.maxAudioDurationSec}
@@ -2472,35 +2432,6 @@ export default function App() {
             isBanned={isBanned}
             onClose={() => setConfessOpen(false)}
             onPublish={handlePublish}
-          />
-        </Suspense>
-      )}
-
-      {langModalOpen && (
-        <Suspense fallback={null}>
-          <LanguageFilterModal
-            isOpen={langModalOpen}
-            selectedLang={selectedLang}
-            totalStories={totalStories}
-            countsByLang={countsByLang}
-            onSelect={(lang) => {
-              setSelectedLang(lang);
-              setVisibleCount(10);
-              const nextPath =
-                lang === 'ALL'
-                  ? '/'
-                  : selectedCategory !== 'tout'
-                    ? buildCategoryPath(lang, selectedCategory as StoryCategory)
-                    : buildLangPath(lang);
-              window.history.pushState({}, '', nextPath);
-              setRoute({
-                page: 'home',
-                lang: lang === 'ALL' ? undefined : lang,
-                category:
-                  selectedCategory !== 'tout' ? (selectedCategory as StoryCategory) : undefined,
-              });
-            }}
-            onClose={() => setLangModalOpen(false)}
           />
         </Suspense>
       )}
@@ -2531,6 +2462,8 @@ export default function App() {
             <OnboardingModal
               mode={!userTaste.onboardingCompleted ? 'onboarding' : 'return'}
               initialTaste={userTaste}
+              detectedLang={activeLang}
+              detectedCountryLabel={detectedCountryLabel}
               onCompleteOnboarding={(data: {
                 langue: TasteLanguage;
                 intention: TasteIntention;

@@ -807,12 +807,22 @@ function smartInterleave(candidates: FeedItemWithReason[], targetCount: number):
  * - Mix: 70% personalized (top scoreHistoire), 20% discovery, 10% trending in user's language (last 24h)
  * - Smart interleaving + subtle transparent reason badges on select cards
  */
+export function filterStoriesByLanguage(stories: Story[], lang: LanguageCode): Story[] {
+  const target = lang.toUpperCase();
+  return stories.filter((s) => {
+    const primary = (s.lang || '').toUpperCase();
+    const secondary = (s.langue || '').toUpperCase();
+    return primary === target || secondary === target;
+  });
+}
+
 export function buildPersonalizedHomeFeed(
   allStories: Story[],
   taste: UserTaste,
   options?: {
     maxItems?: number;
     searchQuery?: string;
+    strictLanguage?: boolean;
     algoWeights?: {
       personalizedPct?: number;
       discoveryPct?: number;
@@ -831,10 +841,17 @@ export function buildPersonalizedHomeFeed(
   const dPct = options?.algoWeights?.discoveryPct ?? 20;
   const tPct = options?.algoWeights?.trendingPct ?? 10;
   const totalPct = Math.max(1, pPct + dPct + tPct);
+  const userLangCode = mapTasteLangToCode(taste.langue);
+  const strictLanguage = Boolean(options?.strictLanguage);
 
-  // Base visible pool excluding hidden and disliked stories
+  // Base visible pool excluding hidden, disliked, and (in strict mode) foreign-language stories
   const visiblePool = allStories.filter((s) => {
     if (s.isHidden || dislikedSet.has(s.id)) return false;
+    if (strictLanguage) {
+      const primary = (s.lang || '').toUpperCase();
+      const secondary = (s.langue || '').toUpperCase();
+      if (primary !== userLangCode && secondary !== userLangCode) return false;
+    }
     if (q) {
       const hay = `${s.title} ${s.text} ${s.author} ${s.category} ${s.lang}`.toLowerCase();
       if (!hay.includes(q)) return false;
@@ -849,7 +866,6 @@ export function buildPersonalizedHomeFeed(
   const workingPool = unseenPool.length > 0 ? unseenPool : visiblePool;
 
   const targetCount = Math.min(options?.maxItems ?? workingPool.length, workingPool.length);
-  const userLangCode = mapTasteLangToCode(taste.langue);
   const topCats = getTopPreferredCategories(taste);
   const topCatSet = new Set(topCats.slice(0, 3));
 
@@ -866,9 +882,15 @@ export function buildPersonalizedHomeFeed(
     }
   }
 
-  // Rank user's language FIRST; backfill from other languages only when insufficient
-  const sameLangPool = workingPool.filter((s) => s.lang === userLangCode);
-  const otherLangPool = workingPool.filter((s) => s.lang !== userLangCode);
+  // Rank user's language FIRST; backfill from other languages only when strictLanguage is false
+  const sameLangPool = workingPool.filter(
+    (s) => (s.lang || '').toUpperCase() === userLangCode || (s.langue || '').toUpperCase() === userLangCode
+  );
+  const otherLangPool = strictLanguage
+    ? []
+    : workingPool.filter(
+        (s) => (s.lang || '').toUpperCase() !== userLangCode && (s.langue || '').toUpperCase() !== userLangCode
+      );
 
   const buildBucketSlice = (pool: Story[], sliceTarget: number): FeedItemWithReason[] => {
     if (pool.length === 0 || sliceTarget <= 0) return [];

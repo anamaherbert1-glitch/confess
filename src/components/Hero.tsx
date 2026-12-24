@@ -1,14 +1,15 @@
 import React from 'react';
 import { ArrowRight, Heart, Pause, Play } from 'lucide-react';
 import { HERO_AVATARS } from '../data/stories';
-import { CATEGORY_MAP, Story } from '../types';
+import { CATEGORY_MAP, LANGUAGE_META, LanguageCode, Story } from '../types';
 import { formatCompact, formatDuration, formatNumberFR } from '../utils/audio';
 import { Waveform } from './Waveform';
 
 interface HeroProps {
   featuredStory: Story;
   totalStories?: number;
-  langCount?: number;
+  activeLang: LanguageCode;
+  countryLabel?: string;
   onlineCount: number;
   listeningCount: number;
   storiesToday: number;
@@ -26,7 +27,8 @@ interface HeroProps {
 export const Hero: React.FC<HeroProps> = ({
   featuredStory,
   totalStories,
-  langCount = 6,
+  activeLang,
+  countryLabel,
   onlineCount,
   listeningCount,
   storiesToday,
@@ -94,11 +96,12 @@ export const Hero: React.FC<HeroProps> = ({
               histoires
             </span>
             <span className="h-3.5 w-[1px] bg-[#E2CFD9] dark:bg-white/20" aria-hidden="true" />
-            <span>
-              <strong className="font-display font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
-                {langCount}
-              </strong>{' '}
-              langues
+            <span className="inline-flex items-center gap-1.5">
+              <span aria-hidden="true">{LANGUAGE_META[activeLang].flag}</span>
+              <strong className="font-display font-extrabold text-[#0A0A0A] dark:text-white">
+                {LANGUAGE_META[activeLang].name}
+              </strong>
+              {countryLabel ? <span>• {countryLabel}</span> : null}
             </span>
             <span className="h-3.5 w-[1px] bg-[#E2CFD9] dark:bg-white/20" aria-hidden="true" />
             <span className="inline-flex items-center gap-1.5">
