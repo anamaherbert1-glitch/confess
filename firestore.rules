@@ -376,10 +376,18 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
-    function isValidPresence(data, docUid) {
+    function isDeviceDocId(id) {
+      return id is string && id.matches('^dev_[a-zA-Z0-9_-]{12,60}$');
+    }
+
+    function isValidPresence(data, sessionId) {
       return data.keys().hasAll(['uid', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online'])
-        && data.keys().hasOnly(['uid', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online', 'mode'])
-        && data.uid == request.auth.uid && data.uid == docUid && isValidId(docUid)
+        && data.keys().hasOnly(['uid', 'deviceId', 'deviceLabel', 'isAnonymous', 'displayName', 'language', 'currentPage', 'lastSeen', 'online', 'mode'])
+        && isValidId(sessionId)
+        && ((isSignedIn() && data.uid == request.auth.uid && (isDeviceDocId(sessionId) || sessionId == request.auth.uid))
+          || (!isSignedIn() && isDeviceDocId(sessionId) && data.uid == sessionId && data.isAnonymous == true))
+        && (!('deviceId' in data) || (data.deviceId is string && data.deviceId.size() >= 1 && data.deviceId.size() <= 64 && data.deviceId.matches('^[a-zA-Z0-9_-]+$')))
+        && (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() >= 1 && data.deviceLabel.size() <= 48))
         && data.isAnonymous is bool
         && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 64
         && isValidLang(data.language)
@@ -535,12 +543,16 @@ service cloud.firestore {
       allow delete: if isAdmin() && isValidId(userId);
     }
 
-    // ─── Presence Heartbeats (owner writes presence/{uid}, admin reads all) ─
-    match /presence/{uid} {
-      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+    // ─── Presence Heartbeats (per-device write, admin-only list) ──────────
+    match /presence/{sessionId} {
+      allow get: if isValidId(sessionId) && (isAdmin() || isOwner(sessionId) || (isSignedIn() && existing().uid == request.auth.uid));
       allow list: if isAdmin();
-      allow create, update: if isSignedIn() && isOwner(uid) && isValidId(uid) && isValidPresence(incoming(), uid);
-      allow delete: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow create: if isValidId(sessionId) && isValidPresence(incoming(), sessionId);
+      allow update: if isValidId(sessionId)
+        && isValidPresence(incoming(), sessionId)
+        && ((isSignedIn() && (existing().uid == request.auth.uid || (isDeviceDocId(sessionId) && existing().uid == sessionId && existing().isAnonymous == true)))
+          || (!isSignedIn() && isDeviceDocId(sessionId) && existing().uid == sessionId && existing().isAnonymous == true));
+      allow delete: if isValidId(sessionId) && (isAdmin() || isOwner(sessionId) || (isSignedIn() && existing().uid == request.auth.uid));
     }
 
     // ─── Daily Internal Analytics (admin read, controlled +1 writes) ──────

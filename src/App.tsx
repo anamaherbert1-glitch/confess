@@ -23,6 +23,7 @@ import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
 import {
   checkIsUserBanned,
   markUserOffline,
+  resetDeviceId,
   trackAnalyticsEvent,
   updateUserPresence,
 } from './services/adminService';
@@ -508,12 +509,11 @@ export default function App() {
   }, [route.page]);
 
   useEffect(() => {
-    if (!authReady || !authUser) return;
     const activeLang: LanguageCode = selectedLang === 'ALL' ? 'FR' : selectedLang;
     const mode: 'reading' | 'listening' = isAudioPlaying ? 'listening' : 'reading';
     const displayName =
       profile.pseudo.trim() ||
-      (!authUser.isAnonymous && authUser.displayName ? authUser.displayName : 'Anonyme');
+      (authUser && !authUser.isAnonymous && authUser.displayName ? authUser.displayName : 'Anonyme');
 
     let hiddenSinceMs: number | null =
       typeof document !== 'undefined' && document.hidden ? Date.now() : null;
@@ -567,7 +567,7 @@ export default function App() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('pagehide', handleBeforeUnload);
     };
-  }, [authReady, authUser, currentPageLabel, isAudioPlaying, selectedLang, profile.pseudo]);
+  }, [authUser, currentPageLabel, isAudioPlaying, selectedLang, profile.pseudo]);
 
   // Subscribe to cookie consent changes & sync Google Consent Mode v2
   useEffect(() => {
@@ -682,6 +682,7 @@ export default function App() {
         );
       }
       await signOut(auth);
+      resetDeviceId();
       pushToast('Déconnecté', 'Retour en mode anonyme', 'dark');
     } catch (err) {
       console.error('Sign-out error:', err);

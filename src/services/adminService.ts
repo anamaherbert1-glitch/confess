@@ -112,8 +112,89 @@ export interface AdminLogItem {
 export const PRESENCE_ONLINE_WINDOW_MS = 60 * 1000;
 export const PRESENCE_MAX_DISPLAY_AGE_MS = 24 * 60 * 60 * 1000;
 
+const DEVICE_ID_STORAGE_KEY = 'confess_device_id_v1';
+let memoryDeviceId = '';
+
+function sanitizeDeviceId(raw: string): string {
+  return raw.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 60);
+}
+
+function generateDeviceId(): string {
+  const randomUuid =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? sanitizeDeviceId(crypto.randomUUID())
+      : '';
+  if (randomUuid.length >= 12) {
+    return `dev_${randomUuid}`.slice(0, 64);
+  }
+  const ts = Date.now().toString(36);
+  const rand = Math.random().toString(36).slice(2, 12);
+  const fallback = sanitizeDeviceId(`${ts}_${rand}_${Math.random().toString(36).slice(2, 8)}`);
+  return `dev_${fallback.padEnd(16, 'x')}`.slice(0, 64);
+}
+
+export function getOrCreateDeviceId(): string {
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      const existing = window.localStorage.getItem(DEVICE_ID_STORAGE_KEY);
+      if (existing && /^dev_[a-zA-Z0-9_-]{12,60}$/.test(existing)) {
+        memoryDeviceId = existing;
+        return existing;
+      }
+      const next = generateDeviceId();
+      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, next);
+      memoryDeviceId = next;
+      return next;
+    }
+  } catch {
+    // Storage blocked (private mode / strict browser policy): fall back to in-memory device id
+  }
+  if (!memoryDeviceId || !/^dev_[a-zA-Z0-9_-]{12,60}$/.test(memoryDeviceId)) {
+    memoryDeviceId = generateDeviceId();
+  }
+  return memoryDeviceId;
+}
+
+export function resetDeviceId(): string {
+  const next = generateDeviceId();
+  memoryDeviceId = next;
+  try {
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(DEVICE_ID_STORAGE_KEY, next);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return next;
+}
+
+export function getDeviceLabel(): string {
+  if (typeof navigator === 'undefined') return 'Appareil web';
+  const ua = navigator.userAgent || '';
+  let os = 'Web';
+  if (/iPhone/i.test(ua)) os = 'iPhone';
+  else if (/iPad/i.test(ua)) os = 'iPad';
+  else if (/Android/i.test(ua)) os = 'Android';
+  else if (/Windows/i.test(ua)) os = 'Windows';
+  else if (/Macintosh|Mac OS X/i.test(ua)) os = 'Mac';
+  else if (/Linux/i.test(ua)) os = 'Linux';
+
+  let browser = '';
+  if (/EdgA?|Edge/i.test(ua)) browser = 'Edge';
+  else if (/OPR|Opera/i.test(ua)) browser = 'Opera';
+  else if (/Firefox|FxiOS/i.test(ua)) browser = 'Firefox';
+  else if (/SamsungBrowser/i.test(ua)) browser = 'Samsung';
+  else if (/Chrome|CriOS/i.test(ua)) browser = 'Chrome';
+  else if (/Safari/i.test(ua)) browser = 'Safari';
+
+  const label = browser ? `${os} · ${browser}` : os;
+  return label.slice(0, 48) || 'Appareil web';
+}
+
 export interface PresenceUserItem {
+  sessionId: string;
   uid: string;
+  deviceLabel?: string;
   isAnonymous: boolean;
   displayName: string;
   language: string;
@@ -136,14 +217,15 @@ export function computePresenceSnapshot(
   items: PresenceUserItem[],
   nowMs = Date.now()
 ): PresenceSnapshot {
-  // Strictly deduplicate by uid, keeping the newest document
-  const byUid = new Map<string, PresenceUserItem>();
+  // Deduplicate strictly by device sessionId so multiple devices on the same account each appear
+  const bySession = new Map<string, PresenceUserItem>();
   for (const item of items) {
-    if (!item.uid || item.lastSeenMs <= 0) continue;
+    const key = item.sessionId || item.uid;
+    if (!key || item.lastSeenMs <= 0) continue;
     if (nowMs - item.lastSeenMs > PRESENCE_MAX_DISPLAY_AGE_MS) continue;
-    const prev = byUid.get(item.uid);
+    const prev = bySession.get(key);
     if (!prev || item.lastSeenMs >= prev.lastSeenMs) {
-      byUid.set(item.uid, item);
+      bySession.set(key, item);
     }
   }
 
@@ -152,7 +234,7 @@ export function computePresenceSnapshot(
   let registeredCount = 0;
   let listeningCount = 0;
 
-  byUid.forEach((user) => {
+  bySession.forEach((user) => {
     const isFreshOnline = user.online && nowMs - user.lastSeenMs < PRESENCE_ONLINE_WINDOW_MS;
     if (!isFreshOnline) return;
     onlineUsers.push({
@@ -208,29 +290,31 @@ export interface PresenceWriteInput {
   online: boolean;
 }
 
-/** Write presence/{uid} for the currently authenticated user (never creates an anonymous account). */
+/** Write presence/{deviceId} for the current device (works with or without Firebase Auth). */
 export async function updateUserPresence(input: PresenceWriteInput): Promise<void> {
   const user = auth.currentUser;
-  if (!user?.uid) return;
-  const displayName = (input.displayName || user.displayName || (user.isAnonymous ? 'Anonyme' : 'Utilisateur'))
+  const deviceId = getOrCreateDeviceId();
+  const deviceLabel = getDeviceLabel();
+  const uid = user?.uid || deviceId;
+  const isAnonymous = user ? Boolean(user.isAnonymous) : true;
+  const fallbackName = isAnonymous ? 'Anonyme' : 'Utilisateur';
+  const displayName = (input.displayName || user?.displayName || fallbackName)
     .trim()
     .slice(0, 64) || 'Anonyme';
   const currentPage = (input.currentPage || 'feed').trim().slice(0, 64) || 'feed';
   try {
-    await setDoc(
-      doc(db, PRESENCE_COLLECTION, user.uid),
-      {
-        uid: user.uid,
-        isAnonymous: Boolean(user.isAnonymous),
-        displayName,
-        language: input.language,
-        currentPage,
-        mode: input.mode === 'listening' ? 'listening' : 'reading',
-        online: Boolean(input.online),
-        lastSeen: serverTimestamp(),
-      },
-      { merge: true }
-    );
+    await setDoc(doc(db, PRESENCE_COLLECTION, deviceId), {
+      uid,
+      deviceId,
+      deviceLabel,
+      isAnonymous,
+      displayName,
+      language: input.language,
+      currentPage,
+      mode: input.mode === 'listening' ? 'listening' : 'reading',
+      online: Boolean(input.online),
+      lastSeen: serverTimestamp(),
+    });
   } catch {
     // Non-blocking heartbeat: never loop or throw into UI
   }
@@ -519,9 +603,16 @@ export function subscribeAdminPresence(
         const ts = (data.lastSeen || data.updatedAt) as Timestamp | undefined;
         const lastSeenMs = ts?.toDate ? ts.toDate().getTime() : 0;
         if (lastSeenMs <= 0 || now - lastSeenMs > PRESENCE_MAX_DISPLAY_AGE_MS) return;
+        const sessionId = d.id;
         const uid = String(data.uid || data.userId || d.id);
+        const deviceLabel =
+          typeof data.deviceLabel === 'string' && data.deviceLabel.trim()
+            ? data.deviceLabel.trim().slice(0, 48)
+            : undefined;
         rawItems.push({
+          sessionId,
           uid,
+          deviceLabel,
           isAnonymous: typeof data.isAnonymous === 'boolean' ? data.isAnonymous : true,
           displayName: String(data.displayName || 'Anonyme').slice(0, 64),
           language: String(data.language || data.lang || 'FR'),

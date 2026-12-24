@@ -178,10 +178,12 @@
     },
     "PresenceSession": {
       "title": "PresenceSession",
-      "description": "Real-time presence document presence/{uid}; owner writes, admin reads all.",
+      "description": "Real-time per-device presence document presence/{sessionId}; device writes own heartbeat, admin reads all.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceId": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "deviceLabel": { "type": "string", "minLength": 1, "maxLength": 48 },
         "isAnonymous": { "type": "boolean" },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 64 },
         "language": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },

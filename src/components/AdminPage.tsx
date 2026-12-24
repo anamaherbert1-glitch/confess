@@ -48,6 +48,7 @@ import {
   AnalyticsDailyDoc,
   BannedUserItem,
   ContactMessageItem,
+  getOrCreateDeviceId,
   logAdminAction,
   PresenceSnapshot,
   PresenceUserItem,
@@ -343,7 +344,9 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     };
   }, [authReady, isVerifiedAdmin]);
 
-  // Real-time deduplicated presence snapshot (online = true && lastSeen < 60s, ignores >24h docs)
+  const currentDeviceId = useMemo(() => getOrCreateDeviceId(), []);
+
+  // Real-time per-device presence snapshot (online = true && lastSeen < 60s, ignores >24h docs)
   const presence: PresenceSnapshot = useMemo(
     () => computePresenceSnapshot(rawPresence, presenceNowMs),
     [rawPresence, presenceNowMs]
@@ -1080,7 +1083,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 {activeTab === 'logs' && 'Journal d’audit'}
               </h1>
               <p className="text-[13px] text-[#7A6B73]">
-                En ligne maintenant : <strong className="text-[#0A0A0A]">{presence.onlineCount}</strong> ({presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''} · {presence.listeningCount} en écoute)
+                Appareils en ligne : <strong className="text-[#0A0A0A]">{presence.onlineCount}</strong> ({presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''} · {presence.listeningCount} en écoute)
               </p>
             </div>
           </div>
@@ -1181,7 +1184,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   {presence.onlineCount}
                 </p>
                 <p className="mt-1.5 text-[12.5px] font-medium text-[#7A6B73]">
-                  En ligne maintenant · {kpis.active24h}/{kpis.active7d}/{kpis.active30d} (24h/7j/30j)
+                  Appareils en ligne · {kpis.active24h}/{kpis.active7d}/{kpis.active30d} (24h/7j/30j)
                 </p>
               </div>
 
@@ -1203,12 +1206,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             </div>
 
-            {/* Live Online Users Panel (presence/{uid}, <60s) */}
+            {/* Live Online Devices Panel (presence/{deviceId}, <60s) */}
             <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2.5">
                   <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
-                    Utilisateurs en ligne en direct ({presence.onlineCount})
+                    Appareils en ligne en direct ({presence.onlineCount})
                   </h2>
                   <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-extrabold text-[#0C7A4D]">
                     <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
@@ -1221,14 +1224,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
               {presence.onlineUsers.length === 0 ? (
                 <p className="py-4 text-center text-[13.5px] text-[#7A6B73]">
-                  0 utilisateur en ligne pour le moment.
+                  0 appareil en ligne pour le moment.
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full min-w-[540px] text-left text-[13px]">
+                  <table className="w-full min-w-[620px] text-left text-[13px]">
                     <thead>
                       <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
                         <th className="pb-2 pr-3">Utilisateur</th>
+                        <th className="pb-2 pr-3">Appareil</th>
                         <th className="pb-2 pr-3">Type</th>
                         <th className="pb-2 pr-3">Langue</th>
                         <th className="pb-2 pr-3">Page actuelle</th>
@@ -1236,35 +1240,49 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[#F6ECF1]">
-                      {presence.onlineUsers.map((u) => (
-                        <tr key={u.uid}>
-                          <td className="py-2.5 pr-3">
-                            <p className="font-bold text-[#0A0A0A]">{u.displayName || 'Anonyme'}</p>
-                            <p className="font-mono text-[10.5px] text-[#8A7B83]">{u.uid.slice(0, 12)}…</p>
-                          </td>
-                          <td className="py-2.5 pr-3">
-                            <span
-                              className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
-                                u.isAnonymous
-                                  ? 'bg-[#FAF2F6] text-[#5C5157]'
-                                  : 'bg-[#FFEAF2] text-[#D8155E]'
-                              }`}
-                            >
-                              {u.isAnonymous ? 'Anonyme' : 'Inscrit'}
-                            </span>
-                          </td>
-                          <td className="py-2.5 pr-3 font-semibold text-[#4E4449]">{u.language}</td>
-                          <td className="py-2.5 pr-3">
-                            <span className="rounded-full bg-[#FFF8FB] px-2.5 py-0.5 text-[11px] font-semibold text-[#0A0A0A]">
-                              {u.currentPage}
-                              {u.mode === 'listening' ? ' · 🎧' : ''}
-                            </span>
-                          </td>
-                          <td className="py-2.5 text-right text-[12px] text-[#6B5F66]">
-                            {u.lastSeenLabel}
-                          </td>
-                        </tr>
-                      ))}
+                      {presence.onlineUsers.map((u) => {
+                        const rowKey = u.sessionId || u.uid;
+                        const isThisDevice = rowKey === currentDeviceId;
+                        return (
+                          <tr key={rowKey}>
+                            <td className="py-2.5 pr-3">
+                              <div className="flex items-center gap-1.5">
+                                <p className="font-bold text-[#0A0A0A]">{u.displayName || 'Anonyme'}</p>
+                                {isThisDevice && (
+                                  <span className="rounded-full bg-[#F2ECF0] px-1.5 py-0.5 text-[9.5px] font-bold text-[#5C5157]">
+                                    Cet appareil
+                                  </span>
+                                )}
+                              </div>
+                              <p className="font-mono text-[10.5px] text-[#8A7B83]">{rowKey.slice(0, 14)}…</p>
+                            </td>
+                            <td className="py-2.5 pr-3 text-[12.5px] font-medium text-[#4E4449]">
+                              {u.deviceLabel || 'Appareil web'}
+                            </td>
+                            <td className="py-2.5 pr-3">
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-bold ${
+                                  u.isAnonymous
+                                    ? 'bg-[#FAF2F6] text-[#5C5157]'
+                                    : 'bg-[#FFEAF2] text-[#D8155E]'
+                                }`}
+                              >
+                                {u.isAnonymous ? 'Anonyme' : 'Inscrit'}
+                              </span>
+                            </td>
+                            <td className="py-2.5 pr-3 font-semibold text-[#4E4449]">{u.language}</td>
+                            <td className="py-2.5 pr-3">
+                              <span className="rounded-full bg-[#FFF8FB] px-2.5 py-0.5 text-[11px] font-semibold text-[#0A0A0A]">
+                                {u.currentPage}
+                                {u.mode === 'listening' ? ' · 🎧' : ''}
+                              </span>
+                            </td>
+                            <td className="py-2.5 text-right text-[12px] text-[#6B5F66]">
+                              {u.lastSeenLabel}
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
