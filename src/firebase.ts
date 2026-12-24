@@ -26,7 +26,10 @@ const app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
 // CRITICAL: pass firestoreDatabaseId explicitly for named/Enterprise Firestore databases
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
-export const storage = getStorage(app);
+const normalizedBucket = (firebaseConfig.storageBucket || '').trim().replace(/^gs:\/\//, '');
+export const storage = normalizedBucket
+  ? getStorage(app, `gs://${normalizedBucket}`)
+  : getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 

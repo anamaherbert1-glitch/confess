@@ -29,6 +29,7 @@ import {
 } from './services/adminService';
 import {
   DEFAULT_SITE_CONFIG,
+  isValidHeroAudioUrl,
   SiteConfig,
   subscribeSiteConfig,
 } from './services/siteConfigService';
@@ -999,7 +1000,7 @@ export default function App() {
           INITIAL_STORIES[4]
         : audioStories[0] || langStories[0] || INITIAL_STORIES[4];
 
-    if (siteConfig.heroAudioUrl && siteConfig.heroAudioUrl.startsWith('https://')) {
+    if (siteConfig.heroAudioUrl && isValidHeroAudioUrl(siteConfig.heroAudioUrl)) {
       return {
         ...base,
         isAudio: true,

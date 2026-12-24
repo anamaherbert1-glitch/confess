@@ -20,7 +20,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { deleteObject, getDownloadURL, ref, uploadBytes } from 'firebase/storage';
-import { auth, db, handleFirestoreError, OperationType, storage } from '../firebase';
+import { auth, db, firebaseConfig, handleFirestoreError, OperationType, storage } from '../firebase';
 import {
   LanguageCode,
   ReactionType,
@@ -149,6 +149,90 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
   };
 }
 
+const AUDIO_EXT_TO_MIME: Record<string, string> = {
+  mp3: 'audio/mpeg',
+  m4a: 'audio/mp4',
+  mp4: 'audio/mp4',
+  ogg: 'audio/ogg',
+  oga: 'audio/ogg',
+  wav: 'audio/wav',
+  aac: 'audio/aac',
+  flac: 'audio/flac',
+  webm: 'audio/webm',
+};
+
+function resolveAudioFormat(blob: Blob): { mime: string; ext: string } | null {
+  const fileName = blob instanceof File ? blob.name.trim().toLowerCase() : '';
+  const nameExtMatch = fileName.match(/\.([a-z0-9]{2,5})$/);
+  const nameExt = nameExtMatch ? nameExtMatch[1] : '';
+  const rawMime = (blob.type || '').trim().toLowerCase();
+
+  if (rawMime.startsWith('audio/')) {
+    let ext = 'webm';
+    if (rawMime.includes('mpeg') || rawMime.includes('mp3')) ext = 'mp3';
+    else if (rawMime.includes('mp4') || rawMime.includes('x-m4a') || rawMime.includes('m4a')) ext = 'm4a';
+    else if (rawMime.includes('ogg') || rawMime.includes('opus')) ext = 'ogg';
+    else if (rawMime.includes('wav')) ext = 'wav';
+    else if (rawMime.includes('aac')) ext = 'aac';
+    else if (rawMime.includes('flac')) ext = 'flac';
+    else if (nameExt && AUDIO_EXT_TO_MIME[nameExt]) ext = nameExt === 'mp4' ? 'm4a' : nameExt;
+    const mime = rawMime === 'audio/mp3' ? 'audio/mpeg' : rawMime;
+    return { mime, ext };
+  }
+
+  if (nameExt && AUDIO_EXT_TO_MIME[nameExt]) {
+    return {
+      mime: AUDIO_EXT_TO_MIME[nameExt],
+      ext: nameExt === 'mp4' ? 'm4a' : nameExt,
+    };
+  }
+
+  // Recorded MediaRecorder blobs can occasionally have an empty type
+  if (!rawMime && !fileName) {
+    return { mime: 'audio/webm', ext: 'webm' };
+  }
+
+  return null;
+}
+
+function translateStorageUploadError(err: unknown): Error {
+  const obj = typeof err === 'object' && err !== null ? (err as Record<string, unknown>) : null;
+  const code = typeof obj?.code === 'string' ? obj.code : '';
+  const serverResponse =
+    typeof obj?.serverResponse === 'string' ? obj.serverResponse : '';
+  const rawMsg = err instanceof Error ? err.message : String(err || '');
+  const combined = `${code} ${serverResponse} ${rawMsg}`.toLowerCase();
+
+  const bucket = (firebaseConfig.storageBucket || '').trim() || 'bucket non configuré';
+  const project = (firebaseConfig.projectId || '').trim() || 'ton projet Firebase';
+
+  if (
+    code === 'storage/bucket-not-found' ||
+    (code === 'storage/unknown' &&
+      (combined.includes('404') || combined.includes('not found') || !serverResponse))
+  ) {
+    return new Error(
+      `Firebase Storage n’est pas encore activé pour le projet « ${project} » (bucket introuvable : ${bucket}). Active Build → Storage dans la console Firebase puis applique storage.rules, ou colle directement une URL HTTPS audio ci-dessous.`
+    );
+  }
+  if (code === 'storage/unauthorized') {
+    return new Error(
+      'Envoi refusé par les règles Firebase Storage (storage/unauthorized). Vérifie que tu es bien connecté et que storage.rules est bien publié dans Firebase.'
+    );
+  }
+  if (code === 'storage/unauthenticated') {
+    return new Error(
+      'Session expirée : reconnecte-toi avant d’importer un fichier audio.'
+    );
+  }
+  if (code === 'storage/retry-limit-exceeded' || code === 'storage/canceled') {
+    return new Error('Envoi audio interrompu (délai réseau dépassé). Réessaie.');
+  }
+  return new Error(
+    rawMsg || 'Impossible d’importer le fichier audio sur Firebase Storage.'
+  );
+}
+
 export async function uploadStoryAudio(
   storyId: string,
   blob: Blob,
@@ -158,11 +242,137 @@ export async function uploadStoryAudio(
   if (blob.size > maxBytes) {
     throw new Error(`Le vocal dépasse la taille maximale autorisée (${maxSizeMB} Mo).`);
   }
-  const mime = blob.type || 'audio/webm';
-  const ext = mime.includes('mp4') ? 'm4a' : mime.includes('ogg') ? 'ogg' : 'webm';
-  const storageRef = ref(storage, `audios/${storyId}.${ext}`);
-  await uploadBytes(storageRef, blob, { contentType: mime });
-  return getDownloadURL(storageRef);
+  const format = resolveAudioFormat(blob);
+  if (!format) {
+    throw new Error(
+      'Format audio non reconnu. Utilise un fichier MP3, M4A, WAV, OGG, AAC ou WebM.'
+    );
+  }
+  const storageRef = ref(storage, `audios/${storyId}.${format.ext}`);
+  try {
+    await uploadBytes(storageRef, blob, { contentType: format.mime });
+    return await getDownloadURL(storageRef);
+  } catch (err) {
+    throw translateStorageUploadError(err);
+  }
+}
+
+const HERO_DIRECT_MAX_BYTES = 3 * 1024 * 1024;
+
+function readBlobAsBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = typeof reader.result === 'string' ? reader.result : '';
+      const idx = res.indexOf(',');
+      resolve(idx >= 0 ? res.slice(idx + 1) : res);
+    };
+    reader.onerror = () => reject(new Error('Impossible de lire le fichier audio.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function uploadHeroAudioDirect(file: File): Promise<{
+  url: string;
+  fileName: string;
+  mode: 'github' | 'local';
+  deletedFiles: string[];
+  failedDeletes: string[];
+}> {
+  if (!auth.currentUser) {
+    throw new Error('Connexion admin requise.');
+  }
+  if (file.size === 0) {
+    throw new Error('Le fichier audio est vide.');
+  }
+  if (file.size > HERO_DIRECT_MAX_BYTES) {
+    throw new Error(
+      'Audio trop lourd (max 3 Mo pour le remplacement gratuit dans public/audio/). Compresse-le légèrement en MP3 puis réessaie.'
+    );
+  }
+  const format = resolveAudioFormat(file);
+  if (!format) {
+    throw new Error(
+      'Format audio non reconnu. Utilise un fichier MP3, M4A, WAV, OGG, AAC, FLAC ou WebM.'
+    );
+  }
+  const idToken = await auth.currentUser.getIdToken();
+  const audioBase64 = await readBlobAsBase64(file);
+  const resp = await fetch('/api/hero-audio', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${idToken}`,
+    },
+    body: JSON.stringify({
+      audioBase64,
+      mimeType: format.mime,
+      fileName: file.name,
+    }),
+  });
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = (await resp.json()) as Record<string, unknown>;
+  } catch {
+    payload = {};
+  }
+  if (!resp.ok || typeof payload.url !== 'string') {
+    throw new Error(
+      typeof payload.error === 'string'
+        ? payload.error
+        : `Impossible d’enregistrer l’audio (HTTP ${resp.status}).`
+    );
+  }
+  return {
+    url: payload.url,
+    fileName: typeof payload.fileName === 'string' ? payload.fileName : '',
+    mode: payload.mode === 'github' ? 'github' : 'local',
+    deletedFiles: Array.isArray(payload.deletedFiles)
+      ? payload.deletedFiles.filter((x): x is string => typeof x === 'string')
+      : [],
+    failedDeletes: Array.isArray(payload.failedDeletes)
+      ? payload.failedDeletes.filter((x): x is string => typeof x === 'string')
+      : [],
+  };
+}
+
+export async function deleteHeroAudioDirect(): Promise<{
+  mode: 'github' | 'local';
+  deletedFiles: string[];
+  failedDeletes: string[];
+}> {
+  if (!auth.currentUser) {
+    throw new Error('Connexion admin requise.');
+  }
+  const idToken = await auth.currentUser.getIdToken();
+  const resp = await fetch('/api/hero-audio', {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+  let payload: Record<string, unknown> = {};
+  try {
+    payload = (await resp.json()) as Record<string, unknown>;
+  } catch {
+    payload = {};
+  }
+  if (!resp.ok) {
+    throw new Error(
+      typeof payload.error === 'string'
+        ? payload.error
+        : `Impossible de supprimer l’ancien audio (HTTP ${resp.status}).`
+    );
+  }
+  return {
+    mode: payload.mode === 'github' ? 'github' : 'local',
+    deletedFiles: Array.isArray(payload.deletedFiles)
+      ? payload.deletedFiles.filter((x): x is string => typeof x === 'string')
+      : [],
+    failedDeletes: Array.isArray(payload.failedDeletes)
+      ? payload.failedDeletes.filter((x): x is string => typeof x === 'string')
+      : [],
+  };
 }
 
 export async function fetchStoriesPage(opts: {

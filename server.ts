@@ -8,6 +8,10 @@ import {
   classifyStoryWithGemini,
   transcribeAudioWithGeminiServer,
 } from './api/_gemini';
+import {
+  handleHeroAudioDelete,
+  handleHeroAudioUpload,
+} from './api/_heroAudio';
 
 dotenv.config();
 
@@ -1016,6 +1020,24 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
+  // Free pinned Hero audio upload/replace/delete (writes directly to public/audio/ or GitHub repo)
+  app.post('/api/hero-audio', async (req, res) => {
+    const result = await handleHeroAudioUpload({
+      authHeader: req.get('authorization'),
+      audioBase64: req.body?.audioBase64,
+      mimeType: req.body?.mimeType,
+      fileName: req.body?.fileName,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  app.delete('/api/hero-audio', async (req, res) => {
+    const result = await handleHeroAudioDelete({
+      authHeader: req.get('authorization'),
+    });
+    res.status(result.status).json(result.body);
+  });
+
   // Privacy-first approximate GeoIP endpoint mirroring Vercel /api/geo
   app.get('/api/geo', (req, res) => {
     const rawCountry = String(
@@ -1181,6 +1203,8 @@ async function startServer() {
     });
   } else {
     const distPath = path.resolve(__dirname, 'dist');
+    const publicAudioPath = path.resolve(__dirname, 'public/audio');
+    app.use('/audio', express.static(publicAudioPath, { fallthrough: true }));
     app.use(express.static(distPath, { index: false }));
     app.use('*', async (req, res) => {
       const url = req.originalUrl.split('?')[0];

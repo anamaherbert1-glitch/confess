@@ -79,6 +79,15 @@ function clampInt(val: unknown, fallback: number, min: number, max: number): num
   return Math.max(min, Math.min(max, Math.round(num)));
 }
 
+export const LOCAL_HERO_AUDIO_PATH_RE =
+  /^\/audio\/[a-zA-Z0-9._-]+\.(mp3|m4a|ogg|wav|aac|flac|webm)$/i;
+
+export function isValidHeroAudioUrl(url: string): boolean {
+  const clean = url.trim();
+  if (!clean) return false;
+  return clean.startsWith('https://') || LOCAL_HERO_AUDIO_PATH_RE.test(clean);
+}
+
 export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfig {
   if (!raw) return { ...DEFAULT_SITE_CONFIG, forbiddenWords: [...DEFAULT_FORBIDDEN_WORDS] };
   const cleanWords = Array.isArray(raw.forbiddenWords)
@@ -96,7 +105,8 @@ export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfi
     heroMode: raw.heroMode === 'pinned' ? 'pinned' : 'auto',
     heroStoryId: typeof raw.heroStoryId === 'string' ? raw.heroStoryId.slice(0, 128) : '',
     heroAudioUrl:
-      typeof raw.heroAudioUrl === 'string' && (raw.heroAudioUrl === '' || raw.heroAudioUrl.startsWith('https://'))
+      typeof raw.heroAudioUrl === 'string' &&
+      (raw.heroAudioUrl.trim() === '' || isValidHeroAudioUrl(raw.heroAudioUrl))
         ? raw.heroAudioUrl.trim().slice(0, 1200)
         : '',
     heroAudioTitle: typeof raw.heroAudioTitle === 'string' ? raw.heroAudioTitle.trim().slice(0, 160) : '',

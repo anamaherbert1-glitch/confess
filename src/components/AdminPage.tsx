@@ -76,7 +76,8 @@ import {
   adminSetStoryHidden,
   adminSubscribeAllStories,
   deleteCommentInFirestore,
-  uploadStoryAudio,
+  deleteHeroAudioDirect,
+  uploadHeroAudioDirect,
 } from '../services/storiesService';
 import {
   ALL_LANGUAGES,
@@ -184,6 +185,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [rawPresence, setRawPresence] = useState<PresenceUserItem[]>([]);
   const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   const [uploadingHeroAudio, setUploadingHeroAudio] = useState(false);
+  const [heroAudioError, setHeroAudioError] = useState<string | null>(null);
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [config, setConfig] = useState<SiteConfig>(siteConfig || DEFAULT_SITE_CONFIG);
   const [forbiddenDraft, setForbiddenDraft] = useState<string>(
@@ -2451,14 +2453,48 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     {config.heroAudioUrl && (
                       <button
                         type="button"
-                        onClick={() =>
-                          setConfig((c) => ({
-                            ...c,
+                        onClick={async () => {
+                          setHeroAudioError(null);
+                          const previousUrl = config.heroAudioUrl;
+                          const nextCfg: SiteConfig = {
+                            ...config,
                             heroAudioUrl: '',
                             heroAudioTitle: '',
                             heroAudioDurationSec: 0,
-                          }))
-                        }
+                          };
+                          try {
+                            await saveSiteConfig(nextCfg);
+                            setConfig(nextCfg);
+                            if (onConfigSaved) onConfigSaved(nextCfg);
+                            await logAdminAction('hero_audio_remove', previousUrl, 'Retrait audio Hero');
+                            if (previousUrl.startsWith('/audio/hero-')) {
+                              const { failedDeletes } = await deleteHeroAudioDirect();
+                              if (failedDeletes.length > 0) {
+                                setHeroAudioError(
+                                  `URL retirée du site, mais l’ancien fichier n’a pas pu être supprimé : ${failedDeletes.join(', ')}.`
+                                );
+                              } else {
+                                onNotify(
+                                  'Audio retiré et supprimé',
+                                  'La configuration a été enregistrée automatiquement.',
+                                  'success'
+                                );
+                              }
+                            } else {
+                              onNotify(
+                                'Audio retiré',
+                                'La configuration a été enregistrée automatiquement.',
+                                'success'
+                              );
+                            }
+                          } catch (err) {
+                            setHeroAudioError(
+                              err instanceof Error
+                                ? err.message
+                                : 'Impossible de retirer l’audio personnalisé.'
+                            );
+                          }
+                        }}
                         className="text-[11.5px] font-bold text-[#C81255] hover:underline"
                       >
                         Retirer l’audio personnalisé
@@ -2466,7 +2502,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     )}
                   </div>
                   <p className="mt-1 text-[11.5px] text-[#7A6B73]">
-                    Choisis l’audio d’une confession existante, importe un fichier audio (MP3, M4A, WebM, OGG) ou colle un lien HTTPS direct.
+                    100 % gratuit, sans Firebase Storage : importe un audio (MP3, M4A, WebM, OGG, max 3 Mo) directement dans <code>public/audio/</code> — l’ancien audio épinglé est automatiquement supprimé et remplacé. Tu peux aussi coller un lien HTTPS direct.
                   </p>
 
                   <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -2478,6 +2514,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           const picked = stories.find((s) => s.id === e.target.value);
                           const pickedAudioUrl = picked?.audioUrl;
                           if (!picked || !pickedAudioUrl) return;
+                          setHeroAudioError(null);
                           setConfig((c) => ({
                             ...c,
                             heroAudioUrl: pickedAudioUrl,
@@ -2499,7 +2536,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </label>
 
                     <label className="block text-[12px] font-bold">
-                      Importer un fichier audio (Firebase Storage)
+                      Importer et remplacer l’audio du site (gratuit, max 3 Mo)
                       <input
                         type="file"
                         accept="audio/*"
@@ -2507,31 +2544,70 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         onChange={async (e) => {
                           const file = e.target.files?.[0];
                           if (!file) return;
+                          setHeroAudioError(null);
                           setUploadingHeroAudio(true);
                           try {
-                            const url = await uploadStoryAudio(`hero_${Date.now()}`, file, 10);
+                            const { url, mode, deletedFiles, failedDeletes } =
+                              await uploadHeroAudioDirect(file);
                             const objectUrl = URL.createObjectURL(file);
                             const probe = new Audio(objectUrl);
                             const duration = await new Promise<number>((resolve) => {
+                              let settled = false;
+                              const finish = (val: number) => {
+                                if (settled) return;
+                                settled = true;
+                                window.clearTimeout(timer);
+                                URL.revokeObjectURL(objectUrl);
+                                resolve(val);
+                              };
+                              const timer = window.setTimeout(() => finish(45), 3500);
                               probe.onloadedmetadata = () => {
-                                URL.revokeObjectURL(objectUrl);
-                                resolve(Number.isFinite(probe.duration) ? Math.min(600, Math.round(probe.duration)) : 45);
+                                finish(
+                                  Number.isFinite(probe.duration)
+                                    ? Math.min(600, Math.round(probe.duration))
+                                    : 45
+                                );
                               };
-                              probe.onerror = () => {
-                                URL.revokeObjectURL(objectUrl);
-                                resolve(45);
-                              };
+                              probe.onerror = () => finish(45);
                             });
-                            setConfig((c) => ({
-                              ...c,
+                            const nextCfg: SiteConfig = {
+                              ...config,
                               heroAudioUrl: url,
-                              heroAudioTitle: c.heroAudioTitle || file.name.replace(/\.[^.]+$/, '').slice(0, 80),
+                              heroAudioTitle:
+                                config.heroAudioTitle ||
+                                file.name.replace(/\.[^.]+$/, '').slice(0, 80),
                               heroAudioDurationSec: duration,
-                            }));
-                            onNotify('Audio importé', 'Pense à enregistrer les paramètres.', 'success');
+                            };
+                            await saveSiteConfig(nextCfg);
+                            setConfig(nextCfg);
+                            if (onConfigSaved) onConfigSaved(nextCfg);
+                            await logAdminAction('hero_audio_replace', url, file.name.slice(0, 120));
+                            const replacedNote =
+                              deletedFiles.length > 0
+                                ? `Ancien audio supprimé (${deletedFiles.length}). `
+                                : '';
+                            if (failedDeletes.length > 0) {
+                              setHeroAudioError(
+                                `Nouvel audio enregistré (${url}), mais impossible de supprimer : ${failedDeletes.join(', ')}.`
+                              );
+                            }
+                            onNotify(
+                              mode === 'github'
+                                ? 'Audio remplacé et enregistré !'
+                                : 'Audio remplacé dans public/audio/ !',
+                              mode === 'github'
+                                ? `${replacedNote}Vercel redéploie (~1 min).`
+                                : `${replacedNote}Configuration enregistrée automatiquement.`,
+                              'success'
+                            );
                           } catch (err) {
                             console.error('Hero audio upload error:', err);
-                            onNotify('Échec import audio', err instanceof Error ? err.message : undefined, 'dark');
+                            const message =
+                              err instanceof Error
+                                ? err.message
+                                : 'Impossible d’importer le fichier audio.';
+                            setHeroAudioError(message);
+                            onNotify('Échec import audio', message, 'dark');
                           } finally {
                             setUploadingHeroAudio(false);
                             e.target.value = '';
@@ -2542,12 +2618,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     </label>
 
                     <label className="block text-[12px] font-bold sm:col-span-2">
-                      URL audio HTTPS active
+                      URL audio active (/audio/... ou https://...)
                       <input
-                        type="url"
+                        type="text"
                         value={config.heroAudioUrl}
-                        onChange={(e) => setConfig((c) => ({ ...c, heroAudioUrl: e.target.value }))}
-                        placeholder="https://firebasestorage.googleapis.com/..."
+                        onChange={(e) => {
+                          setHeroAudioError(null);
+                          setConfig((c) => ({ ...c, heroAudioUrl: e.target.value }));
+                        }}
+                        placeholder="/audio/hero-...mp3 ou https://..."
                         className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-mono text-[11.5px] font-normal"
                       />
                     </label>
@@ -2584,6 +2663,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <p className="mt-2 text-[12px] font-semibold text-[#D8155E]">
                       Import de l’audio en cours...
                     </p>
+                  )}
+                  {heroAudioError && (
+                    <div
+                      role="alert"
+                      className="mt-3 rounded-[12px] border border-[#F5B8CE] bg-[#FFF0F6] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#9C1145]"
+                    >
+                      <p className="font-bold">Impossible d’importer l’audio</p>
+                      <p className="mt-0.5">{heroAudioError}</p>
+                    </div>
                   )}
                   {config.heroAudioUrl && (
                     <audio controls src={config.heroAudioUrl} className="mt-3 h-9 w-full" preload="none" />

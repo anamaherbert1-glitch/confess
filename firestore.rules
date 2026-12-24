@@ -329,7 +329,7 @@ service cloud.firestore {
         ])
         && (!('heroMode' in data) || data.heroMode in ['auto', 'pinned'])
         && (!('heroStoryId' in data) || (data.heroStoryId is string && data.heroStoryId.size() <= 128))
-        && (!('heroAudioUrl' in data) || (data.heroAudioUrl is string && data.heroAudioUrl.size() <= 1200 && (data.heroAudioUrl == '' || data.heroAudioUrl.matches('^https://.*'))))
+        && (!('heroAudioUrl' in data) || (data.heroAudioUrl is string && data.heroAudioUrl.size() <= 1200 && (data.heroAudioUrl == '' || data.heroAudioUrl.matches('^https://.*') || data.heroAudioUrl.matches('^/audio/[a-zA-Z0-9._-]+\\.(mp3|m4a|ogg|wav|aac|flac|webm)$'))))
         && (!('heroAudioTitle' in data) || (data.heroAudioTitle is string && data.heroAudioTitle.size() <= 160))
         && (!('heroAudioDurationSec' in data) || (data.heroAudioDurationSec is number && data.heroAudioDurationSec >= 0 && data.heroAudioDurationSec <= 600))
         && (!('announcementEnabled' in data) || data.announcementEnabled is bool)
