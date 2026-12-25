@@ -16,6 +16,14 @@ import {
   getCachedSitemapResponse,
   handleSitemapRefresh,
 } from './api/_sitemap';
+import { handleActuImageUpload } from './api/_actusImage';
+import { getCachedRssResponse } from './api/_rss';
+import {
+  buildActuPath,
+  fetchPublishedActusWithStatus,
+  fetchSingleActuForSeo,
+  resolveAbsoluteMediaUrl,
+} from './api/_shared';
 
 dotenv.config();
 
@@ -764,6 +772,119 @@ async function injectSeo(
   const cleanPath = reqPath.replace(/\/+$/, '') || '/';
   const defaultOgImage = `${baseUrl}/og-default.jpg`;
 
+  // 0. Editorial Actu article detail route: /actus/:slug
+  const actuMatch = cleanPath.match(/^\/actus\/([^/]+)$/i);
+  if (actuMatch) {
+    const slugSeg = decodeURIComponent(actuMatch[1] || '').trim().toLowerCase();
+    const article = slugSeg ? await fetchSingleActuForSeo(slugSeg) : null;
+    if (!article) {
+      return {
+        status: 404,
+        html: applyHeadMeta(html, {
+          lang: 'fr',
+          dir: 'ltr',
+          title: 'Article introuvable — confess.',
+          description: "Cet article éditorial n'est plus disponible ou n'a pas encore été publié.",
+          robots: 'noindex,nofollow',
+          canonical: `${baseUrl}/actus/${encodeURIComponent(slugSeg)}`,
+          ogType: 'website',
+          ogImage: defaultOgImage,
+          extraHead: '',
+          fallbackBody:
+            '<main style="max-width:720px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>Article introuvable</h1><p>Cet article n\'est plus disponible.</p><a href="/actus">Voir les actus confess.</a></main>',
+        }),
+      };
+    }
+
+    const canonical = `${baseUrl}${buildActuPath(article.slug)}`;
+    const ogImage = resolveAbsoluteMediaUrl(article.coverImageUrl, defaultOgImage);
+    const title = `${article.title} | Actus confess.`;
+    const description = (article.excerpt || article.content.replace(/\s+/g, ' ').trim()).slice(0, 160);
+    const articleLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: article.title,
+      description,
+      image: [ogImage],
+      inLanguage: article.lang,
+      ...(article.storyCategory ? { articleSection: article.storyCategory } : {}),
+      ...(article.publishedAtIso ? { datePublished: article.publishedAtIso } : {}),
+      ...(article.lastmodIso ? { dateModified: article.lastmodIso } : {}),
+      author: { '@type': 'Person', name: article.author || 'La rédaction confess.' },
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+      },
+      mainEntityOfPage: canonical,
+      ...(article.storyId ? { isBasedOn: `${baseUrl}${buildStoryPath(article.storyId)}` } : {}),
+    });
+    const parasHtml = article.content
+      .split(/\n{2,}|\r\n\r\n/)
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((p) => `<p>${escapeHtml(p)}</p>`)
+      .join('');
+    const sourceHtml = article.storyId
+      ? `<p><a href="${escapeHtml(buildStoryPath(article.storyId))}">Lire l’histoire d’origine sur confess.</a></p>`
+      : '';
+
+    return {
+      status: 200,
+      html: applyHeadMeta(html, {
+        lang: article.lang,
+        dir: article.lang === 'ar' ? 'rtl' : 'ltr',
+        title,
+        description,
+        robots: 'index,follow',
+        canonical,
+        ogType: 'article',
+        ogImage,
+        extraHead: `<script type="application/ld+json">${articleLd}</script>`,
+        fallbackBody: `<main style="max-width:760px;margin:40px auto;padding:20px;font-family:sans-serif"><article><h1>${escapeHtml(article.title)}</h1><p>Par ${escapeHtml(article.author)}${article.publishedAtIso ? ` · ${escapeHtml(article.publishedAtIso.slice(0, 10))}` : ''}</p><img src="${escapeHtml(ogImage)}" alt="${escapeHtml(article.title)}" style="max-width:100%;height:auto;border-radius:16px" />${parasHtml}${sourceHtml}</article></main>`,
+      }),
+    };
+  }
+
+  // 0b. Editorial Actus list route: /actus
+  if (cleanPath === '/actus') {
+    const actusRes = await fetchPublishedActusWithStatus(50);
+    const itemsHtml = actusRes.items
+      .map((a) => {
+        const img = resolveAbsoluteMediaUrl(a.coverImageUrl, defaultOgImage);
+        return `<article style="margin:0 0 20px"><img src="${escapeHtml(img)}" alt="${escapeHtml(a.title)}" style="max-width:100%;height:auto" /><h2><a href="${escapeHtml(buildActuPath(a.slug))}">${escapeHtml(a.title)}</a></h2><p>${escapeHtml(a.excerpt)}</p></article>`;
+      })
+      .join('');
+    const blogLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Blog',
+      name: 'confess. — Actus',
+      url: `${baseUrl}/actus`,
+      description: 'Articles éditoriaux signés de confess., inspirés des histoires vraies de la communauté.',
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+      },
+    });
+    return {
+      status: 200,
+      html: applyHeadMeta(html, {
+        lang: 'fr',
+        dir: 'ltr',
+        title: 'Actus — Récits éditoriaux et sélections | confess.',
+        description:
+          'Découvre les articles éditoriaux signés de confess., inspirés des confessions les plus marquantes de la communauté.',
+        robots: 'index,follow',
+        canonical: `${baseUrl}/actus`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        extraHead: `<script type="application/ld+json">${blogLd}</script>`,
+        fallbackBody: `<main style="max-width:960px;margin:40px auto;padding:20px;font-family:sans-serif"><h1>Actus — Récits éditoriaux confess.</h1>${itemsHtml}</main>`,
+      }),
+    };
+  }
+
   // 1. Story detail route: /histoire/:segment
   const storyMatch = cleanPath.match(/^\/histoire\/([^/]+)$/);
   if (storyMatch) {
@@ -1042,10 +1163,21 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
-  // Event-driven sitemap cache invalidation/regeneration (publish, hide, restore, delete)
+  // Event-driven sitemap + RSS cache invalidation/regeneration (publish, hide, restore, delete)
   app.post('/api/sitemap-refresh', async (req, res) => {
     res.set('Cache-Control', 'no-store');
     const result = await handleSitemapRefresh(req.get('authorization'));
+    res.status(result.status).json(result.body);
+  });
+
+  // Free admin-only Actus cover image upload (writes to public/actus/ or GitHub repo)
+  app.post('/api/actus-image', async (req, res) => {
+    const result = await handleActuImageUpload({
+      authHeader: req.get('authorization'),
+      imageBase64: req.body?.imageBase64,
+      mimeType: req.body?.mimeType,
+      slug: req.body?.slug,
+    });
     res.status(result.status).json(result.body);
   });
 
@@ -1157,6 +1289,19 @@ async function startServer() {
     res.end(result.body);
   });
 
+  // Cached server-side RSS 2.0 feed at /rss.xml (50 latest published Actus articles ONLY)
+  app.get('/rss.xml', async (req, res) => {
+    const result = await getCachedRssResponse({
+      method: req.method,
+      ifNoneMatch: req.get('if-none-match'),
+    });
+    res.status(result.status);
+    for (const [key, value] of Object.entries(result.headers)) {
+      res.set(key, value);
+    }
+    res.end(result.body);
+  });
+
   if (!isProd) {
     const vite = await createViteServer({
       server: { middlewareMode: true, hmr: process.env.DISABLE_HMR !== 'true' },
@@ -1184,7 +1329,9 @@ async function startServer() {
   } else {
     const distPath = path.resolve(__dirname, 'dist');
     const publicAudioPath = path.resolve(__dirname, 'public/audio');
+    const publicActusPath = path.resolve(__dirname, 'public/actus');
     app.use('/audio', express.static(publicAudioPath, { fallthrough: true }));
+    app.use('/actus', express.static(publicActusPath, { fallthrough: true }));
     app.use(express.static(distPath, { index: false }));
     app.use('*', async (req, res) => {
       const url = req.originalUrl.split('?')[0];

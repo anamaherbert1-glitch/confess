@@ -1,4 +1,4 @@
-import { AppRoute, LanguageCode, Story, StoryCategory } from '../types';
+import { ActuArticle, AppRoute, LanguageCode, Story, StoryCategory } from '../types';
 
 export const LANG_CODES_LOWER = ['fr', 'en', 'es', 'pt', 'ar', 'zh'] as const;
 export type LangSlug = (typeof LANG_CODES_LOWER)[number];
@@ -125,6 +125,10 @@ export function parseStoryIdFromSegment(segment: string): string {
 
 export function buildStoryPath(storyId: string, _titleOrText?: string): string {
   return `/histoire/${encodeURIComponent(storyId)}`;
+}
+
+export function buildActuPath(slug: string): string {
+  return `/actus/${encodeURIComponent(slug)}`;
 }
 
 export function buildLangPath(lang: LanguageCode): string {
@@ -336,10 +340,12 @@ export function applyClientSeo(params: {
   activeCategory: StoryCategory | 'tout';
   story?: Story | null;
   storyNotFound?: boolean;
+  actu?: ActuArticle | null;
+  actuNotFound?: boolean;
 }): void {
   if (typeof document === 'undefined') return;
   const origin = window.location.origin;
-  const { route, activeLang, activeCategory, story, storyNotFound } = params;
+  const { route, activeLang, activeCategory, story, storyNotFound, actu, actuNotFound } = params;
 
   let title = HOME_SEO_COPY.FR.title;
   let description = HOME_SEO_COPY.FR.description;
@@ -417,6 +423,60 @@ export function applyClientSeo(params: {
       title = 'Histoire introuvable — confess.';
       description = "Cette confession n'est plus disponible.";
       canonicalPath = `/histoire/${route.id}`;
+      robots = 'noindex,nofollow';
+    }
+  } else if (route.page === 'actus') {
+    title = 'Actus — Récits éditoriaux et sélections | confess.';
+    description =
+      'Découvre les articles éditoriaux signés de confess., inspirés des confessions les plus marquantes de la communauté.';
+    canonicalPath = '/actus';
+    jsonLd = {
+      '@context': 'https://schema.org',
+      '@type': 'Blog',
+      name: 'confess. — Actus',
+      url: `${origin}/actus`,
+      description,
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${origin}/pwa-512x512.png` },
+      },
+    };
+  } else if (route.page === 'actu') {
+    if (actu && actu.isPublished && !actuNotFound) {
+      const summary = (actu.excerpt || actu.content.replace(/\s+/g, ' ').trim()).slice(0, 160);
+      title = `${actu.title} | Actus confess.`;
+      description = summary;
+      canonicalPath = buildActuPath(actu.slug);
+      ogType = 'article';
+      ogImage = actu.coverImageUrl
+        ? /^https:\/\//i.test(actu.coverImageUrl)
+          ? actu.coverImageUrl
+          : `${origin}${actu.coverImageUrl}`
+        : `${origin}/og-default.jpg`;
+      jsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: actu.title,
+        description: summary,
+        image: [ogImage],
+        inLanguage: actu.lang.toLowerCase(),
+        ...(actu.storyCategory ? { articleSection: actu.storyCategory } : {}),
+        datePublished: actu.publishedAtMs ? new Date(actu.publishedAtMs).toISOString() : undefined,
+        dateModified: actu.updatedAtMs ? new Date(actu.updatedAtMs).toISOString() : undefined,
+        author: { '@type': 'Person', name: actu.author || 'La rédaction confess.' },
+        publisher: {
+          '@type': 'Organization',
+          name: 'confess.',
+          logo: { '@type': 'ImageObject', url: `${origin}/pwa-512x512.png` },
+        },
+        mainEntityOfPage: `${origin}${canonicalPath}`,
+        ...(actu.storyId ? { isBasedOn: `${origin}${buildStoryPath(actu.storyId)}` } : {}),
+      };
+    } else {
+      title = 'Article introuvable — confess.';
+      description = "Cet article éditorial n'est plus disponible.";
+      canonicalPath = `/actus/${encodeURIComponent(route.slug)}`;
       robots = 'noindex,nofollow';
     }
   } else if (route.page === 'tendances') {

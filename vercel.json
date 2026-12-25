@@ -19,6 +19,10 @@
       "destination": "/api/sitemap"
     },
     {
+      "source": "/rss.xml",
+      "destination": "/api/rss"
+    },
+    {
       "source": "/robots.txt",
       "destination": "/api/robots"
     },
@@ -29,6 +33,22 @@
     {
       "source": "/",
       "destination": "/api/seo?route=/"
+    },
+    {
+      "source": "/actus",
+      "destination": "/api/seo?route=/actus"
+    },
+    {
+      "source": "/actus/",
+      "destination": "/api/seo?route=/actus"
+    },
+    {
+      "source": "/actus/:slug",
+      "destination": "/api/seo?actu=:slug"
+    },
+    {
+      "source": "/actus/:slug/",
+      "destination": "/api/seo?actu=:slug"
     },
     {
       "source": "/histoire/:slug",

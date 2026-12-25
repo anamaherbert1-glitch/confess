@@ -807,3 +807,152 @@ export async function fetchAdsTxtFromConfig(): Promise<string> {
   const result = await fetchPublicSiteConfigFromFirestore();
   return result.adsTxt;
 }
+
+/** Canonical editorial article URL path: /actus/{slug} */
+export function buildActuPath(slug: string): string {
+  return `/actus/${encodeURIComponent(slug)}`;
+}
+
+export function resolveAbsoluteMediaUrl(url: string | undefined, fallback?: string): string {
+  const clean = (url || '').trim();
+  if (/^https:\/\//i.test(clean)) return clean;
+  if (clean.startsWith('/')) return `${CANONICAL_SITE_URL}${clean}`;
+  return fallback || `${CANONICAL_SITE_URL}/og-default.jpg`;
+}
+
+export interface DynamicActuSeo {
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImageUrl: string;
+  author: string;
+  storyId: string;
+  storyTitle: string;
+  storyCategory: string;
+  lang: string;
+  isPublished: boolean;
+  publishedAtIso: string;
+  updatedAtIso: string;
+  lastmodIso: string;
+}
+
+function mapDocToActuSeo(docId: string, fields: FirestoreFields): DynamicActuSeo {
+  const slug = readStringField(fields, 'slug') || docId;
+  const content = readStringField(fields, 'content').trim();
+  const rawExcerpt = readStringField(fields, 'excerpt').replace(/\s+/g, ' ').trim();
+  const excerpt = rawExcerpt || content.replace(/\s+/g, ' ').trim().slice(0, 160);
+  const publishedAtIso =
+    toIsoTimestamp(fields.publishedAt?.timestampValue) ||
+    toIsoTimestamp(fields.createdAt?.timestampValue);
+  const updatedAtIso = toIsoTimestamp(fields.updatedAt?.timestampValue);
+  const lastmodIso = updatedAtIso || publishedAtIso;
+  return {
+    slug,
+    title: readStringField(fields, 'title') || 'Article confess.',
+    excerpt: excerpt.slice(0, 400),
+    content,
+    coverImageUrl: readStringField(fields, 'coverImageUrl').trim(),
+    author: readStringField(fields, 'author').trim() || 'La rédaction confess.',
+    storyId: readStringField(fields, 'storyId').trim(),
+    storyTitle: readStringField(fields, 'storyTitle').trim(),
+    storyCategory: readStringField(fields, 'storyCategory').trim(),
+    lang: (readStringField(fields, 'lang') || 'FR').toLowerCase(),
+    isPublished: fields.isPublished?.booleanValue === true,
+    publishedAtIso,
+    updatedAtIso,
+    lastmodIso,
+  };
+}
+
+export interface FetchActusResult {
+  ok: boolean;
+  items: DynamicActuSeo[];
+}
+
+/**
+ * Fetches published editorial Actus articles from Firestore (isPublished == true).
+ * Returns newest first by publishedAt/lastmodIso.
+ */
+export async function fetchPublishedActusWithStatus(maxDocs = 500): Promise<FetchActusResult> {
+  const pageSize = 200;
+  const bySlug = new Map<string, DynamicActuSeo>();
+
+  try {
+    for (let offset = 0; offset < maxDocs; offset += pageSize) {
+      const limitVal = Math.min(pageSize, maxDocs - offset);
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'actus' }],
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'isPublished' },
+                op: 'EQUAL',
+                value: { booleanValue: true },
+              },
+            },
+            offset,
+            limit: limitVal,
+          },
+        }),
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) {
+        return { ok: offset > 0, items: Array.from(bySlug.values()) };
+      }
+
+      const rows = (await res.json()) as Array<{
+        document?: { name: string; fields?: FirestoreFields };
+      }>;
+
+      let fetchedCount = 0;
+      for (const row of rows) {
+        if (!row.document?.name || !row.document.fields) continue;
+        fetchedCount += 1;
+        if (row.document.fields.isPublished?.booleanValue !== true) continue;
+        const parts = row.document.name.split('/');
+        const id = parts[parts.length - 1];
+        if (!id || bySlug.has(id)) continue;
+        bySlug.set(id, mapDocToActuSeo(id, row.document.fields));
+      }
+
+      if (fetchedCount < limitVal) break;
+    }
+
+    const items = Array.from(bySlug.values()).sort((a, b) =>
+      (b.publishedAtIso || b.lastmodIso).localeCompare(a.publishedAtIso || a.lastmodIso)
+    );
+    return { ok: true, items };
+  } catch {
+    const items = Array.from(bySlug.values()).sort((a, b) =>
+      (b.publishedAtIso || b.lastmodIso).localeCompare(a.publishedAtIso || a.lastmodIso)
+    );
+    return { ok: bySlug.size > 0, items };
+  }
+}
+
+export async function fetchSingleActuForSeo(slug: string): Promise<DynamicActuSeo | null> {
+  const clean = slug.trim().toLowerCase();
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(clean) || clean.length > 100) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    const res = await fetch(`${FIRESTORE_BASE}/actus/${encodeURIComponent(clean)}`, {
+      signal: controller.signal,
+    }).finally(() => clearTimeout(timer));
+
+    if (!res.ok) return null;
+    const doc = (await res.json()) as { fields?: FirestoreFields };
+    if (!doc.fields || doc.fields.isPublished?.booleanValue !== true) return null;
+    return mapDocToActuSeo(clean, doc.fields);
+  } catch {
+    return null;
+  }
+}
+

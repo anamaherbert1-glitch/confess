@@ -22,6 +22,7 @@ import {
   Menu,
   MessageCircle,
   Mic,
+  Newspaper,
   Pin,
   RefreshCw,
   Search,
@@ -79,7 +80,10 @@ import {
   deleteHeroAudioDirect,
   uploadHeroAudioDirect,
 } from '../services/storiesService';
+import { subscribeAllActusAdmin } from '../services/actusService';
+import { AdminActusTab } from './AdminActusTab';
 import {
+  ActuArticle,
   ALL_LANGUAGES,
   CATEGORIES,
   CATEGORY_MAP,
@@ -91,6 +95,7 @@ import { formatCompact, formatDuration } from '../utils/audio';
 type AdminTab =
   | 'overview'
   | 'stories'
+  | 'actus'
   | 'comments'
   | 'reports'
   | 'messages'
@@ -175,6 +180,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   // Real-time Firestore datasets (one onSnapshot listener per collection)
   const [stories, setStories] = useState<Story[]>([]);
+  const [actus, setActus] = useState<ActuArticle[]>([]);
   const [comments, setComments] = useState<AdminCommentItem[]>([]);
   const [reports, setReports] = useState<AdminReportItem[]>([]);
   const [reactions, setReactions] = useState<AdminReactionItem[]>([]);
@@ -328,6 +334,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         },
         (err) => markErr('adminLogs', err),
         80
+      ),
+      subscribeAllActusAdmin(
+        (list) => {
+          setActus(list);
+          markOk('actus');
+        },
+        (err) => markErr('actus', err)
       ),
     ];
 
@@ -929,6 +942,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="h-4 w-4" /> },
     { id: 'stories', label: 'Histoires', icon: <FileText className="h-4 w-4" /> },
+    { id: 'actus', label: 'Actus & RSS', icon: <Newspaper className="h-4 w-4" />, badge: actus.length || undefined },
     { id: 'comments', label: 'Commentaires', icon: <MessageCircle className="h-4 w-4" /> },
     { id: 'reports', label: 'Signalements', icon: <Flag className="h-4 w-4" />, badge: kpis.pendingReports || undefined },
     { id: 'messages', label: 'Messages', icon: <Mail className="h-4 w-4" />, badge: kpis.newMessages || undefined },
@@ -1033,6 +1047,15 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 <ExternalLink className="h-3 w-3" />
               </a>
               <a
+                href="/rss.xml"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1 hover:underline"
+              >
+                <span>/rss.xml</span>
+                <ExternalLink className="h-3 w-3" />
+              </a>
+              <a
                 href="/ads.txt"
                 target="_blank"
                 rel="noopener noreferrer"
@@ -1078,6 +1101,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <h1 className="font-display text-[24px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[28px]">
                 {activeTab === 'overview' && 'Bonjour, Admin'}
                 {activeTab === 'stories' && 'Histoires & Vocaux'}
+                {activeTab === 'actus' && 'Actus & Flux RSS'}
                 {activeTab === 'comments' && 'Modération commentaires'}
                 {activeTab === 'reports' && 'Signalements'}
                 {activeTab === 'messages' && 'Messages de contact'}
@@ -2895,6 +2919,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               </div>
             </div>
           </div>
+        )}
+
+        {/* ═══════════════ TAB: ACTUS & RSS ═══════════════ */}
+        {activeTab === 'actus' && (
+          <AdminActusTab actus={actus} stories={stories} onNotify={onNotify} />
         )}
 
         {/* ═══════════════ TAB: AUDIT LOGS ═══════════════ */}

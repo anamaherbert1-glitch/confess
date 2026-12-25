@@ -2,22 +2,33 @@ import fs from 'fs';
 import path from 'path';
 import {
   ALL_STORY_CATS,
+  buildActuPath,
   buildStoryPath,
   CANONICAL_SITE_URL,
   CATEGORY_LABELS,
   CATEGORY_SLUGS_BY_LANG,
   escapeHtml,
+  fetchPublishedActusWithStatus,
   fetchPublicStoriesForSeo,
+  fetchSingleActuForSeo,
   fetchSingleStoryForSeo,
   getCategorySeoCopy,
   HOME_SEO_COPY,
   LANG_SLUGS,
   parseStoryIdFromSegment,
+  resolveAbsoluteMediaUrl,
   slugToCategory,
   slugToLang,
   STATIC_ROUTE_SEO,
 } from './_shared.js';
-import type { DynamicStorySeo, LangCode, StoryCat, VercelReq, VercelRes } from './_shared.js';
+import type {
+  DynamicActuSeo,
+  DynamicStorySeo,
+  LangCode,
+  StoryCat,
+  VercelReq,
+  VercelRes,
+} from './_shared.js';
 
 function buildHreflangTags(baseUrl: string, category?: StoryCat): string {
   const tags: string[] = [];
@@ -230,8 +241,151 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const template = await loadIndexHtml(baseUrl);
 
   const rawSlug = Array.isArray(req.query?.slug) ? req.query?.slug[0] : req.query?.slug;
+  const rawActu = Array.isArray(req.query?.actu) ? req.query?.actu[0] : req.query?.actu;
   const rawRoute = Array.isArray(req.query?.route) ? req.query?.route[0] : req.query?.route;
   const reqPathOnly = (req.url || '/').split('?')[0].replace(/\/+$/, '') || '/';
+
+  // 0. Editorial Actu article detail route: /actus/:slug
+  const actuFallbackMatch = reqPathOnly.match(/^\/actus\/([^/]+)$/i);
+  if (rawActu || actuFallbackMatch) {
+    const slugSeg = decodeURIComponent((rawActu || actuFallbackMatch?.[1] || '').trim()).toLowerCase();
+    const article = slugSeg ? await fetchSingleActuForSeo(slugSeg) : null;
+
+    if (!article) {
+      sendHtml(
+        res,
+        404,
+        'public, s-maxage=60',
+        applyHeadMeta(template, {
+          lang: 'fr',
+          dir: 'ltr',
+          title: 'Article introuvable — confess.',
+          description: "Cet article éditorial n'est plus disponible ou n'a pas encore été publié.",
+          robots: 'noindex,nofollow',
+          canonical: `${baseUrl}/actus/${encodeURIComponent(slugSeg)}`,
+          ogType: 'website',
+          ogImage: defaultOgImage,
+          extraHead: '',
+          bodyHtml: renderShellHtml({
+            heading: 'Article introuvable',
+            intro: "Cet article n'est pas disponible pour le moment.",
+            paragraphs: ['Découvre les autres articles éditoriaux dans notre rubrique Actus.'],
+          }),
+        })
+      );
+      return;
+    }
+
+    const canonical = `${baseUrl}${buildActuPath(article.slug)}`;
+    const ogImage = resolveAbsoluteMediaUrl(article.coverImageUrl, defaultOgImage);
+    const title = `${article.title} | Actus confess.`;
+    const description = (article.excerpt || article.content.replace(/\s+/g, ' ').trim()).slice(0, 160);
+    const articleLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Article',
+      headline: article.title,
+      description,
+      image: [ogImage],
+      inLanguage: article.lang,
+      ...(article.storyCategory ? { articleSection: article.storyCategory } : {}),
+      ...(article.publishedAtIso ? { datePublished: article.publishedAtIso } : {}),
+      ...(article.lastmodIso ? { dateModified: article.lastmodIso } : {}),
+      author: {
+        '@type': 'Person',
+        name: article.author || 'La rédaction confess.',
+      },
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+      },
+      mainEntityOfPage: canonical,
+      ...(article.storyId ? { isBasedOn: `${baseUrl}${buildStoryPath(article.storyId)}` } : {}),
+    });
+
+    const paragraphs = article.content
+      .split(/\n{2,}|\r\n\r\n/)
+      .map((p) => p.trim())
+      .filter(Boolean);
+    const coverHtml = `<figure style="margin:0 0 24px"><img src="${escapeHtml(ogImage)}" alt="${escapeHtml(article.title)}" style="width:100%;max-width:760px;height:auto;border-radius:18px;display:block" /></figure>`;
+    const sourceHtml = article.storyId
+      ? `<p style="margin-top:24px;font-size:15px"><strong>Histoire d’origine :</strong> <a href="${escapeHtml(buildStoryPath(article.storyId))}" style="color:#FF5E96">Lire la confession complète sur confess.</a></p>`
+      : '';
+
+    sendHtml(
+      res,
+      200,
+      'public, s-maxage=120, stale-while-revalidate=600',
+      applyHeadMeta(template, {
+        lang: article.lang,
+        dir: article.lang === 'ar' ? 'rtl' : 'ltr',
+        title,
+        description,
+        robots: 'index,follow',
+        canonical,
+        ogType: 'article',
+        ogImage,
+        extraHead: `<link rel="alternate" type="application/rss+xml" title="confess. — Actus" href="${baseUrl}/rss.xml" /><script id="confess-jsonld" type="application/ld+json">${articleLd}</script>`,
+        bodyHtml: renderShellHtml({
+          heading: article.title,
+          intro: `Par ${article.author}${article.publishedAtIso ? ` · ${article.publishedAtIso.slice(0, 10)}` : ''}`,
+          paragraphs,
+          extraHtml: `${coverHtml}${sourceHtml}`,
+        }),
+      })
+    );
+    return;
+  }
+
+  // 0b. Editorial Actus index route: /actus
+  const routePathPre = (rawRoute || reqPathOnly).replace(/\/+$/, '') || '/';
+  if (routePathPre === '/actus') {
+    const actusRes = await fetchPublishedActusWithStatus(50);
+    const itemsHtml = actusRes.items
+      .map((a: DynamicActuSeo) => {
+        const img = resolveAbsoluteMediaUrl(a.coverImageUrl, defaultOgImage);
+        return `<article style="margin:0 0 24px;padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.12)"><img src="${escapeHtml(img)}" alt="${escapeHtml(a.title)}" style="width:100%;max-width:680px;height:auto;border-radius:12px;margin-bottom:12px;display:block" /><h2 style="font-size:20px;margin:0 0 8px"><a href="${escapeHtml(buildActuPath(a.slug))}" style="color:inherit;text-decoration:none">${escapeHtml(a.title)}</a></h2><p style="margin:0 0 8px;font-size:14.5px;opacity:0.86">${escapeHtml(a.excerpt)}</p><p style="margin:0;font-size:12.5px;opacity:0.7">Par ${escapeHtml(a.author)}${a.publishedAtIso ? ` · ${escapeHtml(a.publishedAtIso.slice(0, 10))}` : ''}</p></article>`;
+      })
+      .join('');
+    const blogLd = JSON.stringify({
+      '@context': 'https://schema.org',
+      '@type': 'Blog',
+      name: 'confess. — Actus',
+      url: `${baseUrl}/actus`,
+      description: 'Articles éditoriaux signés de confess., inspirés des histoires vraies de la communauté.',
+      publisher: {
+        '@type': 'Organization',
+        name: 'confess.',
+        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+      },
+    });
+    sendHtml(
+      res,
+      200,
+      'public, s-maxage=120, stale-while-revalidate=600',
+      applyHeadMeta(template, {
+        lang: 'fr',
+        dir: 'ltr',
+        title: 'Actus — Récits éditoriaux et sélections | confess.',
+        description:
+          'Découvre les articles éditoriaux signés de confess., inspirés des confessions les plus marquantes de la communauté.',
+        robots: 'index,follow',
+        canonical: `${baseUrl}/actus`,
+        ogType: 'website',
+        ogImage: defaultOgImage,
+        extraHead: `<link rel="alternate" type="application/rss+xml" title="confess. — Actus" href="${baseUrl}/rss.xml" /><script id="confess-jsonld" type="application/ld+json">${blogLd}</script>`,
+        bodyHtml: renderShellHtml({
+          heading: 'Actus — Récits éditoriaux confess.',
+          intro:
+            'Chaque semaine, la rédaction revient sur les confessions les plus marquantes et les histoires vraies de la communauté.',
+          extraHtml:
+            itemsHtml ||
+            '<p style="opacity:0.8">Les premiers articles éditoriaux arrivent très bientôt.</p>',
+        }),
+      })
+    );
+    return;
+  }
 
   // 1. Story route: /histoire/:slug
   const storyFallbackMatch = reqPathOnly.match(/^\/histoire\/([^/]+)$/);

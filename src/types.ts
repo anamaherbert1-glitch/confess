@@ -93,11 +93,31 @@ export interface ToastItem {
   tone?: 'pink' | 'dark' | 'success';
 }
 
+export interface ActuArticle {
+  slug: string;
+  title: string;
+  excerpt: string;
+  content: string;
+  coverImageUrl: string;
+  author: string;
+  storyId: string;
+  storyTitle?: string;
+  storyCategory?: string;
+  lang: LanguageCode;
+  isPublished: boolean;
+  createdBy: string;
+  publishedAtMs: number;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
 export type AppRoute =
   | { page: 'home'; lang?: LanguageCode; category?: StoryCategory }
   | { page: 'tendances' }
   | { page: 'vocal' }
   | { page: 'communaute' }
+  | { page: 'actus' }
+  | { page: 'actu'; slug: string }
   | { page: 'profil' }
   | { page: 'histoire'; id: string; slug?: string }
   | { page: 'admin' }

@@ -131,6 +131,24 @@ export const Footer: React.FC<{
             {f.about}
           </a>
           <a
+            href="/actus"
+            onClick={(e) => {
+              e.preventDefault();
+              onNavigate('/actus');
+            }}
+            className="hover:text-[#D01057]"
+          >
+            Actus
+          </a>
+          <a
+            href="/rss.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-[#D01057]"
+          >
+            RSS
+          </a>
+          <a
             href="/contact"
             onClick={(e) => {
               e.preventDefault();

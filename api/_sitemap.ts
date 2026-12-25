@@ -4,14 +4,17 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import {
   ALL_STORY_CATS,
+  buildActuPath,
   buildStoryPath,
   CANONICAL_SITE_URL,
   CATEGORY_SLUGS_BY_LANG,
   escapeXml,
+  fetchPublishedActusWithStatus,
   fetchStoriesForSitemapWithStatus,
   LANG_SLUGS,
 } from './_shared.js';
-import type { LangCode, SitemapStoryItem } from './_shared.js';
+import type { DynamicActuSeo, LangCode, SitemapStoryItem } from './_shared.js';
+import { invalidateRssCache } from './_rss.js';
 
 interface SitemapCacheEntry {
   xml: string;
@@ -95,15 +98,20 @@ async function verifySignedInToken(authHeader: string | undefined): Promise<bool
   }
 }
 
-export function buildSitemapXml(stories: SitemapStoryItem[]): {
+export function buildSitemapXml(
+  stories: SitemapStoryItem[],
+  actus: DynamicActuSeo[] = []
+): {
   xml: string;
   urlCount: number;
   storyCount: number;
+  actuCount: number;
   latestIso: string;
 } {
   const baseUrl = CANONICAL_SITE_URL;
   let newestDay = '';
   let newestIso = '';
+  let newestActuDay = '';
   const newestByLang = new Map<string, string>();
   const newestByLangCat = new Map<string, string>();
 
@@ -121,11 +129,22 @@ export function buildSitemapXml(stories: SitemapStoryItem[]): {
     if (day > prevLc) newestByLangCat.set(lcKey, day);
   }
 
+  for (const a of actus) {
+    if (!a.isPublished) continue;
+    const iso = a.lastmodIso || a.publishedAtIso;
+    if (iso && iso > newestIso) newestIso = iso;
+    const day = iso ? iso.slice(0, 10) : '';
+    if (day && /^\d{4}-\d{2}-\d{2}$/.test(day) && day > newestActuDay) {
+      newestActuDay = day;
+    }
+  }
+
   const lastmodTag = (day: string | undefined): string =>
     day && /^\d{4}-\d{2}-\d{2}$/.test(day) ? `<lastmod>${escapeXml(day)}</lastmod>` : '';
 
   const coreRoutes = [
     { path: '/', freq: 'hourly', priority: '1.0', lastmod: newestDay },
+    { path: '/actus', freq: 'daily', priority: '0.9', lastmod: newestActuDay || newestDay },
     { path: '/tendances', freq: 'daily', priority: '0.9', lastmod: newestDay },
     { path: '/vocal', freq: 'daily', priority: '0.9', lastmod: newestDay },
     { path: '/communaute', freq: 'daily', priority: '0.7', lastmod: '' },
@@ -169,6 +188,19 @@ export function buildSitemapXml(stories: SitemapStoryItem[]): {
     );
   }
 
+  let actuCount = 0;
+  for (const a of actus) {
+    if (!a.isPublished || !a.slug) continue;
+    const loc = `${baseUrl}${buildActuPath(a.slug)}`;
+    if (seenLocs.has(loc)) continue;
+    seenLocs.add(loc);
+    actuCount += 1;
+    const day = (a.lastmodIso || a.publishedAtIso || '').slice(0, 10);
+    urlNodes.push(
+      `<url><loc>${escapeXml(loc)}</loc>${lastmodTag(day)}<changefreq>weekly</changefreq><priority>0.8</priority></url>`
+    );
+  }
+
   let storyCount = 0;
   for (const s of stories) {
     const loc = `${baseUrl}${buildStoryPath(s.id)}`;
@@ -183,15 +215,22 @@ export function buildSitemapXml(stories: SitemapStoryItem[]): {
 
   // Must start strictly at byte 0 with XML declaration (no BOM, no whitespace, no text before it)
   const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urlNodes.join('')}</urlset>`;
-  return { xml, urlCount: urlNodes.length, storyCount, latestIso: newestIso };
+  return { xml, urlCount: urlNodes.length, storyCount, actuCount, latestIso: newestIso };
 }
 
 async function generateSitemapEntry(): Promise<SitemapCacheEntry> {
   if (inFlightBuild) return inFlightBuild;
 
   inFlightBuild = (async () => {
-    const { ok, items } = await fetchStoriesForSitemapWithStatus();
-    const { xml, urlCount, storyCount, latestIso } = buildSitemapXml(items);
+    const [storiesRes, actusRes] = await Promise.all([
+      fetchStoriesForSitemapWithStatus(),
+      fetchPublishedActusWithStatus(500),
+    ]);
+    const ok = storiesRes.ok;
+    const { xml, urlCount, storyCount, latestIso } = buildSitemapXml(
+      storiesRes.items,
+      actusRes.items
+    );
     const hash = crypto.createHash('sha256').update(xml).digest('hex').slice(0, 16);
     const now = Date.now();
     const parsedLatest = latestIso ? new Date(latestIso) : null;
@@ -311,6 +350,7 @@ export async function handleSitemapRefresh(authHeader: string | undefined): Prom
   }
 
   lastForcedRefreshAt = now;
+  invalidateRssCache();
   const entry = await generateSitemapEntry();
   return {
     status: entry.ok ? 200 : 502,

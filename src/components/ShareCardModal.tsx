@@ -10,12 +10,15 @@ import {
   Square,
   X,
 } from 'lucide-react';
-import { Story } from '../types';
+import { LanguageCode, Story } from '../types';
 import {
   buildShareSummary,
   canvasToPngBlob,
   getShareActionUrl,
   getShareDisplayLink,
+  getShareThemeLabel,
+  getShareUiStrings,
+  normalizeShareLang,
   renderShareCardToCanvas,
   resolveShareCardTheme,
   ShareCardFormat,
@@ -23,6 +26,7 @@ import {
 
 interface ShareCardModalProps {
   story: Story | null;
+  activeLang?: LanguageCode;
   onClose: () => void;
   onShared?: (story: Story) => void;
   onNotify: (msg: string, sub?: string, tone?: 'pink' | 'dark' | 'success') => void;
@@ -30,6 +34,7 @@ interface ShareCardModalProps {
 
 export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   story,
+  activeLang,
   onClose,
   onShared,
   onNotify,
@@ -42,10 +47,19 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const pngBlobRef = useRef<Blob | null>(null);
 
+  const lang = useMemo(
+    () => normalizeShareLang(story?.lang ?? story?.langue ?? activeLang),
+    [story?.lang, story?.langue, activeLang]
+  );
+  const ui = useMemo(() => getShareUiStrings(lang), [lang]);
   const theme = useMemo(() => (story ? resolveShareCardTheme(story) : null), [story]);
+  const themeLabel = useMemo(
+    () => (theme ? getShareThemeLabel(theme.key, lang) : ''),
+    [theme, lang]
+  );
   const summary = useMemo(
-    () => (story ? buildShareSummary(story.text, story.title) : ''),
-    [story]
+    () => (story ? buildShareSummary(story.text, story.title, lang) : ''),
+    [story, lang]
   );
   const shareUrl = useMemo(() => (story ? getShareActionUrl(story) : ''), [story]);
   const displayLink = useMemo(() => (story ? getShareDisplayLink(story) : ''), [story]);
@@ -66,7 +80,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     const canvas = canvasRef.current || document.createElement('canvas');
     canvasRef.current = canvas;
 
-    renderShareCardToCanvas(canvas, story, format)
+    renderShareCardToCanvas(canvas, story, format, lang)
       .then(async (dataUrl) => {
         if (cancelled) return;
         setPreviewUrl(dataUrl);
@@ -83,7 +97,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [story, format]);
+  }, [story, format, lang]);
 
   // Close on Escape
   useEffect(() => {
@@ -98,6 +112,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   if (!story || !theme) return null;
 
   const fileName = `confess-${story.id}-${format === 'story' ? '1080x1920' : '1080x1080'}.png`;
+  const maxSummaryLen = lang === 'ZH' ? 110 : 180;
 
   const getPngBlob = async (): Promise<Blob | null> => {
     if (pngBlobRef.current) return pngBlobRef.current;
@@ -132,8 +147,8 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       if (triggerDownload(blob)) {
         if (onShared) onShared(story);
         onNotify(
-          'Image téléchargée !',
-          `${format === 'story' ? 'Story 1080×1920' : 'Post 1080×1080'} · PNG haute qualité`,
+          ui.notifyDownloadedTitle,
+          `${format === 'story' ? 'Story 1080×1920' : 'Post 1080×1080'} · ${ui.notifyDownloadedSub}`,
           'pink'
         );
       }
@@ -169,7 +184,6 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   };
 
   const handleNativeShare = async () => {
-    // Call navigator.share synchronously inside the tap gesture when PNG is already cached
     const initialPromise = pngBlobRef.current ? invokeFileShare(pngBlobRef.current) : null;
     setBusyAction('share');
     try {
@@ -185,25 +199,14 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       const blob = await getPngBlob();
       if (triggerDownload(blob)) {
         if (onShared) onShared(story);
-        onNotify(
-          'Image téléchargée !',
-          'Partage-la directement depuis ta galerie',
-          'pink'
-        );
+        onNotify(ui.notifyDownloadedTitle, ui.notifyShareFallbackSub, 'pink');
       }
     } finally {
       setBusyAction(null);
     }
   };
 
-  /**
-   * WhatsApp image-only sharing:
-   * 1. Mobile (iOS/Android): invokes native share sheet synchronously with ONLY the PNG file (zero text).
-   * 2. Desktop / browsers without file share: copies the PNG image to clipboard (and downloads
-   *    as fallback) so the user pastes/sends the IMAGE directly in WhatsApp instead of text.
-   */
   const handleWhatsAppImage = async () => {
-    // Call navigator.share synchronously inside the tap gesture when PNG is already cached
     const initialPromise = pngBlobRef.current ? invokeFileShare(pngBlobRef.current) : null;
     setBusyAction('whatsapp');
     try {
@@ -219,7 +222,6 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
       const blob = await getPngBlob();
       if (!blob) return;
 
-      // Try copying the actual PNG image to clipboard for instant paste into WhatsApp Web / Desktop
       let copiedImage = false;
       try {
         if (
@@ -236,22 +238,13 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
 
       if (copiedImage) {
         if (onShared) onShared(story);
-        onNotify(
-          'Image copiée pour WhatsApp !',
-          'Colle-la directement dans ta discussion (Ctrl+V)',
-          'success'
-        );
+        onNotify(ui.notifyWaCopiedTitle, ui.notifyWaCopiedSub, 'success');
         return;
       }
 
-      // Guaranteed image fallback: download the PNG file
       if (triggerDownload(blob)) {
         if (onShared) onShared(story);
-        onNotify(
-          'Image téléchargée pour WhatsApp !',
-          'Ajoute cette image PNG dans ta discussion WhatsApp',
-          'success'
-        );
+        onNotify(ui.notifyWaDownloadedTitle, ui.notifyWaDownloadedSub, 'success');
       }
     } finally {
       setBusyAction(null);
@@ -264,7 +257,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     }
     setCopied(true);
     if (onShared) onShared(story);
-    onNotify('Lien copié !', displayLink, 'success');
+    onNotify(ui.notifyLinkCopiedTitle, displayLink, 'success');
     window.setTimeout(() => setCopied(false), 2000);
   };
 
@@ -272,30 +265,30 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="Partager en image"
+      aria-label={ui.modalTitle}
       className="fixed inset-0 z-[90] flex items-end justify-center bg-[#0A0A0A]/75 backdrop-blur-sm sm:items-center sm:p-5"
       onClick={onClose}
     >
       <div
-        className="animate-fade-up flex max-h-[92dvh] w-full max-w-[940px] flex-col overflow-hidden rounded-t-[26px] bg-white text-[#0A0A0A] shadow-2xl sm:rounded-[26px] md:grid md:grid-cols-[1fr_350px] dark:bg-[#141018] dark:text-white"
+        className="animate-fade-up flex max-h-[94dvh] w-full max-w-[960px] flex-col overflow-hidden rounded-t-[26px] bg-white text-[#0A0A0A] shadow-2xl sm:rounded-[26px] md:grid md:grid-cols-[minmax(0,1fr)_360px] dark:bg-[#141018] dark:text-white"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Left: Exact High-Res Canvas Preview */}
-        <div className="relative flex min-h-[240px] shrink-0 flex-col items-center justify-center bg-[#F4EEF2] p-4 sm:min-h-[320px] sm:p-7 dark:bg-[#0D0A11]">
+        {/* Preview Column */}
+        <div className="relative flex min-h-[220px] shrink-0 flex-col items-center justify-center bg-[#F4EEF2] px-4 pb-3 pt-4 sm:min-h-[300px] sm:p-6 md:min-h-[540px] dark:bg-[#0D0A11]">
           <button
             type="button"
             onClick={onClose}
-            aria-label="Fermer"
-            className="absolute right-3 top-3 flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-[#0A0A0A] shadow-sm transition-transform hover:scale-105 active:scale-95 md:hidden dark:bg-white/10 dark:text-white"
+            aria-label={ui.modalClose}
+            className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full bg-white/95 text-[#0A0A0A] shadow-sm transition-transform hover:scale-105 active:scale-95 md:hidden dark:bg-white/15 dark:text-white"
           >
             <X className="h-4 w-4" />
           </button>
 
           <div
-            className={`relative flex items-center justify-center overflow-hidden rounded-[22px] shadow-[0_28px_70px_-22px_rgba(10,10,10,0.42)] transition-all duration-300 ${
+            className={`relative flex items-center justify-center overflow-hidden rounded-[22px] shadow-[0_28px_70px_-22px_rgba(10,10,10,0.48)] transition-all duration-300 ${
               format === 'story'
-                ? 'aspect-[9/16] max-h-[40dvh] sm:max-h-[50dvh] md:max-h-[76vh]'
-                : 'aspect-square max-h-[38dvh] w-full max-w-[350px] sm:max-w-[440px] md:max-h-[68vh]'
+                ? 'aspect-[9/16] max-h-[40dvh] w-auto max-w-full sm:max-h-[48dvh] md:max-h-[76vh]'
+                : 'aspect-square max-h-[36dvh] w-auto max-w-[min(100%,340px)] sm:max-w-[440px] md:max-h-[68vh] md:max-w-[min(100%,500px)]'
             }`}
           >
             {previewUrl ? (
@@ -303,11 +296,11 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
                 src={previewUrl}
                 loading="eager"
                 decoding="async"
-                alt={`Aperçu de la carte ${theme.label}`}
+                alt={`${ui.modalPreviewAlt} ${themeLabel}`}
                 className="block h-full w-full select-none object-contain"
               />
             ) : (
-              <div className="flex h-full w-full items-center justify-center bg-white/60">
+              <div className="flex h-full w-full min-w-[180px] items-center justify-center bg-white/60 dark:bg-white/5">
                 <Loader2 className="h-7 w-7 animate-spin text-[#FF2E7A]" />
               </div>
             )}
@@ -319,28 +312,28 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             )}
           </div>
 
-          <p className="mt-2.5 text-[11.5px] font-medium tabular-nums text-[#6E6068] sm:mt-3 dark:text-zinc-400">
-            {format === 'story' ? '1080 × 1920 px · Story' : '1080 × 1080 px · Post'} ·{' '}
-            {theme.label}
+          <p className="mt-2.5 text-center text-[11.5px] font-medium tabular-nums text-[#6E6068] sm:mt-3 dark:text-zinc-400">
+            {format === 'story' ? '1080 × 1920 px · Story' : '1080 × 1080 px · Post'} · {themeLabel}
           </p>
         </div>
 
-        {/* Right: Controls & Image-First Share Actions */}
-        <div className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:gap-5 sm:p-6">
-          <div>
+        {/* Controls & Image-First Share Actions */}
+        <div
+          dir={ui.isRtl ? 'rtl' : 'ltr'}
+          className="flex min-h-0 flex-1 flex-col justify-between gap-4 overflow-y-auto p-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] sm:gap-5 sm:p-6"
+        >
+          <div className="min-w-0">
             <div className="flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[12px] font-semibold text-[#FF2E7A]">
-                  Carte prête à poster
-                </p>
-                <h2 className="mt-0.5 font-display text-[22px] font-extrabold leading-tight text-[#0A0A0A] dark:text-white">
-                  Partager en image
+              <div className="min-w-0">
+                <p className="text-[12px] font-semibold text-[#FF2E7A]">{ui.modalBadge}</p>
+                <h2 className="mt-0.5 font-display text-[21px] font-extrabold leading-tight text-[#0A0A0A] sm:text-[22px] dark:text-white">
+                  {ui.modalTitle}
                 </h2>
               </div>
               <button
                 type="button"
                 onClick={onClose}
-                aria-label="Fermer"
+                aria-label={ui.modalClose}
                 className="hidden h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[#EFE0E8] text-[#5C5157] transition-colors hover:border-[#FF2E7A] hover:text-[#0A0A0A] md:flex dark:border-white/15 dark:text-zinc-300 dark:hover:text-white"
               >
                 <X className="h-4 w-4" />
@@ -348,40 +341,40 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
             </div>
 
             {/* Format Selector: Story 1080x1920 vs Post 1080x1080 */}
-            <div className="mt-5">
+            <div className="mt-4 sm:mt-5">
               <p className="mb-2 text-[12px] font-semibold text-[#5C5157] dark:text-zinc-300">
-                Format
+                {ui.modalFormat}
               </p>
               <div className="grid grid-cols-2 gap-1.5 rounded-[14px] bg-[#F5EDF1] p-1 dark:bg-white/5">
                 <button
                   type="button"
                   onClick={() => setFormat('story')}
-                  className={`flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-bold transition-all active:scale-[0.98] ${
+                  className={`flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-2.5 text-[12.5px] font-bold transition-all active:scale-[0.98] sm:text-[13px] ${
                     format === 'story'
                       ? 'bg-white text-[#0A0A0A] shadow-sm dark:bg-[#2A1F31] dark:text-white'
                       : 'text-[#665961] hover:text-[#0A0A0A] dark:text-zinc-400 dark:hover:text-white'
                   }`}
                 >
-                  <Smartphone className="h-4 w-4 text-[#FF2E7A]" />
-                  <span>Story 9:16</span>
+                  <Smartphone className="h-4 w-4 shrink-0 text-[#FF2E7A]" />
+                  <span>{ui.modalStoryLabel}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setFormat('post')}
-                  className={`flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-3 text-[13px] font-bold transition-all active:scale-[0.98] ${
+                  className={`flex min-h-[42px] items-center justify-center gap-2 whitespace-nowrap rounded-[10px] px-2.5 text-[12.5px] font-bold transition-all active:scale-[0.98] sm:text-[13px] ${
                     format === 'post'
                       ? 'bg-white text-[#0A0A0A] shadow-sm dark:bg-[#2A1F31] dark:text-white'
                       : 'text-[#665961] hover:text-[#0A0A0A] dark:text-zinc-400 dark:hover:text-white'
                   }`}
                 >
-                  <Square className="h-4 w-4 text-[#FF2E7A]" />
-                  <span>Post 1:1</span>
+                  <Square className="h-4 w-4 shrink-0 text-[#FF2E7A]" />
+                  <span>{ui.modalPostLabel}</span>
                 </button>
               </div>
             </div>
 
             {/* Quiet unboxed metadata line */}
-            <div className="mt-4 flex items-center gap-2.5 text-[12.5px] text-[#665961] dark:text-zinc-400">
+            <div className="mt-3.5 flex items-center gap-2.5 text-[12.5px] text-[#665961] sm:mt-4 dark:text-zinc-400">
               <span
                 style={{
                   backgroundColor: theme.bg,
@@ -391,12 +384,13 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
                 }}
                 className="h-4 w-4 shrink-0 rounded-full border"
               />
-              <span className="truncate">
+              <span className="min-w-0 truncate">
                 <strong className="font-semibold text-[#0A0A0A] dark:text-white">
-                  {theme.label}
+                  {themeLabel}
                 </strong>
-                {story.isAudio ? ' · Vocal' : ''} · {summary.length} / 180 car.
-                {format === 'post' ? ' · QR inclus' : ''}
+                {story.isAudio ? ` · ${ui.vocal}` : ''} · {summary.length} / {maxSummaryLen}{' '}
+                {ui.modalCharsUnit}
+                {format === 'post' ? ` · ${ui.modalQrIncluded}` : ''}
               </span>
             </div>
           </div>
@@ -407,28 +401,28 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
               type="button"
               disabled={rendering || busyAction !== null}
               onClick={() => void handleWhatsAppImage()}
-              className="flex min-h-[48px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full bg-[#16A34A] px-5 py-3 text-[14px] font-extrabold text-white shadow-[0_10px_24px_-10px_rgba(22,163,74,0.65)] transition-transform hover:bg-[#15803D] active:scale-[0.98] disabled:opacity-60"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-full bg-[#16A34A] px-4 py-3 text-[13.5px] font-extrabold text-white shadow-[0_10px_24px_-10px_rgba(22,163,74,0.65)] transition-transform hover:bg-[#15803D] active:scale-[0.98] disabled:opacity-60 sm:text-[14px]"
             >
               {busyAction === 'whatsapp' ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               ) : (
-                <MessageCircle className="h-4 w-4" />
+                <MessageCircle className="h-4 w-4 shrink-0" />
               )}
-              <span>Partager sur WhatsApp</span>
+              <span className="truncate">{ui.modalWhatsApp}</span>
             </button>
 
             <button
               type="button"
               disabled={rendering || busyAction !== null}
               onClick={() => void handleNativeShare()}
-              className="bg-pink-gradient shadow-pink-btn flex min-h-[46px] w-full items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-[14px] font-extrabold text-white transition-transform hover:scale-[1.01] active:scale-[0.98] disabled:opacity-60"
+              className="bg-pink-gradient shadow-pink-btn flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full px-4 py-2.5 text-[13.5px] font-extrabold text-white transition-transform hover:scale-[1.01] active:scale-[0.98] disabled:opacity-60 sm:text-[14px]"
             >
               {busyAction === 'share' ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               ) : (
-                <Share2 className="h-4 w-4" />
+                <Share2 className="h-4 w-4 shrink-0" />
               )}
-              <span>Partager l’image</span>
+              <span className="truncate">{ui.modalShareImage}</span>
             </button>
 
             <div className="grid grid-cols-2 gap-2">
@@ -436,37 +430,37 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
                 type="button"
                 disabled={rendering || busyAction !== null}
                 onClick={() => void handleDownload()}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-[#0A0A0A] px-3.5 py-2.5 text-[13px] font-bold text-white transition-transform hover:opacity-90 active:scale-[0.98] disabled:opacity-60 dark:bg-white dark:text-[#0A0A0A]"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-full bg-[#0A0A0A] px-3 py-2.5 text-[12.5px] font-bold text-white transition-transform hover:opacity-90 active:scale-[0.98] disabled:opacity-60 sm:text-[13px] dark:bg-white dark:text-[#0A0A0A]"
               >
                 {busyAction === 'download' ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
                 ) : (
-                  <Download className="h-4 w-4" />
+                  <Download className="h-4 w-4 shrink-0" />
                 )}
-                <span>Télécharger</span>
+                <span className="truncate">{ui.modalDownload}</span>
               </button>
 
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="flex min-h-[44px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#EEDCE5] bg-white px-3.5 py-2.5 text-[13px] font-bold text-[#0A0A0A] transition-colors hover:border-[#FF2E7A] active:scale-[0.98] dark:border-white/15 dark:bg-white/5 dark:text-white"
+                className="flex min-h-[44px] items-center justify-center gap-1.5 rounded-full border border-[#EEDCE5] bg-white px-3 py-2.5 text-[12.5px] font-bold text-[#0A0A0A] transition-colors hover:border-[#FF2E7A] active:scale-[0.98] sm:text-[13px] dark:border-white/15 dark:bg-white/5 dark:text-white"
               >
                 {copied ? (
                   <>
-                    <Check className="h-4 w-4 text-emerald-600" />
-                    <span>Copié !</span>
+                    <Check className="h-4 w-4 shrink-0 text-emerald-600" />
+                    <span className="truncate">{ui.modalCopied}</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-4 w-4" />
-                    <span>Copier lien</span>
+                    <Copy className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{ui.modalCopyLink}</span>
                   </>
                 )}
               </button>
             </div>
 
             <p className="pt-0.5 text-center text-[11.5px] leading-snug text-[#7A6B73] dark:text-zinc-400">
-              WhatsApp reçoit directement l’image PNG, sans texte ajouté.
+              {ui.modalFootnote}
             </p>
           </div>
         </div>

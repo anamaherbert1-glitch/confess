@@ -245,6 +245,43 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["action", "target", "details", "adminEmail", "createdAt"]
+    },
+    "ActuArticle": {
+      "title": "ActuArticle",
+      "description": "Signed editorial article published in /actus and syndicated via /rss.xml, linked to a source confession.",
+      "type": "object",
+      "properties": {
+        "slug": { "type": "string", "minLength": 1, "maxLength": 100, "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$" },
+        "title": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "excerpt": { "type": "string", "maxLength": 400 },
+        "content": { "type": "string", "minLength": 10, "maxLength": 30000 },
+        "coverImageUrl": { "type": "string", "maxLength": 1200 },
+        "author": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storyTitle": { "type": "string", "maxLength": 160 },
+        "storyCategory": { "type": "string", "maxLength": 40 },
+        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "isPublished": { "type": "boolean" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "slug",
+        "title",
+        "excerpt",
+        "content",
+        "coverImageUrl",
+        "author",
+        "storyId",
+        "lang",
+        "isPublished",
+        "createdBy",
+        "publishedAt",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
@@ -291,6 +328,10 @@
     "/adminLogs/{logId}": {
       "schema": { "$ref": "#/entities/AdminLog" },
       "description": "Admin moderation and configuration audit log."
+    },
+    "/actus/{slug}": {
+      "schema": { "$ref": "#/entities/ActuArticle" },
+      "description": "Editorial articles linked to confessions; public read when published, admin-only write."
     }
   }
 }

@@ -51,7 +51,9 @@ import {
   toggleReactionInFirestore,
   uploadStoryAudio,
 } from './services/storiesService';
+import { fetchActuBySlug, subscribePublishedActus } from './services/actusService';
 import {
+  ActuArticle,
   AppRoute,
   AVATAR_GRADIENTS,
   CATEGORIES,
@@ -164,6 +166,12 @@ const TrendingPage = lazy(() =>
 const VocalPage = lazy(() =>
   import('./components/SecondaryPages').then((m) => ({ default: m.VocalPage }))
 );
+const ActusListPage = lazy(() =>
+  import('./components/ActusPages').then((m) => ({ default: m.ActusListPage }))
+);
+const ActuDetailPage = lazy(() =>
+  import('./components/ActusPages').then((m) => ({ default: m.ActuDetailPage }))
+);
 
 // Prevent multiple accounts:signUp calls (e.g. StrictMode double-mount or error retry loops)
 const ANON_AUTH_FAILED_KEY = 'confess_anon_auth_failed_v1';
@@ -231,6 +239,11 @@ function parseRoute(pathname: string, hash = ''): AppRoute {
   if (clean === '/tendances') return { page: 'tendances' };
   if (clean === '/vocal') return { page: 'vocal' };
   if (clean === '/communaute') return { page: 'communaute' };
+  if (clean === '/actus') return { page: 'actus' };
+  const actuMatch = raw.match(/^\/actus\/([^/]+)$/i);
+  if (actuMatch) {
+    return { page: 'actu', slug: decodeURIComponent(actuMatch[1]).trim().toLowerCase() };
+  }
   if (clean === '/profil') return { page: 'profil' };
   if (clean === '/regles') return { page: 'regles' };
   if (clean === '/confidentialite') return { page: 'confidentialite' };
@@ -304,6 +317,11 @@ export default function App() {
 
   // Comments loaded lazily per Firestore story ID
   const [loadedCommentsMap, setLoadedCommentsMap] = useState<Record<string, boolean>>({});
+  // Editorial Actus state (subscribed lazily when visiting /actus or /actus/:slug)
+  const [actusList, setActusList] = useState<ActuArticle[]>([]);
+  const [actusLoading, setActusLoading] = useState(false);
+  const [activeActuDetail, setActiveActuDetail] = useState<ActuArticle | null>(null);
+  const [missingActuSlug, setMissingActuSlug] = useState<string | null>(null);
   // View increments tracked per session so opening/listening once adds +1 cleanly
   const viewedIdsRef = useRef<Set<string>>(new Set());
   // Track stories that already earned vocal >80% taste boost this session
@@ -1016,18 +1034,79 @@ export default function App() {
     [detectedCountryCode, activeLang]
   );
 
+  // Lazily subscribe to published editorial Actus only when visiting /actus or /actus/:slug
+  useEffect(() => {
+    if (route.page !== 'actus' && route.page !== 'actu') return;
+    setActusLoading(true);
+    const unsub = subscribePublishedActus(
+      (items) => {
+        setActusList(items);
+        setActusLoading(false);
+      },
+      () => {
+        setActusLoading(false);
+      }
+    );
+    return () => unsub();
+  }, [route.page]);
+
+  // Direct single-doc fetch fallback for deep-linked /actus/:slug visits
+  useEffect(() => {
+    if (route.page !== 'actu') {
+      setActiveActuDetail(null);
+      setMissingActuSlug(null);
+      return;
+    }
+    const found = actusList.find((a) => a.slug === route.slug);
+    if (found) {
+      setActiveActuDetail(found);
+      setMissingActuSlug(null);
+      return;
+    }
+    let cancelled = false;
+    void fetchActuBySlug(route.slug).then((item) => {
+      if (cancelled) return;
+      if (item) {
+        setActiveActuDetail(item);
+        setMissingActuSlug(null);
+      } else {
+        setActiveActuDetail(null);
+        setMissingActuSlug(route.slug);
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [route, actusList]);
+
   // Dynamic SEO metadata, canonical, hreflang, OG/Twitter, JSON-LD per route
   useEffect(() => {
     const currentStory =
       route.page === 'histoire' ? stories.find((s) => s.id === route.id) || null : null;
+    const currentActu =
+      route.page === 'actu'
+        ? actusList.find((a) => a.slug === route.slug) ||
+          (activeActuDetail?.slug === route.slug ? activeActuDetail : null)
+        : null;
     applyClientSeo({
       route,
       activeLang,
       activeCategory: selectedCategory,
       story: currentStory,
       storyNotFound: route.page === 'histoire' && missingStoryId === route.id && !currentStory,
+      actu: currentActu,
+      actuNotFound: route.page === 'actu' && missingActuSlug === route.slug && !currentActu,
     });
-  }, [route, activeLang, selectedCategory, stories, missingStoryId]);
+  }, [
+    route,
+    activeLang,
+    selectedCategory,
+    stories,
+    missingStoryId,
+    actusList,
+    activeActuDetail,
+    missingActuSlug,
+  ]);
 
   // Real story counts strictly isolated to the visitor's detected language
   const visibleStories = useMemo(() => stories.filter((s) => !s.isHidden), [stories]);
@@ -2359,6 +2438,28 @@ export default function App() {
               onOpenConfess={() => setConfessOpen(true)}
             />
           )}
+
+          {route.page === 'actus' && !isOnboardingActive && (
+            <ActusListPage
+              articles={actusList}
+              loading={actusLoading}
+              onNavigate={navigate}
+            />
+          )}
+
+          {route.page === 'actu' && !isOnboardingActive && (() => {
+            const detail =
+              actusList.find((a) => a.slug === route.slug) ||
+              (activeActuDetail?.slug === route.slug ? activeActuDetail : null);
+            return (
+              <ActuDetailPage
+                article={detail}
+                loading={!detail && missingActuSlug !== route.slug}
+                related={actusList.filter((a) => a.slug !== route.slug)}
+                onNavigate={navigate}
+              />
+            );
+          })()}
 
           {route.page === 'profil' && !isOnboardingActive && (
             <ProfilePage

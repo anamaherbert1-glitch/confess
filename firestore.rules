@@ -441,6 +441,62 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidActuSlug(slug) {
+      return slug is string && slug.size() >= 1 && slug.size() <= 100
+        && slug.matches('^[a-z0-9]+(-[a-z0-9]+)*$');
+    }
+
+    function isValidActuFields(data, slug) {
+      return data.slug is string && data.slug == slug && isValidActuSlug(data.slug)
+        && data.title is string && data.title.size() >= 3 && data.title.size() <= 160
+        && data.excerpt is string && data.excerpt.size() <= 400
+        && data.content is string && data.content.size() >= 10 && data.content.size() <= 30000
+        && data.coverImageUrl is string && data.coverImageUrl.size() <= 1200
+        && (data.coverImageUrl == ''
+          || data.coverImageUrl.matches('^https://.*')
+          || data.coverImageUrl.matches('^/actus/[a-zA-Z0-9._-]+\\.(jpg|jpeg|png|webp|avif)$'))
+        && data.author is string && data.author.size() >= 1 && data.author.size() <= 80
+        && data.storyId is string && isValidId(data.storyId)
+        && (!('storyTitle' in data) || (data.storyTitle is string && data.storyTitle.size() <= 160))
+        && (!('storyCategory' in data) || (data.storyCategory is string && data.storyCategory.size() <= 40))
+        && isValidLang(data.lang)
+        && data.isPublished is bool
+        && data.createdBy is string && isValidId(data.createdBy)
+        && data.publishedAt is timestamp
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActuCreate(data, slug) {
+      return data.keys().hasAll([
+          'slug', 'title', 'excerpt', 'content', 'coverImageUrl', 'author',
+          'storyId', 'lang', 'isPublished', 'createdBy', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'slug', 'title', 'excerpt', 'content', 'coverImageUrl', 'author',
+          'storyId', 'storyTitle', 'storyCategory', 'lang', 'isPublished',
+          'createdBy', 'publishedAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidActuFields(data, slug)
+        && data.createdBy == request.auth.uid
+        && data.publishedAt == request.time
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidActuUpdate(slug) {
+      return isValidActuFields(incoming(), slug)
+        && incoming().slug == existing().slug
+        && incoming().createdAt == existing().createdAt
+        && incoming().createdBy == existing().createdBy
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'excerpt', 'content', 'coverImageUrl', 'author',
+          'storyId', 'storyTitle', 'storyCategory', 'lang', 'isPublished',
+          'publishedAt', 'updatedAt'
+        ]);
+    }
+
     // ─── Startup Connection Check ─────────────────────────────────────────
     match /test/connection {
       allow get: if true;
@@ -594,6 +650,17 @@ service cloud.firestore {
       allow get, list: if isAdmin();
       allow create: if isAdmin() && isValidId(logId) && isValidAdminLog(incoming());
       allow delete: if isAdmin() && isValidId(logId);
+    }
+
+    // ─── Editorial Actus Articles (public read if published, admin write) ─
+    match /actus/{slug} {
+      allow get: if isValidActuSlug(slug) && (existing().isPublished == true || isAdmin());
+      allow list: if existing().isPublished == true || isAdmin();
+      allow create: if isAdmin() && isValidActuSlug(slug) && isValidActuCreate(incoming(), slug)
+        && exists(/databases/$(database)/documents/stories/$(incoming().storyId));
+      allow update: if isAdmin() && isValidActuSlug(slug) && isValidActuUpdate(slug)
+        && exists(/databases/$(database)/documents/stories/$(incoming().storyId));
+      allow delete: if isAdmin() && isValidActuSlug(slug);
     }
   }
 }

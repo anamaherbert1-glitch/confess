@@ -58,6 +58,7 @@ export const Header: React.FC<HeaderProps> = ({
     { label: 'Accueil', path: '/', active: route.page === 'home' },
     { label: 'Tendances', path: '/tendances', active: route.page === 'tendances' },
     { label: 'Vocal', path: '/vocal', active: route.page === 'vocal' },
+    { label: 'Actus', path: '/actus', active: route.page === 'actus' || route.page === 'actu' },
     { label: 'Communauté', path: '/communaute', active: route.page === 'communaute' },
   ];
 
