@@ -2125,20 +2125,12 @@ export default function App() {
               onOpenVocal={() => navigate('/vocal')}
             />
 
-            <div ref={feedTopRef} className="mx-auto max-w-[1260px] scroll-mt-24 px-4 md:px-6">
-              <div className="mb-3 flex items-center gap-2 rounded-full border border-[#F0DFE8] bg-white px-4 py-2.5 shadow-sm sm:hidden dark:border-white/10 dark:bg-[#17121C]">
-                <Search className="h-4 w-4 text-[#FF2E7A]" />
-                <input
-                  type="text"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Rechercher une émotion, un mot..."
-                  className="w-full bg-transparent text-[16px] text-[#0A0A0A] placeholder:text-[#6B5F66] focus:outline-none sm:text-[13.5px] dark:text-white"
-                />
-              </div>
-
-              <div className="flex min-h-[48px] items-center justify-between gap-2 md:gap-3">
-                <div className="no-scrollbar touch-scroll-x flex min-h-[46px] flex-1 snap-x items-center gap-2 overflow-x-auto py-1">
+            <div
+              ref={feedTopRef}
+              className="sticky top-[54px] z-30 mx-auto max-w-[1260px] scroll-mt-20 border-b border-[#F2E3EB]/70 bg-[#FFF9FB]/92 px-3 py-1.5 backdrop-blur-md md:static md:border-b-0 md:bg-transparent md:px-6 md:py-0 md:backdrop-blur-none dark:border-white/10 dark:bg-[#0B090D]/92 md:dark:bg-transparent"
+            >
+              <div className="flex min-h-[40px] items-center justify-between gap-2 md:min-h-[48px] md:gap-3">
+                <div className="no-scrollbar touch-scroll-x flex min-h-[38px] flex-1 snap-x items-center gap-1.5 overflow-x-auto py-0.5 md:min-h-[46px] md:gap-2 md:py-1">
                   {CATEGORIES.map((cat) => {
                     const active = selectedCategory === cat.id;
                     return (
@@ -2163,7 +2155,7 @@ export default function App() {
                             learnTaste('rubriqueClick', undefined, tasteCat);
                           }
                         }}
-                        className={`inline-flex h-[38px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-[13px] font-bold transition-all active:scale-95 ${
+                        className={`inline-flex h-[34px] shrink-0 snap-start items-center gap-1.5 whitespace-nowrap rounded-full px-3.5 text-[12.5px] font-bold transition-all active:scale-95 md:h-[38px] md:px-4 md:text-[13px] ${
                           active
                             ? 'bg-[#0A0A0A] text-white shadow-sm dark:bg-[#FF2E7A] dark:text-white'
                             : 'border border-[#EFE0E8] bg-white text-[#3F373B] hover:border-[#FF6B9D] hover:text-[#0A0A0A] dark:border-white/10 dark:bg-[#17121C] dark:text-zinc-300 dark:hover:text-white'
@@ -2178,26 +2170,26 @@ export default function App() {
               </div>
             </div>
 
-            <div className="mx-auto mt-5 grid max-w-[1260px] grid-cols-1 gap-6 px-4 md:px-6 lg:grid-cols-[1fr_336px]">
+            <div className="mx-auto mt-2.5 grid max-w-[1260px] grid-cols-1 gap-4 px-3 md:mt-5 md:gap-6 md:px-6 lg:grid-cols-[1fr_336px]">
               <div className="min-w-0">
                 {/* Quiet read-only detected region & language banner */}
                 <div
                   dir={activeLang === 'AR' ? 'rtl' : 'ltr'}
-                  className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[16px] border border-[#F3E4EC] bg-white px-4 py-2.5 text-[12.5px] shadow-pink-soft dark:border-white/10 dark:bg-[#141018]"
+                  className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F3E4EC] bg-white px-3 py-1.5 text-[11.5px] shadow-pink-soft md:mb-4 md:rounded-[16px] md:px-4 md:py-2.5 md:text-[12.5px] dark:border-white/10 dark:bg-[#141018]"
                 >
-                  <span className="inline-flex items-center gap-2 font-semibold text-[#0A0A0A] dark:text-white">
-                    <span aria-hidden="true" className="text-[16px]">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0A0A0A] md:gap-2 dark:text-white">
+                    <span aria-hidden="true" className="text-[14px] md:text-[16px]">
                       {LANGUAGE_META[activeLang].flag}
                     </span>
                     <span>{LANGUAGE_META[activeLang].name}</span>
                     {detectedCountryLabel && (
                       <span className="inline-flex items-center gap-1 font-normal text-[#6B5F66] dark:text-zinc-400">
-                        <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                        <MapPin className="h-3 w-3 text-[#FF2E7A] md:h-3.5 md:w-3.5" />
                         {detectedCountryLabel}
                       </span>
                     )}
                   </span>
-                  <span className="text-[12px] font-medium text-[#6B5F66] dark:text-zinc-400">
+                  <span className="hidden text-[12px] font-medium text-[#6B5F66] sm:inline dark:text-zinc-400">
                     {getAutoFeedHint(activeLang)}
                   </span>
                 </div>

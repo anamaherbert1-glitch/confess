@@ -25,14 +25,14 @@ export const BrandLogo: React.FC<{ onClick: () => void }> = ({ onClick }) => (
     onClick={onClick}
     className="flex shrink-0 items-center gap-2 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FF2E7A] rounded-xl"
   >
-    <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[12px_12px_12px_3px] bg-[#0A0A0A] text-[11px] font-black tracking-[1px] text-[#FFF9FB] shadow-sm dark:bg-white dark:text-[#0A0A0A]">
+    <span className="flex h-[30px] w-[30px] items-center justify-center rounded-[10px_10px_10px_3px] bg-[#0A0A0A] text-[10px] font-black tracking-[1px] text-[#FFF9FB] shadow-sm md:h-[34px] md:w-[34px] md:rounded-[12px_12px_12px_3px] md:text-[11px] dark:bg-white dark:text-[#0A0A0A]">
       ●●
     </span>
     <span className="flex flex-col leading-none">
-      <span className="font-display text-[24px] font-extrabold tracking-[-0.04em] text-[#0A0A0A] dark:text-white whitespace-nowrap">
+      <span className="font-display text-[21px] font-extrabold tracking-[-0.04em] text-[#0A0A0A] md:text-[24px] dark:text-white whitespace-nowrap">
         confess<span className="text-[#FF2E7A]">.</span>
       </span>
-      <span className="-mt-0.5 text-[10px] font-medium text-[#6B5F66] dark:text-zinc-400 whitespace-nowrap">
+      <span className="-mt-0.5 hidden text-[10px] font-medium text-[#6B5F66] sm:block dark:text-zinc-400 whitespace-nowrap">
         histoires anonymes
       </span>
     </span>
@@ -77,7 +77,7 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
 
-      <div className="mx-auto flex h-[58px] max-w-[1260px] items-center justify-between gap-2.5 px-3.5 md:h-[68px] md:gap-3 md:px-6">
+      <div className="mx-auto flex h-[54px] max-w-[1260px] items-center justify-between gap-2 px-3 md:h-[68px] md:gap-3 md:px-6">
         <BrandLogo onClick={() => onNavigate('/')} />
 
         {/* Desktop center nav */}

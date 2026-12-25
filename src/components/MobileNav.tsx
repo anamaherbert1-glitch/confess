@@ -42,15 +42,15 @@ export const MobileNav: React.FC<MobileNavProps> = ({ route, onNavigate, onOpenC
   return (
     <nav
       aria-label="Navigation mobile"
-      className="pb-safe fixed bottom-0 left-0 right-0 z-40 border-t border-[#F0DFE8] bg-white/95 backdrop-blur-md md:hidden dark:border-white/10 dark:bg-[#100C14]/95"
+      className="pb-safe fixed bottom-0 left-0 right-0 z-40 border-t border-[#F0DFE8]/90 bg-white/92 backdrop-blur-xl md:hidden dark:border-white/10 dark:bg-[#0E0A12]/92"
     >
-      <div className="grid h-[64px] grid-cols-5 items-center px-1">
+      <div className="grid h-[60px] grid-cols-5 items-center px-1">
         {items.map((item) => (
           <button
             key={item.path}
             type="button"
             onClick={() => onNavigate(item.path)}
-            className={`relative flex min-h-[48px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] font-bold transition-all active:scale-95 ${
+            className={`relative flex min-h-[46px] flex-col items-center justify-center gap-0.5 rounded-xl text-[10.5px] font-bold transition-all active:scale-90 ${
               item.active ? 'text-[#FF2E7A]' : 'text-[#6C6067] dark:text-zinc-400'
             }`}
           >

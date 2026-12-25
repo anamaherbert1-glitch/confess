@@ -49,10 +49,10 @@ export const Hero: React.FC<HeroProps> = ({
     : featuredStory.text.trim().slice(0, 110);
 
   return (
-    <section className="mx-auto max-w-[1260px] px-3.5 pt-4 pb-4 sm:px-4 md:px-6 md:pt-8 md:pb-7">
+    <section className="mx-auto max-w-[1260px] px-3 pt-2.5 pb-1.5 sm:px-4 md:px-6 md:pt-8 md:pb-7">
       <div className="grid grid-cols-1 items-center gap-5 lg:grid-cols-12 lg:gap-8">
-        {/* Left Hero Copy */}
-        <div className="lg:col-span-7">
+        {/* Left Hero Copy (Desktop only — mobile goes straight into the app feed) */}
+        <div className="hidden lg:col-span-7 lg:block">
           <h1
             className="font-display text-[31px] font-extrabold leading-[1.08] tracking-[-0.03em] text-[#0A0A0A] sm:text-[46px] lg:text-[52px] dark:text-white"
             style={{ textWrap: 'balance' }}
@@ -143,18 +143,18 @@ export const Hero: React.FC<HeroProps> = ({
           </div>
         </div>
 
-        {/* Right Live Black Audio Card */}
+        {/* Right Live Black Audio Card (compact app-style banner on mobile) */}
         <div className="lg:col-span-5">
-          <div className="relative overflow-hidden rounded-[22px] bg-[#0B0A0D] p-4 text-white shadow-[0_24px_55px_-20px_rgba(255,46,122,0.34)] ring-1 ring-white/10 sm:p-6">
+          <div className="relative overflow-hidden rounded-[18px] bg-[#0B0A0D] p-3.5 text-white shadow-[0_16px_38px_-18px_rgba(255,46,122,0.34)] ring-1 ring-white/10 sm:rounded-[22px] sm:p-6 sm:shadow-[0_24px_55px_-20px_rgba(255,46,122,0.34)]">
             {/* Subtle rose glow */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -right-12 -top-12 h-40 w-40 rounded-full bg-[#FF2E7A]/25 blur-3xl"
+              className="pointer-events-none absolute -right-12 -top-12 h-36 w-36 rounded-full bg-[#FF2E7A]/25 blur-3xl sm:h-40 sm:w-40"
             />
 
             <div className="relative flex items-center justify-between gap-2">
-              <div className="inline-flex items-center gap-2 rounded-full bg-[#FF2E7A]/20 px-3 py-1 text-[11px] font-bold tracking-wide text-[#FF6B9D] ring-1 ring-[#FF2E7A]/35">
-                <span className="h-2 w-2 animate-pulse rounded-full bg-[#FF2E7A]" />
+              <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FF2E7A]/20 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#FF6B9D] ring-1 ring-[#FF2E7A]/35 sm:gap-2 sm:px-3 sm:py-1 sm:text-[11px]">
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF2E7A] sm:h-2 sm:w-2" />
                 {listeningCount > 1 ? (
                   <>
                     <span>EN DIRECT •</span>
@@ -168,22 +168,22 @@ export const Hero: React.FC<HeroProps> = ({
               <span className="text-[11px] font-semibold text-zinc-400">{featuredStory.lang}</span>
             </div>
 
-            <blockquote className="relative mt-3.5 line-clamp-3 font-display text-[18.5px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:mt-4 sm:text-[22px]">
+            <blockquote className="relative mt-2.5 line-clamp-2 font-display text-[15.5px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:mt-4 sm:line-clamp-3 sm:text-[22px]">
               &ldquo;{featuredQuote}&rdquo;
             </blockquote>
 
             {/* Embedded dark waveform player */}
-            <div className="relative mt-5 flex items-center gap-3 rounded-[16px] bg-white/[0.06] px-3 py-2.5 ring-1 ring-white/10">
+            <div className="relative mt-3 flex items-center gap-2.5 rounded-[14px] bg-white/[0.06] px-2.5 py-2 ring-1 ring-white/10 sm:mt-5 sm:gap-3 sm:rounded-[16px] sm:px-3 sm:py-2.5">
               <button
                 type="button"
                 onClick={onToggleFeaturedPlay}
                 aria-label={isFeaturedPlaying ? 'Mettre en pause' : 'Écouter'}
-                className="bg-pink-gradient flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white shadow-pink-btn transition-transform hover:scale-105 active:scale-95"
+                className="bg-pink-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-pink-btn transition-transform hover:scale-105 active:scale-95 sm:h-11 sm:w-11"
               >
                 {isFeaturedPlaying ? (
-                  <Pause className="h-4.5 w-4.5 fill-current" />
+                  <Pause className="h-4 w-4 fill-current sm:h-4.5 sm:w-4.5" />
                 ) : (
-                  <Play className="ml-0.5 h-4.5 w-4.5 fill-current" />
+                  <Play className="ml-0.5 h-4 w-4 fill-current sm:h-4.5 sm:w-4.5" />
                 )}
               </button>
 
@@ -194,12 +194,12 @@ export const Hero: React.FC<HeroProps> = ({
                   isPlaying={isFeaturedPlaying}
                   onSeek={onSeekFeatured}
                   variant="dark"
-                  height={28}
+                  height={24}
                   maxBars={36}
                 />
               </div>
 
-              <div className="flex shrink-0 flex-col items-end text-[11.5px] font-semibold tabular-nums text-zinc-300">
+              <div className="flex shrink-0 flex-col items-end text-[11px] font-semibold tabular-nums text-zinc-300 sm:text-[11.5px]">
                 <span>
                   {isFeaturedPlaying ? formatDuration(featuredElapsed) : formatDuration(duration)}
                 </span>
@@ -211,9 +211,9 @@ export const Hero: React.FC<HeroProps> = ({
             </div>
 
             {/* Footer */}
-            <div className="relative mt-5 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <div className="flex -space-x-2">
+            <div className="relative mt-3 flex items-center justify-between gap-2 sm:mt-5 sm:flex-wrap sm:gap-3">
+              <div className="flex min-w-0 items-center gap-2 sm:gap-2.5">
+                <div className="hidden -space-x-2 sm:flex">
                   {HERO_AVATARS.slice(0, 4).map((av, i) => (
                     <span
                       key={i}
@@ -224,7 +224,7 @@ export const Hero: React.FC<HeroProps> = ({
                     </span>
                   ))}
                 </div>
-                <span className="text-[12px] text-zinc-300">
+                <span className="truncate text-[11.5px] text-zinc-300 sm:text-[12px]">
                   {featuredStory.author} • {featuredStory.createdAtLabel} • {featuredCategoryLabel}
                 </span>
               </div>
@@ -232,7 +232,7 @@ export const Hero: React.FC<HeroProps> = ({
               <button
                 type="button"
                 onClick={onMeTooFeatured}
-                className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-[12px] font-bold transition-all active:scale-95 ${
+                className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] font-bold transition-all active:scale-95 sm:px-3.5 sm:py-1.5 sm:text-[12px] ${
                   isFeaturedMeToo
                     ? 'bg-pink-gradient text-white shadow-pink-btn'
                     : 'bg-[#FF2E7A]/20 text-[#FF8BB4] ring-1 ring-[#FF2E7A]/40 hover:bg-[#FF2E7A]/30'
