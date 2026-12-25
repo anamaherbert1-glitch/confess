@@ -55,7 +55,7 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   maxAudioDurationSec: 180,
   maxTextLength: 5000,
   adFeedFrequency: 5,
-  adsEnabled: false,
+  adsEnabled: true,
   adsensePubId: 'ca-pub-4287025061262732',
   adsenseSlotFeed: '',
   adsenseSlotSidebar: '',

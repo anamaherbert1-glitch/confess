@@ -2286,6 +2286,19 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 </label>
               </div>
 
+              {!config.adsEnabled ? (
+                <div className="mt-4 rounded-[14px] border border-amber-200 bg-amber-50 px-4 py-3 text-[12.5px] text-amber-900">
+                  <strong>Les publicités sont actuellement désactivées.</strong> Coche <em>Pubs activées</em> puis clique sur <strong>Enregistrer la config AdSense</strong> ci-dessous pour activer les blocs manuels dans le site.
+                </div>
+              ) : (
+                <div className="mt-4 rounded-[14px] border border-emerald-200 bg-emerald-50 px-4 py-3 text-[12.5px] text-emerald-900">
+                  <strong>AdSense actif ({config.adsensePubId || 'ca-pub manquant'}).</strong>{' '}
+                  {config.adsenseSlotFeed.trim() || config.adsenseSlotSidebar.trim()
+                    ? 'Les blocs manuels configurés (adSlot) et les annonces automatiques peuvent s’afficher.'
+                    : 'Aucun adSlot manuel renseigné : Google diffusera automatiquement ses Annonces automatiques (Auto Ads). Pour ajouter des bannières fixes dans le feed ou la sidebar, crée un bloc dans AdSense et colle son adSlot ici.'}
+                </div>
+              )}
+
               <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <label className="block text-[12.5px] font-bold">
                   ID éditeur (ca-pub)
