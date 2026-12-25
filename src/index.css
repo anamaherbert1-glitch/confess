@@ -146,12 +146,22 @@
   animation: tickerSlide 0.35s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes waPopupSlideIn {
+  from { opacity: 0; transform: translateY(20px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.animate-wa-popup-in {
+  animation: waPopupSlideIn 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pop,
   .animate-wave-bar,
   .animate-toast-in,
   .animate-fade-up,
   .animate-ticker-in,
+  .animate-wa-popup-in,
   .animate-pulse,
   .animate-ping {
     animation: none !important;

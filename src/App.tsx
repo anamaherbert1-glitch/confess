@@ -117,6 +117,13 @@ import {
   UserTaste,
 } from './utils/userTaste';
 
+import {
+  canShowWhatsAppPopup,
+  markWhatsAppPopupDismissed,
+  markWhatsAppPopupJoined,
+  WHATSAPP_POPUP_DELAY_MS,
+} from './utils/whatsappPopup';
+
 // Lazy-loaded heavy modules & modals not needed on first paint
 const AdminPage = lazy(() =>
   import('./components/AdminPage').then((m) => ({ default: m.AdminPage }))
@@ -135,6 +142,9 @@ const OnboardingModal = lazy(() =>
 );
 const ShareCardModal = lazy(() =>
   import('./components/ShareCardModal').then((m) => ({ default: m.ShareCardModal }))
+);
+const WhatsAppChannelPopup = lazy(() =>
+  import('./components/WhatsAppChannelPopup').then((m) => ({ default: m.WhatsAppChannelPopup }))
 );
 const CommunityPage = lazy(() =>
   import('./components/SecondaryPages').then((m) => ({ default: m.CommunityPage }))
@@ -345,6 +355,10 @@ export default function App() {
   const [cookieBannerOpen, setCookieBannerOpen] = useState<boolean>(
     () => getCookieConsent() === null
   );
+  // WhatsApp channel popup (never on arrival; 25s, story read to bottom, or "Moi aussi")
+  const [waPopupEligible, setWaPopupEligible] = useState(false);
+  const [waPopupOpen, setWaPopupOpen] = useState(false);
+  const waDismissedThisSessionRef = useRef(false);
   const [missingStoryId, setMissingStoryId] = useState<string | null>(null);
 
   // Infinite scroll visible count (for sample fallback mode)
@@ -541,6 +555,56 @@ export default function App() {
     route.page !== 'not-found' &&
     !isLegalPage(route.page) &&
     !userTaste.onboardingCompleted;
+
+  const waPopupBlocked =
+    route.page === 'admin' ||
+    route.page === 'not-found' ||
+    isOnboardingActive ||
+    returnPromptOpen ||
+    confessOpen ||
+    isAudioPlaying ||
+    Boolean(shareStory) ||
+    cookieBannerOpen;
+
+  const triggerWhatsAppPopup = useCallback(() => {
+    if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) return;
+    setWaPopupEligible(true);
+  }, []);
+
+  // Trigger 1: 25 seconds spent on the site
+  useEffect(() => {
+    if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) return;
+    const timer = window.setTimeout(() => {
+      setWaPopupEligible(true);
+    }, WHATSAPP_POPUP_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Show/hide cleanly respecting onboarding, composer, vocal playback, and other overlays
+  useEffect(() => {
+    if (!waPopupEligible) return;
+    if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) {
+      setWaPopupOpen(false);
+      return;
+    }
+    if (waPopupBlocked) {
+      setWaPopupOpen(false);
+      return;
+    }
+    setWaPopupOpen(true);
+  }, [waPopupEligible, waPopupBlocked]);
+
+  const handleDismissWhatsAppPopup = useCallback(() => {
+    markWhatsAppPopupDismissed();
+    waDismissedThisSessionRef.current = true;
+    setWaPopupOpen(false);
+  }, []);
+
+  const handleJoinWhatsAppPopup = useCallback(() => {
+    markWhatsAppPopupJoined();
+    waDismissedThisSessionRef.current = true;
+    setWaPopupOpen(false);
+  }, []);
 
   const currentPageLabel = useMemo(() => {
     if (route.page === 'home') return 'feed';
@@ -1382,6 +1446,7 @@ export default function App() {
             category: target.category,
           });
         }
+        triggerWhatsAppPopup();
         pushToast(`${newCount} personnes ont dit « Moi aussi »`, 'Tu viens de te sentir moins seul·e', 'pink');
       }
 
@@ -1406,7 +1471,7 @@ export default function App() {
         );
       }
     },
-    [stories, profile.meTooIds, ensureSignedIn, pushToast]
+    [stories, profile.meTooIds, ensureSignedIn, pushToast, triggerWhatsAppPopup]
   );
 
   const handleLoadComments = useCallback(
@@ -2352,6 +2417,7 @@ export default function App() {
                     authUser.emailVerified
                 )}
                 onDeleteComment={(sId, cId) => void handleDeleteComment(sId, cId)}
+                onStoryReadToEnd={triggerWhatsAppPopup}
                 onBack={() => navigate('/')}
                 handlers={commonHandlers}
               />
@@ -2531,6 +2597,16 @@ export default function App() {
             />
           </Suspense>
         )}
+
+      {waPopupOpen && !waPopupBlocked && (
+        <Suspense fallback={null}>
+          <WhatsAppChannelPopup
+            isOpen
+            onJoin={handleJoinWhatsAppPopup}
+            onDismiss={handleDismissWhatsAppPopup}
+          />
+        </Suspense>
+      )}
 
       <div
         aria-live="polite"

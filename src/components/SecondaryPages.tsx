@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
@@ -595,12 +595,50 @@ export const StoryDetailPage: React.FC<{
   currentUid?: string | null;
   isAdmin?: boolean;
   onDeleteComment?: (storyId: string, commentId: string) => void;
+  onStoryReadToEnd?: (storyId: string) => void;
   onBack: () => void;
   handlers: CommonStoryHandlers;
-}> = ({ story, related, currentUid, isAdmin = false, onDeleteComment, onBack, handlers }) => {
+}> = ({
+  story,
+  related,
+  currentUid,
+  isAdmin = false,
+  onDeleteComment,
+  onStoryReadToEnd,
+  onBack,
+  handlers,
+}) => {
   const [liveComments, setLiveComments] = useState<StoryComment[]>(story?.comments || []);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentInput, setCommentInput] = useState('');
+  const storyEndRef = useRef<HTMLDivElement | null>(null);
+  const firedEndForRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!story?.id || !onStoryReadToEnd) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const node = storyEndRef.current;
+    if (!node) return;
+    let ready = false;
+    const readyTimer = window.setTimeout(() => {
+      ready = true;
+    }, 1500);
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!ready) return;
+        if (entries.some((entry) => entry.isIntersecting) && firedEndForRef.current !== story.id) {
+          firedEndForRef.current = story.id;
+          onStoryReadToEnd(story.id);
+        }
+      },
+      { threshold: 0.5 }
+    );
+    observer.observe(node);
+    return () => {
+      window.clearTimeout(readyTimer);
+      observer.disconnect();
+    };
+  }, [story?.id, onStoryReadToEnd]);
 
   // Keep synced with local sample comments or real-time Firestore subscription
   useEffect(() => {
@@ -801,6 +839,7 @@ export const StoryDetailPage: React.FC<{
             onOpenDetail={handlers.onOpenDetail}
             onMarkRead={handlers.onMarkRead}
           />
+          <div ref={storyEndRef} aria-hidden="true" className="h-px w-full" />
 
           {related.length > 0 && (
             <section>
