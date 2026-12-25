@@ -1290,16 +1290,26 @@ async function startServer() {
   });
 
   // Cached server-side RSS 2.0 feed at /rss.xml (50 latest published Actus articles ONLY)
-  app.get('/rss.xml', async (req, res) => {
-    const result = await getCachedRssResponse({
-      method: req.method,
-      ifNoneMatch: req.get('if-none-match'),
-    });
-    res.status(result.status);
-    for (const [key, value] of Object.entries(result.headers)) {
-      res.set(key, value);
+  app.get(['/rss.xml', '/rss.xml/'], async (req, res) => {
+    try {
+      const result = await getCachedRssResponse({
+        method: req.method,
+        ifNoneMatch: req.get('if-none-match'),
+      });
+      res.status(result.status);
+      for (const [key, value] of Object.entries(result.headers)) {
+        res.set(key, value);
+      }
+      res.end(result.body);
+    } catch {
+      res
+        .status(503)
+        .set('Content-Type', 'application/xml; charset=utf-8')
+        .set('Cache-Control', 'no-store')
+        .end(
+          '<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>confess. — Actus</title><link>https://www.confess.website/actus</link><description>Flux temporairement indisponible.</description></channel></rss>'
+        );
     }
-    res.end(result.body);
   });
 
   if (!isProd) {
