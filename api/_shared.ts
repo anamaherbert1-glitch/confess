@@ -612,6 +612,112 @@ export async function fetchPublicStoriesForSeo(): Promise<DynamicStorySeo[]> {
   return result.items;
 }
 
+export interface SitemapStoryItem {
+  id: string;
+  lang: string;
+  category: string;
+  lastmodIso: string;
+}
+
+export interface FetchSitemapStoriesResult {
+  ok: boolean;
+  items: SitemapStoryItem[];
+}
+
+/**
+ * Lightweight query for /sitemap.xml only: projects 6 tiny fields (omits full text/title/author)
+ * and avoids orderBy filtering out any document missing createdAt.
+ */
+export async function fetchStoriesForSitemapWithStatus(): Promise<FetchSitemapStoriesResult> {
+  const pageSize = 500;
+  const maxDocs = 5000;
+  const byId = new Map<string, SitemapStoryItem>();
+
+  try {
+    for (let offset = 0; offset < maxDocs; offset += pageSize) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 5000);
+      const res = await fetch(`${FIRESTORE_BASE}:runQuery`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          structuredQuery: {
+            from: [{ collectionId: 'stories' }],
+            select: {
+              fields: [
+                { fieldPath: 'isHidden' },
+                { fieldPath: 'lang' },
+                { fieldPath: 'category' },
+                { fieldPath: 'createdAt' },
+                { fieldPath: 'createdAtMs' },
+                { fieldPath: 'updatedAt' },
+              ],
+            },
+            where: {
+              fieldFilter: {
+                field: { fieldPath: 'isHidden' },
+                op: 'EQUAL',
+                value: { booleanValue: false },
+              },
+            },
+            offset,
+            limit: pageSize,
+          },
+        }),
+      }).finally(() => clearTimeout(timer));
+
+      if (!res.ok) {
+        return { ok: offset > 0, items: Array.from(byId.values()) };
+      }
+
+      const rows = (await res.json()) as Array<{
+        document?: { name: string; fields?: FirestoreFields };
+      }>;
+
+      let fetchedCount = 0;
+      for (const row of rows) {
+        if (!row.document?.name || !row.document.fields) continue;
+        fetchedCount += 1;
+        const fields = row.document.fields;
+        if (fields.isHidden?.booleanValue === true) continue;
+        const parts = row.document.name.split('/');
+        const id = parts[parts.length - 1];
+        if (!id || byId.has(id)) continue;
+
+        const createdMsRaw = fields.createdAtMs?.integerValue;
+        let createdAtIso = '';
+        if (fields.createdAt?.timestampValue) {
+          createdAtIso = toIsoTimestamp(fields.createdAt.timestampValue);
+        } else if (createdMsRaw && Number.isFinite(Number(createdMsRaw))) {
+          createdAtIso = new Date(Number(createdMsRaw)).toISOString();
+        }
+        const updatedAtIso = toIsoTimestamp(fields.updatedAt?.timestampValue);
+        const lastmodIso = updatedAtIso || createdAtIso;
+
+        byId.set(id, {
+          id,
+          lang: (readStringField(fields, 'lang') || 'FR').toLowerCase(),
+          category: (readStringField(fields, 'category') || 'secrets').toLowerCase(),
+          lastmodIso,
+        });
+      }
+
+      if (fetchedCount < pageSize) break;
+    }
+
+    const items = Array.from(byId.values()).sort((a, b) =>
+      b.lastmodIso.localeCompare(a.lastmodIso)
+    );
+    return { ok: true, items };
+  } catch {
+    const items = Array.from(byId.values()).sort((a, b) =>
+      b.lastmodIso.localeCompare(a.lastmodIso)
+    );
+    return { ok: byId.size > 0, items };
+  }
+}
+
 export async function fetchSingleStoryForSeo(storyId: string): Promise<DynamicStorySeo | null> {
   if (!/^[a-zA-Z0-9_-]{1,128}$/.test(storyId)) return null;
   try {

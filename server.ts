@@ -12,6 +12,10 @@ import {
   handleHeroAudioDelete,
   handleHeroAudioUpload,
 } from './api/_heroAudio';
+import {
+  getCachedSitemapResponse,
+  handleSitemapRefresh,
+} from './api/_sitemap';
 
 dotenv.config();
 
@@ -1038,6 +1042,13 @@ async function startServer() {
     res.status(result.status).json(result.body);
   });
 
+  // Event-driven sitemap cache invalidation/regeneration (publish, hide, restore, delete)
+  app.post('/api/sitemap-refresh', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const result = await handleSitemapRefresh(req.get('authorization'));
+    res.status(result.status).json(result.body);
+  });
+
   // Privacy-first approximate GeoIP endpoint mirroring Vercel /api/geo
   app.get('/api/geo', (req, res) => {
     const rawCountry = String(
@@ -1091,6 +1102,8 @@ async function startServer() {
 
   // Dynamic /robots.txt linking canonical sitemap URL
   app.get('/robots.txt', (_req, res) => {
+    res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
+    res.set('X-Content-Type-Options', 'nosniff');
     res
       .type('text/plain; charset=utf-8')
       .send('User-agent: *\nAllow: /\n\nSitemap: https://www.confess.website/sitemap.xml\n');
@@ -1130,51 +1143,18 @@ async function startServer() {
     res.type('image/svg+xml; charset=utf-8').send(svg);
   });
 
-  // Dynamic /sitemap.xml generated from real public Firestore stories + multilingual routes
-  app.get('/sitemap.xml', async (_req, res) => {
-    const baseUrl = 'https://www.confess.website';
-    const coreRoutes = [
-      { path: '/', freq: 'hourly', priority: '1.0' },
-      { path: '/tendances', freq: 'daily', priority: '0.9' },
-      { path: '/vocal', freq: 'daily', priority: '0.9' },
-      { path: '/communaute', freq: 'daily', priority: '0.7' },
-      { path: '/confidentialite', freq: 'monthly', priority: '0.5' },
-      { path: '/conditions', freq: 'monthly', priority: '0.5' },
-      { path: '/regles', freq: 'monthly', priority: '0.5' },
-      { path: '/a-propos', freq: 'monthly', priority: '0.6' },
-      { path: '/contact', freq: 'monthly', priority: '0.5' },
-    ];
-
-    const langAndCatRoutes: Array<{ path: string; freq: string; priority: string }> = [];
-    for (const slug of LANG_SLUGS) {
-      const lang = slug.toUpperCase() as LangCode;
-      langAndCatRoutes.push({ path: `/${slug}`, freq: 'hourly', priority: '0.9' });
-      for (const catSlug of Object.values(CATEGORY_SLUGS_BY_LANG[lang])) {
-        langAndCatRoutes.push({
-          path: `/${slug}/${catSlug}`,
-          freq: 'daily',
-          priority: '0.8',
-        });
-      }
+  // Cached server-side /sitemap.xml regenerated on publish/hide/delete via /api/sitemap-refresh
+  app.get('/sitemap.xml', async (req, res) => {
+    const result = await getCachedSitemapResponse({
+      method: req.method,
+      ifNoneMatch: req.get('if-none-match'),
+      ifModifiedSince: req.get('if-modified-since'),
+    });
+    res.status(result.status);
+    for (const [key, value] of Object.entries(result.headers)) {
+      res.set(key, value);
     }
-
-    const stories = await fetchPublicStoriesForSeo();
-    const urls = [
-      ...[...coreRoutes, ...langAndCatRoutes].map(
-        (r) =>
-          `<url><loc>${escapeXml(baseUrl + r.path)}</loc><changefreq>${r.freq}</changefreq><priority>${r.priority}</priority></url>`
-      ),
-      ...stories.map((s) => {
-        const storyPath = buildStoryPath(s.id);
-        const lastmod = s.createdAtIso ? `<lastmod>${escapeXml(s.createdAtIso.slice(0, 10))}</lastmod>` : '';
-        return `<url><loc>${escapeXml(baseUrl + storyPath)}</loc>${lastmod}<changefreq>weekly</changefreq><priority>0.7</priority></url>`;
-      }),
-    ];
-
-    const xml = `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.join('')}</urlset>`;
-    res.set('Cache-Control', 'public, max-age=60');
-    res.header('Content-Type', 'application/xml; charset=utf-8');
-    res.send(xml);
+    res.end(result.body);
   });
 
   if (!isProd) {

@@ -375,6 +375,26 @@ export async function deleteHeroAudioDirect(): Promise<{
   };
 }
 
+/**
+ * Notifies the server to regenerate the cached sitemap.xml after a story is
+ * published, hidden, restored, or deleted. Never throws or blocks user actions.
+ */
+async function notifySitemapChanged(): Promise<void> {
+  try {
+    const user = auth.currentUser;
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    await fetch('/api/sitemap-refresh', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${idToken}`,
+      },
+    });
+  } catch {
+    // Non-blocking best-effort cache refresh
+  }
+}
+
 export async function fetchStoriesPage(opts: {
   pageSize?: number;
   cursor?: QueryDocumentSnapshot<DocumentData> | null;
@@ -539,6 +559,7 @@ export async function createStoryInFirestore(params: {
 
   try {
     await setDoc(doc(db, STORIES_COLLECTION, params.id), payload);
+    void notifySitemapChanged();
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -756,6 +777,9 @@ export async function reportStoryInFirestore(
 
   try {
     await batch.commit();
+    if (willHide) {
+      void notifySitemapChanged();
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${STORIES_COLLECTION}/${storyId}`);
   }
@@ -890,6 +914,7 @@ export async function adminSetStoryHidden(storyId: string, isHidden: boolean): P
       updatedAt: serverTimestamp(),
       ...(adminEmail ? { moderatedBy: adminEmail } : {}),
     });
+    void notifySitemapChanged();
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `${STORIES_COLLECTION}/${storyId}`);
   }
@@ -898,6 +923,7 @@ export async function adminSetStoryHidden(storyId: string, isHidden: boolean): P
 export async function adminDeleteStory(storyId: string, audioUrl?: string): Promise<void> {
   try {
     await deleteDoc(doc(db, STORIES_COLLECTION, storyId));
+    void notifySitemapChanged();
     if (audioUrl && audioUrl.includes('firebasestorage.googleapis.com')) {
       try {
         const audioRef = ref(storage, audioUrl);
