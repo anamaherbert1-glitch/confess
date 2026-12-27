@@ -15,28 +15,60 @@
   ],
   "rewrites": [
     {
+      "source": "/api/classify",
+      "destination": "/api/content?action=classify"
+    },
+    {
+      "source": "/api/transcribe",
+      "destination": "/api/content?action=transcribe"
+    },
+    {
+      "source": "/api/actus-image",
+      "destination": "/api/admin?action=actus-image"
+    },
+    {
+      "source": "/api/hero-audio",
+      "destination": "/api/admin?action=hero-audio"
+    },
+    {
+      "source": "/api/sitemap-refresh",
+      "destination": "/api/admin?action=sitemap-refresh"
+    },
+    {
+      "source": "/api/geo",
+      "destination": "/api/misc?action=geo"
+    },
+    {
+      "source": "/api/site-config",
+      "destination": "/api/misc?action=site-config"
+    },
+    {
+      "source": "/api/health",
+      "destination": "/api/misc?action=health"
+    },
+    {
       "source": "/sitemap.xml",
-      "destination": "/api/sitemap"
+      "destination": "/api/seo?action=sitemap"
     },
     {
       "source": "/sitemap.xml/",
-      "destination": "/api/sitemap"
+      "destination": "/api/seo?action=sitemap"
     },
     {
       "source": "/rss.xml",
-      "destination": "/api/rss"
+      "destination": "/api/seo?action=rss"
     },
     {
       "source": "/rss.xml/",
-      "destination": "/api/rss"
+      "destination": "/api/seo?action=rss"
     },
     {
       "source": "/robots.txt",
-      "destination": "/api/robots"
+      "destination": "/api/seo?action=robots"
     },
     {
       "source": "/ads.txt",
-      "destination": "/api/ads"
+      "destination": "/api/seo?action=ads"
     },
     {
       "source": "/",
@@ -104,7 +136,7 @@
     },
     {
       "source": "/((?!api/|assets/|src/assets/|.*\\..*).*)",
-      "destination": "/api/not-found"
+      "destination": "/api/seo?action=not-found"
     }
   ]
 }

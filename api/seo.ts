@@ -8,6 +8,7 @@ import {
   CATEGORY_LABELS,
   CATEGORY_SLUGS_BY_LANG,
   escapeHtml,
+  fetchAdsTxtFromConfig,
   fetchPublishedActusWithStatus,
   fetchPublicStoriesForSeo,
   fetchSingleActuForSeo,
@@ -21,6 +22,8 @@ import {
   slugToLang,
   STATIC_ROUTE_SEO,
 } from './_shared.js';
+import { getCachedRssResponse } from './_rss.js';
+import { getCachedSitemapResponse } from './_sitemap.js';
 import type {
   DynamicActuSeo,
   DynamicStorySeo,
@@ -235,15 +238,122 @@ function sendHtml(res: VercelRes, status: number, cacheControl: string, html: st
   res.end(html);
 }
 
-export default async function handler(req: VercelReq, res: VercelRes): Promise<void> {
+const ROBOTS_BODY = `User-agent: *\nAllow: /\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`;
+
+function loadNotFoundTemplate(): string {
+  const candidates = [
+    path.resolve(process.cwd(), 'dist', '404.html'),
+    path.resolve(process.cwd(), 'public', '404.html'),
+  ];
+  for (const file of candidates) {
+    try {
+      if (fs.existsSync(file)) {
+        return fs.readFileSync(file, 'utf-8');
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return `<!doctype html><html lang="fr"><head><meta charset="UTF-8" /><meta name="viewport" content="width=device-width,initial-scale=1.0" /><meta name="robots" content="noindex,nofollow" /><title>404 — Page introuvable | confess.</title></head><body style="margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b090d;color:#f8f5f7;font-family:system-ui,sans-serif;text-align:center;padding:24px"><main><h1>404 — Page introuvable</h1><p>Type d'erreur : HTTP 404</p><p id="err-path">Chemin : /</p><a href="/" style="color:#ff2e7a">Retour à l'accueil</a></main></body></html>`;
+}
+
+export default async function handler(
+  req: VercelReq & { method?: string },
+  res: VercelRes
+): Promise<void> {
   const baseUrl = CANONICAL_SITE_URL;
+  const reqPathOnly = (req.url || '/').split('?')[0].replace(/\/+$/, '') || '/';
+  const rawAction = Array.isArray(req.query?.action) ? req.query?.action[0] : req.query?.action;
+  const action = (rawAction || '').trim().toLowerCase();
+  const method = (req.method || 'GET').toUpperCase();
+
+  // Consolidated SEO resource endpoints (sitemap.xml, rss.xml, robots.txt, ads.txt, 404)
+  if (action === 'sitemap' || reqPathOnly === '/sitemap.xml') {
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.statusCode = 405;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Allow', 'GET, HEAD');
+      res.end('Method not allowed');
+      return;
+    }
+    const rawInm = req.headers['if-none-match'];
+    const rawIms = req.headers['if-modified-since'];
+    const result = await getCachedSitemapResponse({
+      method,
+      ifNoneMatch: Array.isArray(rawInm) ? rawInm[0] : rawInm,
+      ifModifiedSince: Array.isArray(rawIms) ? rawIms[0] : rawIms,
+    });
+    res.statusCode = result.status;
+    for (const [key, value] of Object.entries(result.headers)) {
+      res.setHeader(key, value);
+    }
+    res.end(result.body);
+    return;
+  }
+
+  if (action === 'rss' || reqPathOnly === '/rss.xml') {
+    if (method !== 'GET' && method !== 'HEAD') {
+      res.statusCode = 405;
+      res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+      res.setHeader('Allow', 'GET, HEAD');
+      res.end('Method not allowed');
+      return;
+    }
+    const ifNoneMatchRaw = req.headers['if-none-match'];
+    const result = await getCachedRssResponse({
+      method,
+      ifNoneMatch: Array.isArray(ifNoneMatchRaw) ? ifNoneMatchRaw[0] : ifNoneMatchRaw,
+    });
+    res.statusCode = result.status;
+    for (const [key, value] of Object.entries(result.headers)) {
+      res.setHeader(key, value);
+    }
+    res.end(result.body);
+    return;
+  }
+
+  if (action === 'robots' || reqPathOnly === '/robots.txt') {
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader(
+      'Cache-Control',
+      'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400'
+    );
+    res.end(method === 'HEAD' ? '' : ROBOTS_BODY);
+    return;
+  }
+
+  if (action === 'ads' || reqPathOnly === '/ads.txt') {
+    const content = await fetchAdsTxtFromConfig();
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
+    res.end(content || 'google.com, pub-4287025061262732, DIRECT, f08c47fec0942fa0\n');
+    return;
+  }
+
+  if (action === 'not-found') {
+    const safePath = escapeHtml(reqPathOnly.slice(0, 200));
+    const nfTemplate = loadNotFoundTemplate();
+    const body = nfTemplate.replace(
+      /<p class="detail" id="err-path">[^<]*<\/p>/,
+      `<p class="detail" id="err-path">Chemin : ${safePath}</p>`
+    );
+    res.statusCode = 404;
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    res.end(body);
+    return;
+  }
+
   const defaultOgImage = `${baseUrl}/og-default.jpg`;
   const template = await loadIndexHtml(baseUrl);
 
   const rawSlug = Array.isArray(req.query?.slug) ? req.query?.slug[0] : req.query?.slug;
   const rawActu = Array.isArray(req.query?.actu) ? req.query?.actu[0] : req.query?.actu;
   const rawRoute = Array.isArray(req.query?.route) ? req.query?.route[0] : req.query?.route;
-  const reqPathOnly = (req.url || '/').split('?')[0].replace(/\/+$/, '') || '/';
 
   // 0. Editorial Actu article detail route: /actus/:slug
   const actuFallbackMatch = reqPathOnly.match(/^\/actus\/([^/]+)$/i);
