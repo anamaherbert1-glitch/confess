@@ -18,6 +18,11 @@ import { Hero } from './components/Hero';
 import { MobileNav } from './components/MobileNav';
 import { Sidebar } from './components/Sidebar';
 import { StoryCard } from './components/StoryCard';
+import {
+  FirstConfessionBar,
+  FirstConfessionInFeedCard,
+  FirstConfessionPopup,
+} from './components/FirstConfessionPrompt';
 import { INITIAL_STORIES } from './data/stories';
 import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
 import {
@@ -122,6 +127,14 @@ import {
   markWhatsAppPopupJoined,
   WHATSAPP_POPUP_DELAY_MS,
 } from './utils/whatsappPopup';
+import {
+  canShowFirstConfessionPopup,
+  FIRST_CONFESSION_DELAY_MS,
+  getFirstConfessionCopy,
+  hasPublishedFirstConfession,
+  markFirstConfessionDismissed,
+  markFirstConfessionPublished,
+} from './utils/firstConfession';
 
 // Lazy-loaded heavy modules & modals not needed on first paint
 const AdminPage = lazy(() =>
@@ -354,7 +367,17 @@ export default function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [confessOpen, setConfessOpen] = useState(false);
+  const [confessInitialDraft, setConfessInitialDraft] = useState('');
   const [shareStory, setShareStory] = useState<Story | null>(null);
+
+  // First confession conversion system (shown only until the visitor publishes their first story)
+  const [firstPostDone, setFirstPostDone] = useState<boolean>(() =>
+    hasPublishedFirstConfession(loadStoredProfile().myStoryIds.length)
+  );
+  const [firstPostPopupEligible, setFirstPostPopupEligible] = useState(false);
+  const [firstPostPopupOpen, setFirstPostPopupOpen] = useState(false);
+  const firstPostDismissedThisSessionRef = useRef(false);
+  const engagedStoriesCountRef = useRef(0);
 
   // Cookie consent state (Consent Mode v2 — gates GA4 & AdSense)
   const [cookieConsent, setCookieConsent] = useState<ConsentStatus>(() => getCookieConsent());
@@ -555,6 +578,23 @@ export default function App() {
     !isLegalPage(route.page) &&
     !userTaste.onboardingCompleted;
 
+  const openConfessWithDraft = useCallback((draft?: string) => {
+    setConfessInitialDraft(draft || '');
+    setFirstPostPopupOpen(false);
+    setConfessOpen(true);
+  }, []);
+
+  const firstPostPopupBlocked =
+    route.page === 'admin' ||
+    route.page === 'not-found' ||
+    isOnboardingActive ||
+    returnPromptOpen ||
+    confessOpen ||
+    Boolean(shareStory) ||
+    cookieBannerOpen ||
+    firstPostDone ||
+    profile.myStoryIds.length > 0;
+
   const waPopupBlocked =
     route.page === 'admin' ||
     route.page === 'not-found' ||
@@ -562,11 +602,66 @@ export default function App() {
     returnPromptOpen ||
     confessOpen ||
     Boolean(shareStory) ||
-    cookieBannerOpen;
+    cookieBannerOpen ||
+    firstPostPopupOpen;
+
+  const triggerFirstPostPopup = useCallback(() => {
+    if (
+      firstPostDone ||
+      profile.myStoryIds.length > 0 ||
+      firstPostDismissedThisSessionRef.current ||
+      !canShowFirstConfessionPopup(profile.myStoryIds.length)
+    ) {
+      return;
+    }
+    setFirstPostPopupEligible(true);
+  }, [firstPostDone, profile.myStoryIds.length]);
 
   const triggerWhatsAppPopup = useCallback(() => {
     if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) return;
     setWaPopupEligible(true);
+  }, []);
+
+  // Trigger 1 for first confession popup: 12 seconds on the site after onboarding
+  useEffect(() => {
+    if (
+      firstPostDone ||
+      profile.myStoryIds.length > 0 ||
+      isOnboardingActive ||
+      firstPostDismissedThisSessionRef.current ||
+      !canShowFirstConfessionPopup(profile.myStoryIds.length)
+    ) {
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      setFirstPostPopupEligible(true);
+    }, FIRST_CONFESSION_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [firstPostDone, profile.myStoryIds.length, isOnboardingActive]);
+
+  // Show/hide first confession popup cleanly
+  useEffect(() => {
+    if (!firstPostPopupEligible) return;
+    if (
+      firstPostDone ||
+      profile.myStoryIds.length > 0 ||
+      firstPostDismissedThisSessionRef.current ||
+      !canShowFirstConfessionPopup(profile.myStoryIds.length)
+    ) {
+      setFirstPostPopupOpen(false);
+      return;
+    }
+    if (firstPostPopupBlocked) {
+      setFirstPostPopupOpen(false);
+      return;
+    }
+    setFirstPostPopupOpen(true);
+  }, [firstPostPopupEligible, firstPostPopupBlocked, firstPostDone, profile.myStoryIds.length]);
+
+  const handleDismissFirstPostPopup = useCallback(() => {
+    markFirstConfessionDismissed();
+    firstPostDismissedThisSessionRef.current = true;
+    setFirstPostPopupOpen(false);
   }, []);
 
   // Trigger 1: 25 seconds spent on the site
@@ -578,7 +673,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, []);
 
-  // Show/hide cleanly respecting onboarding, composer, vocal playback, and other overlays
+  // Show/hide cleanly respecting onboarding, composer, first-post prompt, and other overlays
   useEffect(() => {
     if (!waPopupEligible) return;
     if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) {
@@ -1336,6 +1431,7 @@ export default function App() {
             category: target.category,
           });
         }
+        triggerFirstPostPopup();
         triggerWhatsAppPopup();
         pushToast(`${newCount} personnes ont dit « Moi aussi »`, 'Tu viens de te sentir moins seul·e', 'pink');
       }
@@ -1361,7 +1457,7 @@ export default function App() {
         );
       }
     },
-    [stories, profile.meTooIds, ensureSignedIn, pushToast, triggerWhatsAppPopup]
+    [stories, profile.meTooIds, ensureSignedIn, pushToast, triggerFirstPostPopup, triggerWhatsAppPopup]
   );
 
   const handleLoadComments = useCallback(
@@ -1558,8 +1654,12 @@ export default function App() {
   const handleStoryFullRead = useCallback(
     (story: Story) => {
       learnTaste('readFull', story);
+      engagedStoriesCountRef.current += 1;
+      if (engagedStoriesCountRef.current >= 2) {
+        triggerFirstPostPopup();
+      }
     },
-    [learnTaste]
+    [learnTaste, triggerFirstPostPopup]
   );
 
   const handleShare = useCallback((story: Story) => {
@@ -1662,17 +1762,32 @@ export default function App() {
         category: story.category,
         is_audio: false,
       });
+      const isFirstPublish = !firstPostDone && profile.myStoryIds.length === 0;
+      if (isFirstPublish) {
+        markFirstConfessionPublished();
+        setFirstPostDone(true);
+        setFirstPostPopupOpen(false);
+      }
+
       setProfile((prev) => ({
         ...prev,
         myStoryIds: [story.id, ...prev.myStoryIds],
       }));
+      setConfessInitialDraft('');
       setSelectedCategory('tout');
       setSearchQuery('');
       navigate('/');
-      pushToast('Confession publiée !', 'Elle est déjà visible en haut du feed', 'pink');
+      if (isFirstPublish) {
+        const copy = getFirstConfessionCopy(story.lang);
+        pushToast(copy.firstToastTitle, copy.firstToastSubtext, 'success');
+      } else {
+        pushToast('Confession publiée !', 'Elle est déjà visible en haut du feed', 'pink');
+      }
     },
     [
       ensureSignedIn,
+      firstPostDone,
+      profile.myStoryIds.length,
       navigate,
       pushToast,
       isBanned,
@@ -2046,6 +2161,10 @@ export default function App() {
                   </span>
                 </div>
 
+                {!firstPostDone && profile.myStoryIds.length === 0 && (
+                  <FirstConfessionBar lang={activeLang} onStart={openConfessWithDraft} />
+                )}
+
                 {(selectedCategory !== 'tout' || searchQuery.trim()) && (
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F5DCE8] bg-white px-4 py-2.5 text-[12.5px] dark:border-white/10 dark:bg-[#17121C]">
                     <span className="font-medium text-[#52484E] dark:text-zinc-300">
@@ -2109,6 +2228,14 @@ export default function App() {
                           onStoryDwell={handleStoryDwell}
                           onStoryFullRead={handleStoryFullRead}
                         />
+                        {!firstPostDone &&
+                          profile.myStoryIds.length === 0 &&
+                          (idx === 1 || (feedItems.length === 1 && idx === 0)) && (
+                            <FirstConfessionInFeedCard
+                              lang={activeLang}
+                              onStart={openConfessWithDraft}
+                            />
+                          )}
                         {userTaste.onboardingCompleted &&
                           (idx + 1) % Math.max(1, siteConfig.adFeedFrequency || 5) === 0 && (
                             <AdPlaceholder
@@ -2318,7 +2445,12 @@ export default function App() {
             maintenancePublish={siteConfig.maintenancePublish}
             maintenanceMessage={siteConfig.maintenanceMessage}
             isBanned={isBanned}
-            onClose={() => setConfessOpen(false)}
+            initialDraft={confessInitialDraft}
+            isFirstConfession={!firstPostDone && profile.myStoryIds.length === 0}
+            onClose={() => {
+              setConfessOpen(false);
+              setConfessInitialDraft('');
+            }}
             onPublish={handlePublish}
           />
         </Suspense>
@@ -2390,6 +2522,25 @@ export default function App() {
                 setReturnPromptOpen(false);
                 persistTaste(nextTaste, true);
               }}
+              onStartFirstConfession={(data: {
+                langue: TasteLanguage;
+                intention: TasteIntention;
+                humeur: TasteMood;
+                categories: TasteCategory[];
+                prefereVocal: boolean;
+              }) => {
+                const nextTaste = buildInitialTasteFromOnboarding(data);
+                setUserTaste(nextTaste);
+                setFeedTasteSnapshot(nextTaste);
+                setReturnPromptOpen(false);
+                persistTaste(nextTaste, true);
+                trackGA4Event('onboarding_complete', {
+                  lang: data.langue.toUpperCase(),
+                  intention: data.intention,
+                  mood: data.humeur,
+                });
+                openConfessWithDraft();
+              }}
             />
           </Suspense>
         )}
@@ -2418,6 +2569,15 @@ export default function App() {
             />
           </Suspense>
         )}
+
+      {firstPostPopupOpen && !firstPostPopupBlocked && (
+        <FirstConfessionPopup
+          isOpen
+          lang={activeLang}
+          onStart={openConfessWithDraft}
+          onDismiss={handleDismissFirstPostPopup}
+        />
+      )}
 
       {waPopupOpen && !waPopupBlocked && (
         <Suspense fallback={null}>

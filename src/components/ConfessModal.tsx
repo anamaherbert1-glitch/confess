@@ -19,6 +19,7 @@ import {
   EMOTION_BADGE_STYLES,
 } from '../utils/classifier';
 import { checkContentModeration, SupportResources } from '../utils/moderation';
+import { getFirstConfessionCopy } from '../utils/firstConfession';
 
 interface ConfessModalProps {
   isOpen: boolean;
@@ -30,6 +31,8 @@ interface ConfessModalProps {
   maintenancePublish?: boolean;
   maintenanceMessage?: string;
   isBanned?: boolean;
+  initialDraft?: string;
+  isFirstConfession?: boolean;
   onClose: () => void;
   onPublish: (story: Story) => Promise<void>;
 }
@@ -44,10 +47,13 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   maintenancePublish = false,
   maintenanceMessage = 'Les publications sont temporairement en pause pour maintenance.',
   isBanned = false,
+  initialDraft = '',
+  isFirstConfession = false,
   onClose,
   onPublish,
 }) => {
   const effectiveMaxTextLen = Math.max(200, Math.min(10000, maxTextLength));
+  const firstCopy = useMemo(() => getFirstConfessionCopy(defaultLang), [defaultLang]);
 
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
@@ -83,8 +89,11 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
       setEditingBadge(null);
       setError(null);
       setSupportResources(null);
+      if (initialDraft) {
+        setText(initialDraft);
+      }
     }
-  }, [isOpen]);
+  }, [isOpen, initialDraft]);
 
   useEffect(() => {
     setCustomPseudo(userPseudo);
@@ -239,7 +248,9 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               Écrire <span className="text-pink-gradient">anonymement</span>
             </h2>
             <p className="mt-0.5 text-[12.5px] text-[#6B5F66] dark:text-zinc-400">
-              Classement et langue détectés automatiquement. Infos personnelles bloquées.
+              {isFirstConfession
+                ? firstCopy.modalSubtitle
+                : 'Classement et langue détectés automatiquement. Infos personnelles bloquées.'}
             </p>
           </div>
           <button
@@ -278,10 +289,30 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
                 value={text}
                 onChange={(e) => setText(e.target.value)}
                 rows={5}
+                autoFocus={Boolean(initialDraft)}
                 maxLength={Math.max(100, effectiveMaxTextLen - 1)}
                 placeholder="Vide ton sac. Ici personne ne te juge..."
                 className="mt-1.5 w-full resize-none rounded-[16px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[16px] leading-relaxed text-[#0A0A0A] placeholder:text-[#7D6E76] focus:border-[#FF2E7A] focus:outline-none sm:text-[14.5px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
               />
+              {!text.trim() && (
+                <div className="mt-2 space-y-1.5" dir={defaultLang === 'AR' ? 'rtl' : 'ltr'}>
+                  <p className="text-[11.5px] font-semibold text-[#6B5F66] dark:text-zinc-400">
+                    {firstCopy.ideasLabel}
+                  </p>
+                  <div className="flex flex-wrap gap-1.5">
+                    {firstCopy.starters.map((starter) => (
+                      <button
+                        key={starter.label}
+                        type="button"
+                        onClick={() => setText(starter.draft)}
+                        className="rounded-lg border border-[#EED8E3] bg-[#FFF8FB] px-2.5 py-1.5 text-[11.5px] font-semibold text-[#3E353B] transition-colors hover:border-[#FF2E7A] hover:bg-[#FFF0F6] hover:text-[#0A0A0A] dark:border-white/10 dark:bg-white/5 dark:text-zinc-200 dark:hover:border-[#FF2E7A]/60 dark:hover:bg-[#241B2C]"
+                      >
+                        {starter.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               <div className="mt-1 flex items-start justify-between gap-2">
                 <div className="min-w-0 flex-1">
                   {hasDraft && (

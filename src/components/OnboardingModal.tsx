@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, MapPin, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, MapPin, PenLine, Sparkles } from 'lucide-react';
 import { LANGUAGE_META, LanguageCode } from '../types';
+import { getFirstConfessionCopy } from '../utils/firstConfession';
 import { getOnboardingWelcomeCopy } from '../utils/localeDetect';
 import {
   mapLangCodeToTaste,
@@ -30,6 +31,13 @@ interface OnboardingModalProps {
     prefereVocal?: boolean;
   }) => void;
   onSkipReturn: () => void;
+  onStartFirstConfession?: (data: {
+    langue: TasteLanguage;
+    intention: TasteIntention;
+    humeur: TasteMood;
+    categories: TasteCategory[];
+    prefereVocal: boolean;
+  }) => void;
 }
 
 const INTENTION_OPTIONS: Array<{
@@ -73,11 +81,13 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   onCompleteOnboarding,
   onCompleteReturn,
   onSkipReturn,
+  onStartFirstConfession,
 }) => {
   const [step, setStep] = useState(0);
   const langue: TasteLanguage = mapLangCodeToTaste(detectedLang);
   const langMeta = LANGUAGE_META[detectedLang];
   const welcomeCopy = getOnboardingWelcomeCopy(detectedLang);
+  const firstConfessCopy = useMemo(() => getFirstConfessionCopy(detectedLang), [detectedLang]);
   const [intention, setIntention] = useState<TasteIntention>(initialTaste.intention || 'lire');
   const [humeur, setHumeur] = useState<TasteMood>(initialTaste.humeur || 'curieux');
   const [selectedCats, setSelectedCats] = useState<TasteCategory[]>(['Amour', 'Famille']);
@@ -253,6 +263,21 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       categories: selectedCats.length > 0 ? selectedCats : ['Amour', 'Secret'],
       prefereVocal: false,
     });
+  };
+
+  const handleFinishAndConfess = () => {
+    const payload = {
+      langue,
+      intention,
+      humeur,
+      categories: selectedCats.length > 0 ? selectedCats : (['Amour', 'Secret'] as TasteCategory[]),
+      prefereVocal: false,
+    };
+    if (onStartFirstConfession) {
+      onStartFirstConfession(payload);
+    } else {
+      onCompleteOnboarding(payload);
+    }
   };
 
   return (
@@ -498,6 +523,22 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                 . Ton fil apprendra à chaque like, lecture ou « Pas intéressé ».
               </span>
             </div>
+
+            {onStartFirstConfession && (
+              <button
+                type="button"
+                onClick={handleFinishAndConfess}
+                className="mt-4 flex min-h-[48px] w-full items-center justify-between gap-3 rounded-[18px] border border-[#F3D5E4] bg-white px-5 py-3.5 text-left text-[14px] font-bold text-[#0A0A0A] shadow-pink-soft transition-all hover:border-[#FF2E7A] hover:bg-[#FFF5F9] active:scale-[0.99]"
+              >
+                <span className="inline-flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#FFE6F0] text-[#D8155E]">
+                    <PenLine className="h-4 w-4" />
+                  </span>
+                  <span>{firstConfessCopy.onboardingWriteCta}</span>
+                </span>
+                <ArrowRight className="h-4 w-4 shrink-0 text-[#FF2E7A]" />
+              </button>
+            )}
           </div>
         )}
       </main>
