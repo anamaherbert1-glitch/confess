@@ -329,7 +329,7 @@ export default async function handler(
     res.statusCode = 200;
     res.setHeader('Content-Type', 'text/plain; charset=utf-8');
     res.setHeader('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=3600');
-    res.end(content || 'google.com, pub-4287025061262732, DIRECT, f08c47fec0942fa0\n');
+    res.end(content || 'google.com, pub-9797090889551041, DIRECT, f08c47fec0942fa0\n');
     return;
   }
 
