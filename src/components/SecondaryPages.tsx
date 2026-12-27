@@ -27,6 +27,7 @@ import {
 } from '../types';
 import { formatCompact, formatNumberFR } from '../utils/audio';
 import { computeTrendingScore } from '../utils/userTaste';
+import { AdPlaceholder, PageAdConfig } from './AdPlaceholder';
 import { StoryCard } from './StoryCard';
 
 interface CommonStoryHandlers {
@@ -41,10 +42,11 @@ interface CommonStoryHandlers {
   onMarkRead: (storyId: string) => void;
 }
 
-export const TrendingPage: React.FC<{ stories: Story[]; handlers: CommonStoryHandlers }> = ({
-  stories,
-  handlers,
-}) => {
+export const TrendingPage: React.FC<{
+  stories: Story[];
+  handlers: CommonStoryHandlers;
+  adConfig?: PageAdConfig;
+}> = ({ stories, handlers, adConfig }) => {
   const [period, setPeriod] = useState<'today' | 'week' | 'all'>('today');
   const nowMs = Date.now();
 
@@ -107,30 +109,55 @@ export const TrendingPage: React.FC<{ stories: Story[]; handlers: CommonStoryHan
       </div>
 
       <div className="mt-6 space-y-4">
-        {ranked.slice(0, 12).map((story, idx) => (
-          <div key={story.id} className="relative">
-            <div className="mb-1.5 flex items-center gap-2 px-1 text-[12px] font-bold text-[#6B5F66] dark:text-zinc-400">
-              <span className="text-[#FF2E7A]">#{idx + 1}</span>
-              <Flame className="h-3.5 w-3.5 text-[#FF6B3D]" />
-              <span className="tabular-nums">{formatCompact(story.views)} lectures</span>
-            </div>
-            <StoryCard
-              story={story}
-              userReactions={handlers.profile.likedReactions[story.id] || {}}
-              isMeToo={handlers.profile.meTooIds.includes(story.id)}
-              isReported={handlers.profile.reportedIds.includes(story.id)}
-              onReact={handlers.onReact}
-              onMeToo={handlers.onMeToo}
-              onAddComment={handlers.onAddComment}
-              onLoadComments={handlers.onLoadComments}
-              onReport={handlers.onReport}
-              onShare={handlers.onShare}
-              onOpenDetail={handlers.onOpenDetail}
-              onMarkRead={handlers.onMarkRead}
-            />
-          </div>
-        ))}
+        {ranked.slice(0, 12).map((story, idx) => {
+          const freq = Math.max(1, adConfig?.feedFrequency || 4);
+          return (
+            <React.Fragment key={story.id}>
+              <div className="relative">
+                <div className="mb-1.5 flex items-center gap-2 px-1 text-[12px] font-bold text-[#6B5F66] dark:text-zinc-400">
+                  <span className="text-[#FF2E7A]">#{idx + 1}</span>
+                  <Flame className="h-3.5 w-3.5 text-[#FF6B3D]" />
+                  <span className="tabular-nums">{formatCompact(story.views)} lectures</span>
+                </div>
+                <StoryCard
+                  story={story}
+                  userReactions={handlers.profile.likedReactions[story.id] || {}}
+                  isMeToo={handlers.profile.meTooIds.includes(story.id)}
+                  isReported={handlers.profile.reportedIds.includes(story.id)}
+                  onReact={handlers.onReact}
+                  onMeToo={handlers.onMeToo}
+                  onAddComment={handlers.onAddComment}
+                  onLoadComments={handlers.onLoadComments}
+                  onReport={handlers.onReport}
+                  onShare={handlers.onShare}
+                  onOpenDetail={handlers.onOpenDetail}
+                  onMarkRead={handlers.onMarkRead}
+                />
+              </div>
+              {adConfig && (idx + 1) % freq === 0 && (
+                <AdPlaceholder
+                  variant="feed"
+                  enabled={adConfig.enabled}
+                  consentAccepted={adConfig.consentAccepted}
+                  pubId={adConfig.pubId}
+                  slot={adConfig.slotFeed}
+                />
+              )}
+            </React.Fragment>
+          );
+        })}
       </div>
+
+      {adConfig && ranked.slice(0, 12).length % Math.max(1, adConfig.feedFrequency || 4) !== 0 && (
+        <AdPlaceholder
+          variant="feed"
+          enabled={adConfig.enabled}
+          consentAccepted={adConfig.consentAccepted}
+          pubId={adConfig.pubId}
+          slot={adConfig.slotFeed}
+          className="mt-6"
+        />
+      )}
     </div>
   );
 };
@@ -139,7 +166,8 @@ export const CommunityPage: React.FC<{
   onlineCount: number;
   readCount: number;
   onOpenConfess: () => void;
-}> = ({ onlineCount, readCount, onOpenConfess }) => (
+  adConfig?: PageAdConfig;
+}> = ({ onlineCount, readCount, onOpenConfess, adConfig }) => (
   <div className="mx-auto max-w-[980px] px-4 py-6 md:px-6 md:py-8">
     <h1 className="font-display text-[32px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[38px] dark:text-white">
       Communauté <span className="text-pink-gradient">en direct</span>
@@ -194,6 +222,17 @@ export const CommunityPage: React.FC<{
         <Heart className="h-4 w-4 fill-white" />
       </button>
     </div>
+
+    {adConfig && (
+      <AdPlaceholder
+        variant="feed"
+        enabled={adConfig.enabled}
+        consentAccepted={adConfig.consentAccepted}
+        pubId={adConfig.pubId}
+        slot={adConfig.slotFeed}
+        className="mt-6"
+      />
+    )}
   </div>
 );
 
@@ -203,12 +242,14 @@ export const ProfilePage: React.FC<{
   onUpdateProfile: (pseudo: string, avatarGradient: string) => void;
   onOpenConfess: () => void;
   handlers: CommonStoryHandlers;
+  adConfig?: PageAdConfig;
 }> = ({
   profile,
   stories,
   onUpdateProfile,
   onOpenConfess,
   handlers,
+  adConfig,
 }) => {
   const [tab, setTab] = useState<'mine' | 'metoo'>('mine');
   const [pseudoInput, setPseudoInput] = useState(profile.pseudo);
@@ -373,6 +414,17 @@ export const ProfilePage: React.FC<{
           ))
         )}
       </div>
+
+      {adConfig && (
+        <AdPlaceholder
+          variant="feed"
+          enabled={adConfig.enabled}
+          consentAccepted={adConfig.consentAccepted}
+          pubId={adConfig.pubId}
+          slot={adConfig.slotFeed}
+          className="mt-6"
+        />
+      )}
     </div>
   );
 };
@@ -386,6 +438,7 @@ export const StoryDetailPage: React.FC<{
   onStoryReadToEnd?: (storyId: string) => void;
   onBack: () => void;
   handlers: CommonStoryHandlers;
+  adConfig?: PageAdConfig;
 }> = ({
   story,
   related,
@@ -395,6 +448,7 @@ export const StoryDetailPage: React.FC<{
   onStoryReadToEnd,
   onBack,
   handlers,
+  adConfig,
 }) => {
   const [liveComments, setLiveComments] = useState<StoryComment[]>(story?.comments || []);
   const [loadingComments, setLoadingComments] = useState(false);
@@ -540,7 +594,7 @@ export const StoryDetailPage: React.FC<{
           </form>
 
           {/* Clean hairline-separated comment list, scrollable without making the page tall */}
-          <div className="max-h-[360px] divide-y divide-[#F0DCE6] overflow-y-auto pr-1 lg:max-h-[calc(100vh-225px)] dark:divide-white/10">
+          <div className="max-h-[360px] divide-y divide-[#F0DCE6] overflow-y-auto pr-1 lg:max-h-[420px] dark:divide-white/10">
             {loadingComments ? (
               <p className="py-6 text-center text-[13px] text-[#7D6E76] dark:text-zinc-400">
                 Chargement des commentaires...
@@ -598,6 +652,17 @@ export const StoryDetailPage: React.FC<{
               })
             )}
           </div>
+
+          {adConfig && (
+            <AdPlaceholder
+              variant="sidebar"
+              enabled={adConfig.enabled}
+              consentAccepted={adConfig.consentAccepted}
+              pubId={adConfig.pubId}
+              slot={adConfig.slotSidebar}
+              className="mt-5"
+            />
+          )}
         </section>
 
         {/* RIGHT COLUMN: Full Story Publication + Related Stories */}
@@ -619,6 +684,16 @@ export const StoryDetailPage: React.FC<{
             onMarkRead={handlers.onMarkRead}
           />
           <div ref={storyEndRef} aria-hidden="true" className="h-px w-full" />
+
+          {adConfig && (
+            <AdPlaceholder
+              variant="feed"
+              enabled={adConfig.enabled}
+              consentAccepted={adConfig.consentAccepted}
+              pubId={adConfig.pubId}
+              slot={adConfig.slotFeed}
+            />
+          )}
 
           {related.length > 0 && (
             <section>
@@ -668,7 +743,8 @@ export const LegalPage: React.FC<{
   lang: LanguageCode;
   onBack: () => void;
   onNotify: (msg: string) => void;
-}> = ({ type, lang, onBack, onNotify }) => {
+  adConfig?: PageAdConfig;
+}> = ({ type, lang, onBack, onNotify, adConfig }) => {
   const [email, setEmail] = useState('');
   const [msg, setMsg] = useState('');
   const [sent, setSent] = useState(false);
@@ -790,6 +866,17 @@ export const LegalPage: React.FC<{
           </>
         )}
       </div>
+
+      {adConfig && (
+        <AdPlaceholder
+          variant="feed"
+          enabled={adConfig.enabled}
+          consentAccepted={adConfig.consentAccepted}
+          pubId={adConfig.pubId}
+          slot={adConfig.slotFeed}
+          className="mt-6"
+        />
+      )}
     </div>
   );
 };

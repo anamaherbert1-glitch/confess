@@ -10,7 +10,7 @@ import {
 } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { MapPin, Search, Sparkles } from 'lucide-react';
-import { AdPlaceholder } from './components/AdPlaceholder';
+import { AdPlaceholder, PageAdConfig } from './components/AdPlaceholder';
 import { ErrorPage } from './components/ErrorPage';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -1990,6 +1990,15 @@ export default function App() {
       .slice(0, 5);
   }, [langStories]);
 
+  const pageAdConfig: PageAdConfig = {
+    enabled: siteConfig.adsEnabled && userTaste.onboardingCompleted,
+    consentAccepted: cookieConsent === 'accepted',
+    pubId: siteConfig.adsensePubId,
+    slotFeed: siteConfig.adsenseSlotFeed,
+    slotSidebar: siteConfig.adsenseSlotSidebar,
+    feedFrequency: Math.max(1, siteConfig.adFeedFrequency || 5),
+  };
+
   const commonHandlers = {
     profile,
     onReact: (id: string, type: ReactionType) => void handleReact(id, type),
@@ -2302,7 +2311,7 @@ export default function App() {
 
         <Suspense fallback={null}>
           {route.page === 'tendances' && !isOnboardingActive && (
-            <TrendingPage stories={langStories} handlers={commonHandlers} />
+            <TrendingPage stories={langStories} handlers={commonHandlers} adConfig={pageAdConfig} />
           )}
 
           {route.page === 'communaute' && !isOnboardingActive && (
@@ -2310,6 +2319,7 @@ export default function App() {
               onlineCount={onlineCount}
               readCount={profile.readStoryIds.length}
               onOpenConfess={() => setConfessOpen(true)}
+              adConfig={pageAdConfig}
             />
           )}
 
@@ -2318,6 +2328,7 @@ export default function App() {
               articles={actusList}
               loading={actusLoading}
               onNavigate={navigate}
+              adConfig={pageAdConfig}
             />
           )}
 
@@ -2331,6 +2342,7 @@ export default function App() {
                 loading={!detail && missingActuSlug !== route.slug}
                 related={actusList.filter((a) => a.slug !== route.slug)}
                 onNavigate={navigate}
+                adConfig={pageAdConfig}
               />
             );
           })()}
@@ -2348,6 +2360,7 @@ export default function App() {
               }}
               onOpenConfess={() => setConfessOpen(true)}
               handlers={commonHandlers}
+              adConfig={pageAdConfig}
             />
           )}
 
@@ -2387,6 +2400,7 @@ export default function App() {
                 onStoryReadToEnd={triggerWhatsAppPopup}
                 onBack={() => navigate('/')}
                 handlers={commonHandlers}
+                adConfig={pageAdConfig}
               />
             );
           })()}
@@ -2401,6 +2415,7 @@ export default function App() {
               lang={activeLang}
               onBack={() => navigate('/')}
               onNotify={(msg) => pushToast(msg, undefined, 'success')}
+              adConfig={pageAdConfig}
             />
           )}
           {route.page === 'not-found' && (

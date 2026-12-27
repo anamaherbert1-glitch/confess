@@ -1,11 +1,21 @@
 import React, { useEffect, useRef } from 'react';
 
+export interface PageAdConfig {
+  enabled: boolean;
+  consentAccepted: boolean;
+  pubId: string;
+  slotFeed: string;
+  slotSidebar: string;
+  feedFrequency?: number;
+}
+
 interface AdPlaceholderProps {
   variant?: 'feed' | 'sidebar';
   enabled?: boolean;
   consentAccepted?: boolean;
   pubId?: string;
   slot?: string;
+  className?: string;
 }
 
 const ADSENSE_SCRIPT_ID = 'confess-adsense-script';
@@ -38,6 +48,7 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
   consentAccepted = false,
   pubId = '',
   slot = '',
+  className = '',
 }) => {
   const insRef = useRef<HTMLModElement | null>(null);
   const cleanPubId = pubId.trim();
@@ -82,11 +93,11 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
   return (
     <div
       aria-label="Publicité"
-      className={
+      className={`${
         variant === 'sidebar'
           ? 'min-h-[250px] overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white p-2 dark:border-white/10 dark:bg-[#141018]'
           : 'min-h-[96px] overflow-hidden rounded-[20px] border border-[#F3E4EC] bg-white px-4 py-3 dark:border-white/10 dark:bg-[#141018]'
-      }
+      }${className ? ` ${className}` : ''}`}
     >
       <div className="mb-1 text-right text-[10px] font-semibold uppercase tracking-wider text-[#9A8991] dark:text-zinc-500">
         Publicité

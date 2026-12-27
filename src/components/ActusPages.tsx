@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { ActuArticle } from '../types';
 import { buildActuPath, buildStoryPath } from '../utils/seo';
+import { AdPlaceholder, PageAdConfig } from './AdPlaceholder';
 
 function formatArticleDate(ms: number): string {
   if (!ms || !Number.isFinite(ms)) return '';
@@ -41,7 +42,8 @@ export const ActusListPage: React.FC<{
   articles: ActuArticle[];
   loading: boolean;
   onNavigate: (path: string) => void;
-}> = ({ articles, loading, onNavigate }) => {
+  adConfig?: PageAdConfig;
+}> = ({ articles, loading, onNavigate, adConfig }) => {
   const featured = articles[0] || null;
   const rest = useMemo(() => articles.slice(1), [articles]);
 
@@ -171,6 +173,17 @@ export const ActusListPage: React.FC<{
             </div>
           </article>
 
+          {/* Ad between featured article and remaining grid */}
+          {adConfig && (
+            <AdPlaceholder
+              variant="feed"
+              enabled={adConfig.enabled}
+              consentAccepted={adConfig.consentAccepted}
+              pubId={adConfig.pubId}
+              slot={adConfig.slotFeed}
+            />
+          )}
+
           {/* Remaining Articles Grid */}
           {rest.length > 0 && (
             <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
@@ -224,6 +237,15 @@ export const ActusListPage: React.FC<{
               ))}
             </div>
           )}
+          {adConfig && rest.length > 0 && (
+            <AdPlaceholder
+              variant="feed"
+              enabled={adConfig.enabled}
+              consentAccepted={adConfig.consentAccepted}
+              pubId={adConfig.pubId}
+              slot={adConfig.slotFeed}
+            />
+          )}
         </div>
       )}
     </div>
@@ -235,7 +257,8 @@ export const ActuDetailPage: React.FC<{
   loading: boolean;
   related: ActuArticle[];
   onNavigate: (path: string) => void;
-}> = ({ article, loading, related, onNavigate }) => {
+  adConfig?: PageAdConfig;
+}> = ({ article, loading, related, onNavigate, adConfig }) => {
   const [copied, setCopied] = useState(false);
 
   const handleCopyLink = async () => {
@@ -376,6 +399,17 @@ export const ActuDetailPage: React.FC<{
         ))}
       </div>
 
+      {adConfig && (
+        <AdPlaceholder
+          variant="feed"
+          enabled={adConfig.enabled}
+          consentAccepted={adConfig.consentAccepted}
+          pubId={adConfig.pubId}
+          slot={adConfig.slotFeed}
+          className="mt-8"
+        />
+      )}
+
       {/* Prominent link to the original confession on confess. */}
       {storyHref && (
         <aside className="mt-10 rounded-[22px] border border-[#F5D3E1] bg-[#FFF5F9] p-5 sm:p-6 dark:border-[#FF2E7A]/25 dark:bg-[#1E141C]">
@@ -436,6 +470,17 @@ export const ActuDetailPage: React.FC<{
             ))}
           </div>
         </section>
+      )}
+
+      {adConfig && related.length > 0 && (
+        <AdPlaceholder
+          variant="feed"
+          enabled={adConfig.enabled}
+          consentAccepted={adConfig.consentAccepted}
+          pubId={adConfig.pubId}
+          slot={adConfig.slotFeed}
+          className="mt-8"
+        />
       )}
     </article>
   );
