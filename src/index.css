@@ -181,30 +181,30 @@
 }
 
 .confess-loader-glow {
-  width: 108px;
-  height: 108px;
-  background: radial-gradient(circle, rgba(255, 46, 122, 0.34) 0%, rgba(255, 46, 122, 0) 70%);
-  animation: confessLoaderGlow 1.8s ease-in-out infinite;
+  width: 112px;
+  height: 112px;
+  background: radial-gradient(circle, rgba(255, 46, 122, 0.32) 0%, rgba(255, 46, 122, 0) 70%);
+  animation: confessLoaderGlow 2.6s ease-in-out infinite;
 }
 
 .confess-loader-ring {
-  animation: confessLoaderBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+  animation: confessLoaderBreath 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
 }
 
 .confess-loader-eye {
-  animation: confessLoaderEye 1.8s ease-in-out infinite;
+  animation: confessLoaderEye 2.6s ease-in-out infinite;
 }
 
 .confess-loader-eye-delay {
-  animation-delay: 0.16s;
+  animation-delay: 0.22s;
 }
 
 .confess-loader-dot {
-  animation: confessLoaderDot 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  animation: confessLoaderDot 2.0s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 .confess-loader-bar {
-  animation: confessLoaderSlide 1.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+  animation: confessLoaderSlide 2.1s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

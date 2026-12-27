@@ -6,12 +6,24 @@ interface ConfessLoaderProps {
   className?: string;
 }
 
+function getConnectionBarDuration(): string {
+  if (typeof navigator === 'undefined') return '2.1s';
+  const nav = navigator as Navigator & {
+    connection?: { effectiveType?: string; saveData?: boolean };
+  };
+  const eff = (nav.connection?.effectiveType || '').toLowerCase();
+  if (eff === 'slow-2g' || eff === '2g' || nav.connection?.saveData) return '3.1s';
+  if (eff === '3g') return '2.6s';
+  return '2.1s';
+}
+
 export const ConfessLoader: React.FC<ConfessLoaderProps> = ({
   variant = 'page',
   label,
   className = '',
 }) => {
   const isPage = variant === 'page';
+  const barDuration = React.useMemo(() => getConnectionBarDuration(), []);
 
   return (
     <div
@@ -41,9 +53,12 @@ export const ConfessLoader: React.FC<ConfessLoaderProps> = ({
 
       <div
         aria-hidden="true"
-        className="mt-4 h-[3px] w-[124px] overflow-hidden rounded-full bg-[#F5D8E5] dark:bg-white/10"
+        className="mt-4 h-[4px] w-[148px] overflow-hidden rounded-full bg-[#F5D8E5] dark:bg-white/10"
       >
-        <div className="confess-loader-bar h-full w-1/2 rounded-full bg-pink-gradient" />
+        <div
+          className="confess-loader-bar h-full w-1/2 rounded-full bg-pink-gradient"
+          style={{ animationDuration: barDuration }}
+        />
       </div>
 
       {label && (

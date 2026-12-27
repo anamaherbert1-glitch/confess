@@ -81,11 +81,130 @@
         document.documentElement.classList.toggle('dark', useDark);
         if (!isAdmin) {
           document.documentElement.classList.add('confess-js-boot');
-          window.setTimeout(function () {
-            document.documentElement.classList.remove('confess-js-boot');
-            var s = document.getElementById('confess-splash');
-            if (s && s.parentNode) s.parentNode.removeChild(s);
-          }, 5000);
+          (function () {
+            var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+            var eff = (conn && conn.effectiveType) ? String(conn.effectiveType).toLowerCase() : '';
+            var rtt = (conn && typeof conn.rtt === 'number') ? conn.rtt : 0;
+            var downlink = (conn && typeof conn.downlink === 'number') ? conn.downlink : 0;
+            var saveData = Boolean(conn && conn.saveData);
+
+            var profile = {
+              creep: 0.00046,
+              settleLerp: 0.055,
+              finishLerp: 0.095,
+              minDuration: 1150,
+              safetyTimeout: 7500,
+              label: '',
+            };
+            if (eff === 'slow-2g' || eff === '2g' || saveData || (downlink > 0 && downlink < 1.2) || rtt > 550) {
+              profile = {
+                creep: 0.00016,
+                settleLerp: 0.032,
+                finishLerp: 0.06,
+                minDuration: 1650,
+                safetyTimeout: 11000,
+                label: 'Connexion lente · chargement…',
+              };
+            } else if (eff === '3g' || (downlink > 0 && downlink < 4.5) || rtt > 180) {
+              profile = {
+                creep: 0.00028,
+                settleLerp: 0.042,
+                finishLerp: 0.075,
+                minDuration: 1400,
+                safetyTimeout: 9000,
+                label: 'Chargement…',
+              };
+            }
+
+            var startedAt = Date.now();
+            var progress = 0.06;
+            var domReady = document.readyState !== 'loading';
+            var winLoaded = document.readyState === 'complete';
+            var reactReady = false;
+            var finished = false;
+            var rafId = 0;
+
+            function render() {
+              var bar = document.getElementById('confess-splash-bar');
+              var pct = document.getElementById('confess-splash-pct');
+              var lbl = document.getElementById('confess-splash-label');
+              var clamped = Math.max(0.06, Math.min(1, progress));
+              if (bar) {
+                bar.style.transform = 'scaleX(' + clamped.toFixed(4) + ')';
+              }
+              if (pct) {
+                pct.textContent = Math.round(clamped * 100) + '%';
+              }
+              if (lbl && profile.label && lbl.textContent !== profile.label) {
+                lbl.textContent = profile.label;
+              }
+            }
+
+            function hideSplash() {
+              if (finished) return;
+              finished = true;
+              progress = 1;
+              render();
+              if (rafId) {
+                window.cancelAnimationFrame(rafId);
+                rafId = 0;
+              }
+              var splash = document.getElementById('confess-splash');
+              document.documentElement.classList.remove('confess-js-boot');
+              if (!splash) return;
+              splash.classList.add('is-hiding');
+              window.setTimeout(function () {
+                if (splash.parentNode) splash.parentNode.removeChild(splash);
+              }, 440);
+            }
+
+            function tick() {
+              if (finished) return;
+              var elapsed = Date.now() - startedAt;
+              var ceiling = 0.36;
+              if (domReady) ceiling = 0.62;
+              if (reactReady) ceiling = 0.86;
+              if (winLoaded && reactReady) ceiling = 1;
+
+              var canComplete = winLoaded && reactReady && elapsed >= profile.minDuration;
+              var stepLerp = canComplete ? profile.finishLerp : profile.settleLerp;
+              var next = progress + Math.max(0.0005, (ceiling - progress) * stepLerp);
+              var cappedByTime = 0.06 + elapsed * profile.creep;
+              if (!canComplete && next > cappedByTime && progress < 0.88) {
+                next = Math.min(next, Math.max(progress + 0.0012, cappedByTime));
+              }
+              progress = Math.min(ceiling, next);
+              render();
+
+              if (canComplete && progress >= 0.992) {
+                window.setTimeout(hideSplash, 140);
+                return;
+              }
+              rafId = window.requestAnimationFrame(tick);
+            }
+
+            document.addEventListener('DOMContentLoaded', function () {
+              domReady = true;
+              render();
+            });
+            window.addEventListener('load', function () {
+              winLoaded = true;
+              domReady = true;
+            });
+
+            window.__confessMarkReactReady = function () {
+              reactReady = true;
+              var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+              if (reduced) {
+                hideSplash();
+                return;
+              }
+              if (document.readyState === 'complete') winLoaded = true;
+            };
+
+            rafId = window.requestAnimationFrame(tick);
+            window.setTimeout(hideSplash, profile.safetyTimeout);
+          })();
         }
       } catch (e) {
         document.documentElement.classList.add('dark');
@@ -116,7 +235,7 @@
         background: #FFF9FB;
         color: #0A0A0A;
         font-family: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
       }
       html.dark #confess-splash {
         background: #0B090D;
@@ -124,7 +243,7 @@
       }
       #confess-splash.is-hiding {
         opacity: 0;
-        transform: scale(1.015);
+        transform: scale(1.018);
         pointer-events: none;
       }
       #confess-splash .cs-wrap {
@@ -135,11 +254,11 @@
       }
       #confess-splash .cs-glow {
         position: absolute;
-        width: 112px;
-        height: 112px;
+        width: 118px;
+        height: 118px;
         border-radius: 9999px;
-        background: radial-gradient(circle, rgba(255, 46, 122, 0.34) 0%, rgba(255, 46, 122, 0) 70%);
-        animation: csGlow 1.8s ease-in-out infinite;
+        background: radial-gradient(circle, rgba(255, 46, 122, 0.32) 0%, rgba(255, 46, 122, 0) 70%);
+        animation: csGlow 2.6s ease-in-out infinite;
       }
       #confess-splash .cs-mark {
         position: relative;
@@ -151,18 +270,18 @@
         gap: 6px;
         border-radius: 19px 19px 19px 6px;
         background: linear-gradient(135deg, #FF2E7A 0%, #FF6B9D 100%);
-        box-shadow: 0 14px 34px -10px rgba(255, 46, 122, 0.65);
-        animation: csBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+        box-shadow: 0 14px 34px -10px rgba(255, 46, 122, 0.6);
+        animation: csBreath 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
       }
       #confess-splash .cs-eye {
         width: 7px;
         height: 7px;
         border-radius: 9999px;
         background: #FFFFFF;
-        animation: csBlink 1.8s ease-in-out infinite;
+        animation: csBlink 2.6s ease-in-out infinite;
       }
       #confess-splash .cs-eye:last-child {
-        animation-delay: 0.16s;
+        animation-delay: 0.22s;
       }
       #confess-splash .cs-word {
         margin-top: 16px;
@@ -174,30 +293,48 @@
       #confess-splash .cs-dot {
         display: inline-block;
         color: #FF2E7A;
-        animation: csDot 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+        animation: csDot 2.0s cubic-bezier(0.22, 1, 0.36, 1) infinite;
       }
       #confess-splash .cs-track {
-        margin-top: 18px;
-        width: 132px;
-        height: 3px;
+        margin-top: 20px;
+        width: 156px;
+        height: 4px;
         border-radius: 9999px;
         overflow: hidden;
         background: rgba(255, 46, 122, 0.16);
       }
       #confess-splash .cs-bar {
-        width: 52%;
+        width: 100%;
         height: 100%;
         border-radius: 9999px;
+        transform-origin: left center;
+        transform: scaleX(0.06);
         background: linear-gradient(90deg, #FF2E7A 0%, #FF6B9D 100%);
-        animation: csSlide 1.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+        will-change: transform;
+      }
+      #confess-splash .cs-meta {
+        margin-top: 10px;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 600;
+        color: #6B5F66;
+        font-variant-numeric: tabular-nums;
+      }
+      html.dark #confess-splash .cs-meta {
+        color: #A1A1AA;
+      }
+      #confess-splash .cs-pct {
+        color: #FF2E7A;
       }
       @keyframes csGlow {
-        0%, 100% { transform: scale(0.92); opacity: 0.65; }
+        0%, 100% { transform: scale(0.92); opacity: 0.58; }
         50% { transform: scale(1.16); opacity: 1; }
       }
       @keyframes csBreath {
         0%, 100% { transform: translateY(0) scale(1); }
-        50% { transform: translateY(-4px) scale(1.04); }
+        50% { transform: translateY(-4px) scale(1.035); }
       }
       @keyframes csBlink {
         0%, 100% { transform: scale(1); opacity: 1; }
@@ -205,22 +342,17 @@
       }
       @keyframes csDot {
         0%, 100% { transform: translateY(0); }
-        45% { transform: translateY(-4px); }
-      }
-      @keyframes csSlide {
-        0% { transform: translateX(-105%); }
-        100% { transform: translateX(205%); }
+        45% { transform: translateY(-3px); }
       }
       @media (prefers-reduced-motion: reduce) {
+        #confess-splash {
+          transition: none;
+        }
         #confess-splash .cs-glow,
         #confess-splash .cs-mark,
         #confess-splash .cs-eye,
-        #confess-splash .cs-dot,
-        #confess-splash .cs-bar {
+        #confess-splash .cs-dot {
           animation: none;
-        }
-        #confess-splash .cs-bar {
-          transform: translateX(46%);
         }
       }
     </style>
@@ -296,7 +428,12 @@
         </div>
       </div>
       <div class="cs-word">confess<span class="cs-dot">.</span></div>
-      <div class="cs-track" aria-hidden="true"><div class="cs-bar"></div></div>
+      <div class="cs-track" aria-hidden="true"><div id="confess-splash-bar" class="cs-bar"></div></div>
+      <div class="cs-meta">
+        <span id="confess-splash-label">Chargement…</span>
+        <span aria-hidden="true">·</span>
+        <span id="confess-splash-pct" class="cs-pct">6%</span>
+      </div>
     </div>
     <div id="root">
       <div style="max-width:980px;margin:0 auto;padding:32px 20px 64px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65">
