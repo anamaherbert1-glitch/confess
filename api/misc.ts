@@ -1,3 +1,4 @@
+import { getVapidStatus } from './_push.js';
 import {
   fetchPublicSiteConfigFromFirestore,
   FIREBASE_PROJECT_ID,
@@ -13,6 +14,7 @@ function readAction(req: VercelReq): string {
   if (rawPath.endsWith('/geo')) return 'geo';
   if (rawPath.endsWith('/site-config')) return 'site-config';
   if (rawPath.endsWith('/health')) return 'health';
+  if (rawPath.endsWith('/push-config')) return 'push-config';
   return '';
 }
 
@@ -123,6 +125,14 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
         checkedAt: new Date().toISOString(),
       })
     );
+    return;
+  }
+
+  if (action === 'push-config') {
+    const status = getVapidStatus();
+    res.statusCode = 200;
+    res.setHeader('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300');
+    res.end(JSON.stringify(status));
     return;
   }
 

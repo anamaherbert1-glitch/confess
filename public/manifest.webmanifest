@@ -2,7 +2,7 @@
   "id": "/",
   "name": "confess.",
   "short_name": "confess.",
-  "description": "Confessions et histoires de vie 100% anonymes, à lire et à écouter en FR, EN, ES, PT, AR et ZH.",
+  "description": "Confessions et histoires de vie 100% anonymes, à lire en FR et EN.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

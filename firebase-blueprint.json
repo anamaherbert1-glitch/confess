@@ -40,6 +40,8 @@
         "countryCode": { "type": "string", "maxLength": 2, "pattern": "^[A-Z]{2}$" },
         "updatedAt": { "type": "string", "format": "date-time" },
         "moderatedBy": { "type": "string", "maxLength": 160 },
+        "parentStoryId": { "type": "string", "maxLength": 128 },
+        "isSequel": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": [
@@ -282,6 +284,80 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "Subscription": {
+      "title": "Subscription",
+      "description": "Reader subscription to an author or story to receive sequel/new post alerts.",
+      "type": "object",
+      "properties": {
+        "subscriberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "targetType": { "type": "string", "enum": ["author", "story"] },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "storyId": { "type": "string", "maxLength": 128 },
+        "storyTitle": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "enum": ["drole", "triste", "amour", "famille", "secrets", "nuit", "argent", "travail"] },
+        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["subscriberId", "targetType", "targetId", "authorId", "authorName", "storyId", "storyTitle", "category", "lang", "createdAt"]
+    },
+    "PushSubscription": {
+      "title": "PushSubscription",
+      "description": "Private Web Push device endpoint and encryption keys (owner & admin only).",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "endpoint": { "type": "string", "minLength": 10, "maxLength": 1024 },
+        "keys": { "type": "object" },
+        "categories": { "type": "array" },
+        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "userAgent": { "type": "string", "maxLength": 200 },
+        "deviceLabel": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "endpoint", "keys", "categories", "lang", "createdAt", "updatedAt"]
+    },
+    "StoryAlert": {
+      "title": "StoryAlert",
+      "description": "Public non-PII alert emitted when a story or sequel is published so subscribed readers are notified immediately.",
+      "type": "object",
+      "properties": {
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "parentStoryId": { "type": "string", "maxLength": 128 },
+        "storyTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "authorId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "authorName": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "category": { "type": "string", "enum": ["drole", "triste", "amour", "famille", "secrets", "nuit", "argent", "travail"] },
+        "lang": { "type": "string", "enum": ["FR", "EN", "ES", "PT", "AR", "ZH"] },
+        "isSequel": { "type": "boolean" },
+        "pushedAt": { "type": "string", "format": "date-time" },
+        "pushedCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["storyId", "parentStoryId", "storyTitle", "authorId", "authorName", "category", "lang", "isSequel", "createdAt"]
+    },
+    "PushCampaign": {
+      "title": "PushCampaign",
+      "description": "Non-PII admin broadcast message visible in history and online reader notification inbox.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "body": { "type": "string", "minLength": 1, "maxLength": 320 },
+        "url": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "targetMode": { "type": "string", "enum": ["all", "category", "followers"] },
+        "targetCategory": { "type": "string", "maxLength": 40 },
+        "targetAuthorId": { "type": "string", "maxLength": 128 },
+        "targetStoryId": { "type": "string", "maxLength": 128 },
+        "recipientCount": { "type": "number" },
+        "pushSentCount": { "type": "number" },
+        "pushFailedCount": { "type": "number" },
+        "sentBy": { "type": "string", "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "url", "targetMode", "targetCategory", "recipientCount", "pushSentCount", "pushFailedCount", "sentBy", "createdAt"]
     }
   },
   "firestore": {
@@ -332,6 +408,22 @@
     "/actus/{slug}": {
       "schema": { "$ref": "#/entities/ActuArticle" },
       "description": "Editorial articles linked to confessions; public read when published, admin-only write."
+    },
+    "/subscriptions/{subId}": {
+      "schema": { "$ref": "#/entities/Subscription" },
+      "description": "Reader subscriptions to authors or stories; owner create/read/delete, admin list/read."
+    },
+    "/pushSubscriptions/{subDocId}": {
+      "schema": { "$ref": "#/entities/PushSubscription" },
+      "description": "Private Web Push endpoints and keys; strictly owner and admin only."
+    },
+    "/storyAlerts/{alertId}": {
+      "schema": { "$ref": "#/entities/StoryAlert" },
+      "description": "Public alerts for published stories and sequels; non-banned author create, admin update/delete."
+    },
+    "/pushCampaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/PushCampaign" },
+      "description": "Non-PII admin notification broadcasts; public read for online inbox, admin create/update/delete."
     }
   }
 }

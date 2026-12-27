@@ -96,6 +96,8 @@ service cloud.firestore {
         && isValidClientMeta(data)
         && (!('updatedAt' in data) || data.updatedAt is timestamp)
         && (!('moderatedBy' in data) || (data.moderatedBy is string && data.moderatedBy.size() <= 160))
+        && (!('parentStoryId' in data) || (data.parentStoryId is string && data.parentStoryId.size() <= 128 && (data.parentStoryId == '' || isValidId(data.parentStoryId))))
+        && (!('isSequel' in data) || data.isSequel is bool)
         && (!('tags' in data) || (
           data.tags is list
           && data.tags.size() <= 3
@@ -125,7 +127,8 @@ service cloud.firestore {
           'reactions', 'commentsCount', 'reportsCount', 'isHidden', 'createdAt',
           'detectedCategory', 'categorie', 'langue', 'subCategory', 'sousCategorie',
           'emotion', 'intensite', 'confiance', 'tags', 'transcription',
-          'deviceId', 'deviceLabel', 'locationLabel', 'countryCode'
+          'deviceId', 'deviceLabel', 'locationLabel', 'countryCode',
+          'parentStoryId', 'isSequel'
         ])
         && isValidStoryFields(data)
         && data.authorId == request.auth.uid
@@ -661,6 +664,157 @@ service cloud.firestore {
       allow update: if isAdmin() && isValidActuSlug(slug) && isValidActuUpdate(slug)
         && exists(/databases/$(database)/documents/stories/$(incoming().storyId));
       allow delete: if isAdmin() && isValidActuSlug(slug);
+    }
+
+    // ─── Follow / Sequel Subscriptions (strictly owner + admin) ───────────
+    function isValidSubscriptionCreate(data, subId) {
+      return data.keys().hasAll([
+          'subscriberId', 'targetType', 'targetId', 'authorId', 'authorName',
+          'storyId', 'storyTitle', 'category', 'lang', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'subscriberId', 'targetType', 'targetId', 'authorId', 'authorName',
+          'storyId', 'storyTitle', 'category', 'lang', 'createdAt'
+        ])
+        && data.subscriberId == request.auth.uid && isValidId(data.subscriberId)
+        && data.targetType in ['author', 'story']
+        && data.targetId is string && isValidId(data.targetId)
+        && subId == request.auth.uid + '__' + data.targetId
+        && data.authorId is string && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && data.storyId is string && data.storyId.size() <= 128 && (data.storyId == '' || isValidId(data.storyId))
+        && data.storyTitle is string && data.storyTitle.size() <= 160
+        && isValidCategory(data.category)
+        && isValidLang(data.lang)
+        && data.createdAt == request.time;
+    }
+
+    match /subscriptions/{subId} {
+      allow get: if isValidId(subId) && (isAdmin() || (isSignedIn() && existing().subscriberId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.subscriberId == request.auth.uid);
+      allow create: if isValidId(subId) && isSignedIn() && !isBanned() && isValidSubscriptionCreate(incoming(), subId);
+      allow delete: if isValidId(subId) && (isAdmin() || (isSignedIn() && existing().subscriberId == request.auth.uid));
+    }
+
+    // ─── Private Web Push Endpoints & Keys (strictly owner + admin) ───────
+    function isValidPushKeys(k) {
+      return k is map
+        && k.keys().hasAll(['p256dh', 'auth'])
+        && k.keys().hasOnly(['p256dh', 'auth'])
+        && k.p256dh is string && k.p256dh.size() >= 10 && k.p256dh.size() <= 200
+        && k.auth is string && k.auth.size() >= 8 && k.auth.size() <= 100;
+    }
+
+    function isValidCategoriesList(list) {
+      return list is list && list.size() <= 8
+        && (list.size() < 1 || isValidCategory(list[0]))
+        && (list.size() < 2 || isValidCategory(list[1]))
+        && (list.size() < 3 || isValidCategory(list[2]))
+        && (list.size() < 4 || isValidCategory(list[3]))
+        && (list.size() < 5 || isValidCategory(list[4]))
+        && (list.size() < 6 || isValidCategory(list[5]))
+        && (list.size() < 7 || isValidCategory(list[6]))
+        && (list.size() < 8 || isValidCategory(list[7]));
+    }
+
+    function isValidPushSubscription(data) {
+      return data.keys().hasAll(['uid', 'endpoint', 'keys', 'categories', 'lang', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'endpoint', 'keys', 'categories', 'lang', 'userAgent', 'deviceLabel', 'createdAt', 'updatedAt'])
+        && data.uid is string && isValidId(data.uid)
+        && data.endpoint is string && data.endpoint.size() >= 10 && data.endpoint.size() <= 1024
+        && data.endpoint.matches('^https://.*')
+        && isValidPushKeys(data.keys)
+        && isValidCategoriesList(data.categories)
+        && isValidLang(data.lang)
+        && (!('userAgent' in data) || (data.userAgent is string && data.userAgent.size() <= 200))
+        && (!('deviceLabel' in data) || (data.deviceLabel is string && data.deviceLabel.size() <= 64))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /pushSubscriptions/{subDocId} {
+      allow get: if isValidId(subDocId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow create: if isValidId(subDocId) && isSignedIn()
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && isValidPushSubscription(incoming());
+      allow update: if isValidId(subDocId) && isSignedIn()
+        && (existing().uid == request.auth.uid || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && isValidPushSubscription(incoming());
+      allow delete: if isValidId(subDocId) && (isAdmin() || (isSignedIn() && existing().uid == request.auth.uid));
+    }
+
+    // ─── Story & Sequel Alerts (public non-PII read, author create) ────────
+    function isValidStoryAlertCreate(data) {
+      return data.keys().hasAll([
+          'storyId', 'parentStoryId', 'storyTitle', 'authorId', 'authorName',
+          'category', 'lang', 'isSequel', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'storyId', 'parentStoryId', 'storyTitle', 'authorId', 'authorName',
+          'category', 'lang', 'isSequel', 'createdAt'
+        ])
+        && data.storyId is string && isValidId(data.storyId)
+        && data.parentStoryId is string && data.parentStoryId.size() <= 128 && (data.parentStoryId == '' || isValidId(data.parentStoryId))
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 160
+        && data.authorId == request.auth.uid && isValidId(data.authorId)
+        && data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 60
+        && isValidCategory(data.category)
+        && isValidLang(data.lang)
+        && data.isSequel is bool
+        && data.createdAt == request.time;
+    }
+
+    match /storyAlerts/{alertId} {
+      allow get, list: if true;
+      allow create: if isValidId(alertId) && isSignedIn() && !isBanned()
+        && isValidStoryAlertCreate(incoming())
+        && existsAfter(/databases/$(database)/documents/stories/$(incoming().storyId));
+      allow update: if isAdmin() && isValidId(alertId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['pushedAt', 'pushedCount'])
+        && (!('pushedAt' in incoming()) || incoming().pushedAt is timestamp)
+        && (!('pushedCount' in incoming()) || (incoming().pushedCount is number && incoming().pushedCount >= 0));
+      allow delete: if isAdmin() && isValidId(alertId);
+    }
+
+    // ─── Admin Push Campaigns (non-PII public read for online inbox) ───────
+    function isValidPushCampaignCreate(data) {
+      return data.keys().hasAll([
+          'title', 'body', 'url', 'targetMode', 'targetCategory',
+          'recipientCount', 'pushSentCount', 'pushFailedCount', 'sentBy', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'title', 'body', 'url', 'targetMode', 'targetCategory',
+          'targetAuthorId', 'targetStoryId',
+          'recipientCount', 'pushSentCount', 'pushFailedCount', 'sentBy', 'createdAt'
+        ])
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.body is string && data.body.size() >= 1 && data.body.size() <= 320
+        && data.url is string && data.url.size() >= 1 && data.url.size() <= 240
+        && (data.url.matches('^/[^/].*') || data.url == '/' || data.url.matches('^https://www\\.confess\\.website.*'))
+        && data.targetMode in ['all', 'category', 'followers']
+        && data.targetCategory is string && data.targetCategory.size() <= 40
+        && (!('targetAuthorId' in data) || (data.targetAuthorId is string && data.targetAuthorId.size() <= 128))
+        && (!('targetStoryId' in data) || (data.targetStoryId is string && data.targetStoryId.size() <= 128))
+        && data.recipientCount is number && data.recipientCount >= 0
+        && data.pushSentCount is number && data.pushSentCount >= 0
+        && data.pushFailedCount is number && data.pushFailedCount >= 0
+        && data.sentBy is string && data.sentBy.size() <= 160
+        && data.createdAt == request.time;
+    }
+
+    match /pushCampaigns/{campaignId} {
+      allow get, list: if true;
+      allow create: if isAdmin() && isValidId(campaignId) && isValidPushCampaignCreate(incoming());
+      allow update: if isAdmin() && isValidId(campaignId)
+        && incoming().diff(existing()).affectedKeys().hasOnly(['recipientCount', 'pushSentCount', 'pushFailedCount'])
+        && incoming().recipientCount is number && incoming().recipientCount >= 0
+        && incoming().pushSentCount is number && incoming().pushSentCount >= 0
+        && incoming().pushFailedCount is number && incoming().pushFailedCount >= 0;
+      allow delete: if isAdmin() && isValidId(campaignId);
     }
   }
 }

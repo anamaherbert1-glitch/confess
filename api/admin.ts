@@ -1,5 +1,6 @@
 import { handleActuImageUpload } from './_actusImage.js';
 import { handleHeroAudioDelete, handleHeroAudioUpload } from './_heroAudio.js';
+import { handlePushBroadcast } from './_push.js';
 import { handleSitemapRefresh } from './_sitemap.js';
 import type { VercelReq, VercelRes } from './_shared.js';
 
@@ -11,6 +12,7 @@ function readAction(req: VercelReq): string {
   if (rawPath.endsWith('/actus-image')) return 'actus-image';
   if (rawPath.endsWith('/hero-audio')) return 'hero-audio';
   if (rawPath.endsWith('/sitemap-refresh')) return 'sitemap-refresh';
+  if (rawPath.endsWith('/push-broadcast')) return 'push-broadcast';
   return '';
 }
 
@@ -102,6 +104,40 @@ export default async function handler(
     }
 
     const result = await handleSitemapRefresh(authHeader);
+    res.statusCode = result.status;
+    res.end(JSON.stringify(result.body));
+    return;
+  }
+
+  if (action === 'push-broadcast') {
+    if (req.method !== 'POST') {
+      res.statusCode = 405;
+      res.setHeader('Allow', 'POST');
+      res.end(JSON.stringify({ error: 'Method not allowed' }));
+      return;
+    }
+
+    let parsedBody: Record<string, unknown> = {};
+    if (typeof req.body === 'string') {
+      try {
+        parsedBody = JSON.parse(req.body) as Record<string, unknown>;
+      } catch {
+        res.statusCode = 400;
+        res.end(JSON.stringify({ error: 'Requête JSON invalide.' }));
+        return;
+      }
+    } else if (req.body && typeof req.body === 'object') {
+      parsedBody = req.body as Record<string, unknown>;
+    }
+
+    const result = await handlePushBroadcast({
+      authHeader,
+      title: parsedBody.title,
+      body: parsedBody.body,
+      url: parsedBody.url,
+      tag: parsedBody.tag,
+      subscriptions: parsedBody.subscriptions,
+    });
     res.statusCode = result.status;
     res.end(JSON.stringify(result.body));
     return;

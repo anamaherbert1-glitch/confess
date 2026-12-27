@@ -18,6 +18,7 @@ import {
 } from './api/_sitemap';
 import type { SitemapSection } from './api/_sitemap';
 import { handleActuImageUpload } from './api/_actusImage';
+import { getVapidStatus, handlePushBroadcast } from './api/_push';
 import { getCachedRssResponse } from './api/_rss';
 import {
   buildActuPath,
@@ -1028,6 +1029,26 @@ async function startServer() {
       imageBase64: req.body?.imageBase64,
       mimeType: req.body?.mimeType,
       slug: req.body?.slug,
+    });
+    res.status(result.status).json(result.body);
+  });
+
+  // Public Web Push VAPID configuration status (never exposes private key)
+  app.get('/api/push-config', (_req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.status(200).json(getVapidStatus());
+  });
+
+  // Admin-only Web Push dispatch endpoint (mirrors Vercel /api/admin?action=push-broadcast)
+  app.post('/api/push-broadcast', async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    const result = await handlePushBroadcast({
+      authHeader: req.get('authorization'),
+      title: req.body?.title,
+      body: req.body?.body,
+      url: req.body?.url,
+      tag: req.body?.tag,
+      subscriptions: req.body?.subscriptions,
     });
     res.status(result.status).json(result.body);
   });

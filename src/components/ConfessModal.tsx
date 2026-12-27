@@ -33,6 +33,7 @@ interface ConfessModalProps {
   isBanned?: boolean;
   initialDraft?: string;
   isFirstConfession?: boolean;
+  myStories?: Story[];
   onClose: () => void;
   onPublish: (story: Story) => Promise<void>;
 }
@@ -49,6 +50,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   isBanned = false,
   initialDraft = '',
   isFirstConfession = false,
+  myStories = [],
   onClose,
   onPublish,
 }) => {
@@ -57,6 +59,8 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
+  const [isSequel, setIsSequel] = useState(false);
+  const [parentStoryId, setParentStoryId] = useState('');
 
   // Optional user overrides triggered only by clicking the live detected badge
   const [categoryOverride, setCategoryOverride] = useState<ClassifiedCategory | null>(null);
@@ -205,12 +209,16 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
         reportsCount: 0,
         isHidden: false,
         comments: [],
+        ...(isSequel ? { isSequel: true } : {}),
+        ...(isSequel && parentStoryId ? { parentStoryId } : {}),
         isUserCreated: true,
       };
 
       await onPublish(newStory);
       setTitle('');
       setText('');
+      setIsSequel(false);
+      setParentStoryId('');
       setCategoryOverride(null);
       setLangOverride(null);
       setEditingBadge(null);
@@ -486,6 +494,41 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
                 className="w-full rounded-[14px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-2.5 text-[16px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none sm:py-2 sm:text-[13.5px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
               />
             )}
+
+            {/* Optional Sequel Toggle — notifies followers immediately */}
+            <div className="rounded-[14px] border border-[#F0DCE6] bg-[#FFF9FB] px-3.5 py-2.5 dark:border-white/10 dark:bg-[#1B1521]">
+              <label className="flex cursor-pointer items-center gap-2.5 text-[12.5px] font-bold text-[#0A0A0A] dark:text-white">
+                <input
+                  type="checkbox"
+                  checked={isSequel}
+                  onChange={(e) => {
+                    setIsSequel(e.target.checked);
+                    if (!e.target.checked) setParentStoryId('');
+                  }}
+                  className="h-4 w-4 rounded border-[#D9B8C8] accent-[#FF2E7A]"
+                />
+                <span>C&apos;est la suite d&apos;une histoire précédente</span>
+              </label>
+              {isSequel && myStories.length > 0 && (
+                <select
+                  value={parentStoryId}
+                  onChange={(e) => setParentStoryId(e.target.value)}
+                  className="mt-2 w-full rounded-[10px] border border-[#EED8E3] bg-white px-3 py-2 text-[12.5px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
+                >
+                  <option value="">Choisir l&apos;histoire précédente (optionnel)</option>
+                  {myStories.slice(0, 15).map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.title}
+                    </option>
+                  ))}
+                </select>
+              )}
+              {isSequel && (
+                <p className="mt-1 text-[11px] text-[#6B5F66] dark:text-zinc-400">
+                  Tes abonnés seront avertis automatiquement dès la publication.
+                </p>
+              )}
+            </div>
           </div>
 
           {/* Fixed Footer: Alerts + Publish button */}

@@ -35,12 +35,20 @@
       "destination": "/api/admin?action=sitemap-refresh"
     },
     {
+      "source": "/api/push-broadcast",
+      "destination": "/api/admin?action=push-broadcast"
+    },
+    {
       "source": "/api/geo",
       "destination": "/api/misc?action=geo"
     },
     {
       "source": "/api/site-config",
       "destination": "/api/misc?action=site-config"
+    },
+    {
+      "source": "/api/push-config",
+      "destination": "/api/misc?action=push-config"
     },
     {
       "source": "/api/health",

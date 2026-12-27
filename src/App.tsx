@@ -57,6 +57,32 @@ import {
 } from './services/storiesService';
 import { fetchActuBySlug, subscribePublishedActus } from './services/actusService';
 import {
+  createStoryAlertOnPublish,
+  enableWebPushNotifications,
+  getNotificationPermissionState,
+  isStoryFollowed as checkIsStoryFollowed,
+  markNotificationIdsSeen,
+  PushCampaignDoc,
+  readLocalFollows,
+  readSeenNotificationIds,
+  registerPushServiceWorker,
+  showLocalNotification,
+  StoryAlertDoc,
+  subscribeMySubscriptions,
+  subscribePushCampaigns,
+  subscribeRecentStoryAlerts,
+  subscribeToStoryAuthor,
+  unsubscribeFromStoryAuthor,
+} from './services/pushService';
+import {
+  buildInboxItems,
+  NotificationInboxItem,
+} from './components/NotificationBell';
+import {
+  doesAlertMatchSubscriptions,
+  FollowSubscriptionDoc,
+} from './utils/pushAudience';
+import {
   ActuArticle,
   AppRoute,
   AVATAR_GRADIENTS,
@@ -370,6 +396,24 @@ export default function App() {
   const [confessOpen, setConfessOpen] = useState(false);
   const [confessInitialDraft, setConfessInitialDraft] = useState('');
   const [shareStory, setShareStory] = useState<Story | null>(null);
+
+  // Follow / Sequel subscriptions & real-time notification center
+  const [followSubscriptions, setFollowSubscriptions] = useState<FollowSubscriptionDoc[]>(
+    () => readLocalFollows()
+  );
+  const [storyAlerts, setStoryAlerts] = useState<StoryAlertDoc[]>([]);
+  const [pushCampaigns, setPushCampaigns] = useState<PushCampaignDoc[]>([]);
+  const [seenNotificationIds, setSeenNotificationIds] = useState<Set<string>>(() =>
+    readSeenNotificationIds()
+  );
+  const [notificationPermission, setNotificationPermission] = useState<
+    NotificationPermission | 'unsupported'
+  >(() => getNotificationPermissionState());
+  const [enablingPush, setEnablingPush] = useState(false);
+  const seenAlertIdsRef = useRef<Set<string> | null>(null);
+  const seenCampaignIdsRef = useRef<Set<string> | null>(null);
+  const followSubsRef = useRef<FollowSubscriptionDoc[]>(followSubscriptions);
+  followSubsRef.current = followSubscriptions;
 
   // First confession conversion system (shown only until the visitor publishes their first story)
   const [firstPostDone, setFirstPostDone] = useState<boolean>(() =>
@@ -1702,6 +1746,162 @@ export default function App() {
     [stories, trackView, learnTaste, pushToast]
   );
 
+  // Register Service Worker softly on load (supports mobile & desktop Web Push)
+  useEffect(() => {
+    void registerPushServiceWorker();
+  }, []);
+
+  // Subscribe to the signed-in reader's followed authors/stories
+  useEffect(() => {
+    if (!authReady || !authUser?.uid) return;
+    const unsub = subscribeMySubscriptions(authUser.uid, (list) => {
+      setFollowSubscriptions(list);
+    });
+    return () => unsub();
+  }, [authReady, authUser?.uid]);
+
+  // Listen to recent story/sequel alerts & admin push broadcasts (skip toast on initial load)
+  useEffect(() => {
+    const unsubAlerts = subscribeRecentStoryAlerts((list) => {
+      setStoryAlerts(list);
+      if (seenAlertIdsRef.current === null) {
+        seenAlertIdsRef.current = new Set(list.map((a) => a.id));
+        return;
+      }
+      for (const alert of list) {
+        if (seenAlertIdsRef.current.has(alert.id)) continue;
+        seenAlertIdsRef.current.add(alert.id);
+        if (authUser?.uid && alert.authorId === authUser.uid) continue;
+        if (doesAlertMatchSubscriptions(alert, followSubsRef.current)) {
+          const notifTitle = alert.isSequel
+            ? `Suite de ${alert.authorName}`
+            : `Nouvelle histoire de ${alert.authorName}`;
+          pushToast(notifTitle, alert.storyTitle, 'pink');
+          void showLocalNotification(notifTitle, alert.storyTitle, `/histoire/${alert.storyId}`);
+        }
+      }
+    }, 30);
+
+    const unsubCampaigns = subscribePushCampaigns((list) => {
+      setPushCampaigns(list);
+      if (seenCampaignIdsRef.current === null) {
+        seenCampaignIdsRef.current = new Set(list.map((c) => c.id));
+        return;
+      }
+      for (const camp of list) {
+        if (seenCampaignIdsRef.current.has(camp.id)) continue;
+        seenCampaignIdsRef.current.add(camp.id);
+        pushToast(camp.title, camp.body, 'pink');
+        void showLocalNotification(camp.title, camp.body, camp.url);
+      }
+    }, 20);
+
+    return () => {
+      unsubAlerts();
+      unsubCampaigns();
+    };
+  }, [authUser?.uid, pushToast]);
+
+  const isStoryFollowed = useCallback(
+    (story: Story) => checkIsStoryFollowed(story, followSubscriptions),
+    [followSubscriptions]
+  );
+
+  const handleToggleFollow = useCallback(
+    async (story: Story) => {
+      const currentlyFollowed = checkIsStoryFollowed(story, followSubscriptions);
+      if (currentlyFollowed) {
+        setFollowSubscriptions((prev) =>
+          prev.filter((s) => s.storyId !== story.id && s.authorId !== story.authorId)
+        );
+        await unsubscribeFromStoryAuthor(story);
+        pushToast('Abonnement retiré', `Tu ne suis plus ${story.author}.`, 'dark');
+        return;
+      }
+      await ensureSignedIn();
+      const created = await subscribeToStoryAuthor(story);
+      if (created) {
+        setFollowSubscriptions((prev) => [
+          created,
+          ...prev.filter((s) => s.targetId !== created.targetId),
+        ]);
+        pushToast(
+          `Abonné à ${story.author}`,
+          'Tu seras alerté dès la publication de la suite.',
+          'pink'
+        );
+      }
+    },
+    [followSubscriptions, ensureSignedIn, pushToast]
+  );
+
+  const handleEnablePush = useCallback(async () => {
+    setEnablingPush(true);
+    try {
+      await ensureSignedIn();
+      const tasteToStoryCategory: Partial<Record<TasteCategory, StoryCategory>> = {
+        Amour: 'amour',
+        Famille: 'famille',
+        Drôle: 'drole',
+        Triste: 'triste',
+        Secret: 'secrets',
+        Argent: 'argent',
+        Travail: 'travail',
+        Nuit: 'nuit',
+      };
+      const topCategories = Array.from(
+        new Set(
+          (Object.entries(userTaste.scoresCategories || {}) as Array<[TasteCategory, number]>)
+            .filter(([, score]) => score > 0)
+            .sort((a, b) => b[1] - a[1])
+            .map(([cat]) => tasteToStoryCategory[cat])
+            .filter((cat): cat is StoryCategory => Boolean(cat))
+        )
+      ).slice(0, 8);
+      const res = await enableWebPushNotifications(topCategories, activeLang);
+      setNotificationPermission(getNotificationPermissionState());
+      pushToast(
+        res.ok ? 'Notifications activées' : 'Information notifications',
+        res.message,
+        res.ok ? 'success' : 'dark'
+      );
+    } finally {
+      setEnablingPush(false);
+    }
+  }, [ensureSignedIn, userTaste.scoresCategories, activeLang, pushToast]);
+
+  const notificationItems = useMemo(
+    () =>
+      buildInboxItems({
+        alerts: storyAlerts,
+        campaigns: pushCampaigns,
+        seenIds: seenNotificationIds,
+        matchesAlert: (alert) =>
+          !(authUser?.uid && alert.authorId === authUser.uid) &&
+          doesAlertMatchSubscriptions(alert, followSubscriptions),
+      }),
+    [storyAlerts, pushCampaigns, seenNotificationIds, followSubscriptions, authUser?.uid]
+  );
+
+  const unreadNotifications = useMemo(
+    () => notificationItems.filter((item) => item.isUnread).length,
+    [notificationItems]
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    const next = markNotificationIdsSeen(notificationItems.map((i) => i.id));
+    setSeenNotificationIds(next);
+  }, [notificationItems]);
+
+  const handleOpenNotificationItem = useCallback(
+    (item: NotificationInboxItem) => {
+      const next = markNotificationIdsSeen([item.id]);
+      setSeenNotificationIds(next);
+      navigate(item.url || '/');
+    },
+    [navigate]
+  );
+
   // ── Publish Story: saves remotely when signed in, seamlessly saves locally if auth isn't ready ──
   const handlePublish = useCallback(
     async (story: Story) => {
@@ -1755,7 +1955,10 @@ export default function App() {
             intensite: story.intensite,
             confiance: story.confiance,
             tags: story.tags,
+            parentStoryId: story.parentStoryId,
+            isSequel: story.isSequel,
           });
+          void createStoryAlertOnPublish(story);
           publishedRemotely = true;
         } catch {
           // Fall back seamlessly to local publication with zero error banner
@@ -2025,6 +2228,8 @@ export default function App() {
     onReport: (id: string) => void handleReport(id),
     onNotInterested: handleNotInterested,
     onShare: handleShare,
+    isStoryFollowed,
+    onToggleFollow: (s: Story) => void handleToggleFollow(s),
     onOpenDetail: openStoryDetail,
     onMarkRead: handleMarkRead,
     onStoryDwell: handleStoryDwell,
@@ -2063,15 +2268,14 @@ export default function App() {
           onOpenConfess={() => setConfessOpen(true)}
           darkMode={darkMode}
           onToggleDarkMode={() => setDarkMode((d) => !d)}
-          onShowLivePulse={() =>
-            pushToast(
-              onlineCount > 1
-                ? `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`
-                : 'Communauté active',
-              `${storiesToday.toLocaleString('fr-FR')} histoire${storiesToday > 1 ? 's' : ''} publiée${storiesToday > 1 ? 's' : ''} aujourd'hui`,
-              'pink'
-            )
-          }
+          notificationItems={notificationItems}
+          unreadNotifications={unreadNotifications}
+          followedCount={followSubscriptions.length}
+          notificationPermission={notificationPermission}
+          enablingPush={enablingPush}
+          onEnablePush={() => void handleEnablePush()}
+          onMarkAllNotificationsRead={handleMarkAllNotificationsRead}
+          onOpenNotificationItem={handleOpenNotificationItem}
         />
       )}
 
@@ -2241,6 +2445,7 @@ export default function App() {
                           userReactions={profile.likedReactions[story.id] || {}}
                           isMeToo={profile.meTooIds.includes(story.id)}
                           isReported={profile.reportedIds.includes(story.id)}
+                          isFollowed={isStoryFollowed(story)}
                           reasonBadge={reasonBadge}
                           onReact={(id, type) => void handleReact(id, type)}
                           onMeToo={(id) => void handleMeToo(id)}
@@ -2249,6 +2454,7 @@ export default function App() {
                           onReport={(id) => void handleReport(id)}
                           onNotInterested={handleNotInterested}
                           onShare={handleShare}
+                          onToggleFollow={(s) => void handleToggleFollow(s)}
                           onOpenDetail={openStoryDetail}
                           onMarkRead={handleMarkRead}
                           onStoryDwell={handleStoryDwell}
@@ -2480,6 +2686,7 @@ export default function App() {
             isBanned={isBanned}
             initialDraft={confessInitialDraft}
             isFirstConfession={!firstPostDone && profile.myStoryIds.length === 0}
+            myStories={stories.filter((s) => profile.myStoryIds.includes(s.id))}
             onClose={() => {
               setConfessOpen(false);
               setConfessInitialDraft('');

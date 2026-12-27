@@ -1,7 +1,8 @@
 import React from 'react';
-import { Bell, Heart, Moon, Search, Sun, X } from 'lucide-react';
+import { Heart, Moon, Search, Sun, X } from 'lucide-react';
 import { AppRoute, LANGUAGE_META, LanguageCode } from '../types';
 import { formatNumberFR } from '../utils/audio';
+import { NotificationBell, NotificationInboxItem } from './NotificationBell';
 
 interface HeaderProps {
   route: AppRoute;
@@ -16,7 +17,14 @@ interface HeaderProps {
   onOpenConfess: () => void;
   darkMode: boolean;
   onToggleDarkMode: () => void;
-  onShowLivePulse: () => void;
+  notificationItems: NotificationInboxItem[];
+  unreadNotifications: number;
+  followedCount: number;
+  notificationPermission: NotificationPermission | 'unsupported';
+  enablingPush: boolean;
+  onEnablePush: () => void;
+  onMarkAllNotificationsRead: () => void;
+  onOpenNotificationItem: (item: NotificationInboxItem) => void;
 }
 
 export const BrandLogo: React.FC<{ onClick: () => void }> = ({ onClick }) => (
@@ -52,7 +60,14 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenConfess,
   darkMode,
   onToggleDarkMode,
-  onShowLivePulse,
+  notificationItems,
+  unreadNotifications,
+  followedCount,
+  notificationPermission,
+  enablingPush,
+  onEnablePush,
+  onMarkAllNotificationsRead,
+  onOpenNotificationItem,
 }) => {
   const navItems: Array<{ label: string; path: string; active: boolean }> = [
     { label: 'Accueil', path: '/', active: route.page === 'home' },
@@ -130,15 +145,16 @@ export const Header: React.FC<HeaderProps> = ({
             {darkMode ? <Sun className="h-[19px] w-[19px] md:h-[18px] md:w-[18px]" /> : <Moon className="h-[19px] w-[19px] md:h-[18px] md:w-[18px]" />}
           </button>
 
-          <button
-            type="button"
-            onClick={onShowLivePulse}
-            aria-label="Activité en direct"
-            className="relative hidden h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#1A1A1A] transition-colors hover:bg-[#FCECF3] sm:flex dark:text-zinc-200 dark:hover:bg-white/10"
-          >
-            <Bell className="h-[18px] w-[18px]" />
-            <span className="absolute right-1.5 top-1.5 h-2 w-2 rounded-full bg-[#FF2E7A]" />
-          </button>
+          <NotificationBell
+            items={notificationItems}
+            unreadCount={unreadNotifications}
+            followedCount={followedCount}
+            permissionState={notificationPermission}
+            enablingPush={enablingPush}
+            onEnablePush={onEnablePush}
+            onMarkAllRead={onMarkAllNotificationsRead}
+            onOpenItem={onOpenNotificationItem}
+          />
 
           <button
             type="button"

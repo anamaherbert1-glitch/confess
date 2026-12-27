@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  BellPlus,
+  BellRing,
   EyeOff,
   Flag,
   MessageCircle,
@@ -16,6 +18,7 @@ interface StoryCardProps {
   userReactions: Partial<Record<ReactionType, boolean>>;
   isMeToo: boolean;
   isReported: boolean;
+  isFollowed?: boolean;
   defaultExpanded?: boolean;
   hideInlineComments?: boolean;
   reasonBadge?: string;
@@ -26,6 +29,7 @@ interface StoryCardProps {
   onReport: (storyId: string) => void;
   onNotInterested?: (story: Story) => void;
   onShare: (story: Story) => void;
+  onToggleFollow?: (story: Story) => void;
   onOpenDetail: (storyId: string) => void;
   onMarkRead: (storyId: string) => void;
   onStoryDwell?: (story: Story, durationMs: number, interacted: boolean) => void;
@@ -37,6 +41,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   userReactions,
   isMeToo,
   isReported,
+  isFollowed = false,
   defaultExpanded = false,
   hideInlineComments = false,
   reasonBadge,
@@ -47,6 +52,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   onReport,
   onNotInterested,
   onShare,
+  onToggleFollow,
   onOpenDetail,
   onMarkRead,
   onStoryDwell,
@@ -203,22 +209,61 @@ export const StoryCard: React.FC<StoryCardProps> = ({
               </span>
             );
           })()}
+          {story.isSequel && (
+            <span className="inline-flex items-center rounded-full bg-[#FFF0F6] px-2 py-0.5 text-[10px] font-extrabold tracking-[0.04em] text-[#D01057] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
+              SUITE
+            </span>
+          )}
           <span className="text-[12px] font-medium text-[#6B5F66] dark:text-zinc-400">
             {story.createdAtLabel} • {story.lang}
           </span>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            interactedRef.current = true;
-            onShare(story);
-          }}
-          aria-label="Partager l'histoire"
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6B5F66] transition-colors hover:bg-[#FFF0F6] hover:text-[#D01057] active:scale-95 sm:h-8 sm:w-8 dark:text-zinc-400 dark:hover:bg-white/10"
-        >
-          <Share2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
-        </button>
+        <div className="flex shrink-0 items-center gap-1">
+          {onToggleFollow && (
+            <button
+              type="button"
+              onClick={() => {
+                interactedRef.current = true;
+                onToggleFollow(story);
+              }}
+              aria-label={
+                isFollowed
+                  ? `Ne plus suivre ${story.author}`
+                  : `Suivre ${story.author} pour la suite`
+              }
+              aria-pressed={isFollowed}
+              className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-full px-2.5 text-[11px] font-bold transition-all active:scale-95 ${
+                isFollowed
+                  ? 'border border-[#FF2E7A]/40 bg-[#FFF0F6] text-[#D01057] dark:bg-[#3F1629] dark:text-[#FF8BB4]'
+                  : 'border border-[#EED8E3] bg-white text-[#5C5157] hover:border-[#FF2E7A]/50 hover:text-[#D01057] dark:border-white/15 dark:bg-[#17121C] dark:text-zinc-300'
+              }`}
+            >
+              {isFollowed ? (
+                <>
+                  <BellRing className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                  <span>Abonné</span>
+                </>
+              ) : (
+                <>
+                  <BellPlus className="h-3.5 w-3.5" />
+                  <span>Suivre</span>
+                </>
+              )}
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              interactedRef.current = true;
+              onShare(story);
+            }}
+            aria-label="Partager l'histoire"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-[#6B5F66] transition-colors hover:bg-[#FFF0F6] hover:text-[#D01057] active:scale-95 sm:h-8 sm:w-8 dark:text-zinc-400 dark:hover:bg-white/10"
+          >
+            <Share2 className="h-4 w-4 sm:h-3.5 sm:w-3.5" />
+          </button>
+        </div>
       </div>
 
       {/* Author + Story Content */}

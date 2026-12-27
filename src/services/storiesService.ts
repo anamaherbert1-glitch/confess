@@ -72,6 +72,8 @@ export interface FirestoreStoryDoc {
   deviceLabel?: string;
   locationLabel?: string;
   countryCode?: string;
+  parentStoryId?: string;
+  isSequel?: boolean;
 }
 
 export function formatRelativeTimeFR(date: Date): string {
@@ -143,6 +145,8 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
     deviceLabel: typeof data.deviceLabel === 'string' ? data.deviceLabel : undefined,
     locationLabel: typeof data.locationLabel === 'string' ? data.locationLabel : undefined,
     countryCode: typeof data.countryCode === 'string' ? data.countryCode : undefined,
+    parentStoryId: typeof data.parentStoryId === 'string' && data.parentStoryId ? data.parentStoryId : undefined,
+    isSequel: Boolean(data.isSequel),
     comments: [],
     isFromFirestore: true,
   };
@@ -496,6 +500,8 @@ export async function createStoryInFirestore(params: {
   confiance?: number;
   tags?: string[];
   transcription?: string;
+  parentStoryId?: string;
+  isSequel?: boolean;
 }): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (!uid) throw new Error('Authentification requise pour publier.');
@@ -553,6 +559,8 @@ export async function createStoryInFirestore(params: {
     deviceLabel: meta.deviceLabel,
     ...(meta.locationLabel ? { locationLabel: meta.locationLabel } : {}),
     ...(meta.countryCode ? { countryCode: meta.countryCode } : {}),
+    ...(params.parentStoryId ? { parentStoryId: params.parentStoryId.slice(0, 128) } : {}),
+    ...(params.isSequel ? { isSequel: true } : {}),
     createdAt: serverTimestamp(),
   };
 

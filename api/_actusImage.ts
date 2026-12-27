@@ -39,7 +39,7 @@ function getFirebaseWebApiKey(): string {
   return cachedWebApiKey;
 }
 
-async function verifyAdminIdToken(
+export async function verifyAdminIdToken(
   authHeader: string | undefined
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   const raw = (authHeader || '').trim();

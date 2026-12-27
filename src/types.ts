@@ -71,6 +71,8 @@ export interface Story {
   deviceLabel?: string;
   locationLabel?: string;
   countryCode?: string;
+  parentStoryId?: string;
+  isSequel?: boolean;
   isFromFirestore?: boolean;
   isUserCreated?: boolean;
 }

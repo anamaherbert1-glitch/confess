@@ -2,6 +2,8 @@ import React, { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Award,
+  BellPlus,
+  BellRing,
   CheckCircle2,
   Flame,
   Heart,
@@ -39,6 +41,8 @@ interface CommonStoryHandlers {
   onLoadComments?: (storyId: string) => void;
   onReport: (storyId: string) => void;
   onShare: (story: Story) => void;
+  isStoryFollowed?: (story: Story) => boolean;
+  onToggleFollow?: (story: Story) => void;
   onOpenDetail: (storyId: string) => void;
   onMarkRead: (storyId: string) => void;
 }
@@ -125,12 +129,14 @@ export const TrendingPage: React.FC<{
                   userReactions={handlers.profile.likedReactions[story.id] || {}}
                   isMeToo={handlers.profile.meTooIds.includes(story.id)}
                   isReported={handlers.profile.reportedIds.includes(story.id)}
+                  isFollowed={handlers.isStoryFollowed ? handlers.isStoryFollowed(story) : false}
                   onReact={handlers.onReact}
                   onMeToo={handlers.onMeToo}
                   onAddComment={handlers.onAddComment}
                   onLoadComments={handlers.onLoadComments}
                   onReport={handlers.onReport}
                   onShare={handlers.onShare}
+                  onToggleFollow={handlers.onToggleFollow}
                   onOpenDetail={handlers.onOpenDetail}
                   onMarkRead={handlers.onMarkRead}
                 />
@@ -681,15 +687,57 @@ export const StoryDetailPage: React.FC<{
             userReactions={handlers.profile.likedReactions[story.id] || {}}
             isMeToo={handlers.profile.meTooIds.includes(story.id)}
             isReported={handlers.profile.reportedIds.includes(story.id)}
+            isFollowed={handlers.isStoryFollowed ? handlers.isStoryFollowed(story) : false}
             onReact={handlers.onReact}
             onMeToo={handlers.onMeToo}
             onAddComment={handlers.onAddComment}
             onLoadComments={handlers.onLoadComments}
             onReport={handlers.onReport}
             onShare={handlers.onShare}
+            onToggleFollow={handlers.onToggleFollow}
             onOpenDetail={handlers.onOpenDetail}
             onMarkRead={handlers.onMarkRead}
           />
+          {handlers.onToggleFollow && (() => {
+            const followed = handlers.isStoryFollowed ? handlers.isStoryFollowed(story) : false;
+            return (
+              <div className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#F5D6E4] bg-[#FFF5F9] px-4 py-3.5 dark:border-[#FF2E7A]/30 dark:bg-[#241621]">
+                <div className="min-w-0 flex-1">
+                  <p className="text-[13.5px] font-extrabold text-[#0A0A0A] dark:text-white">
+                    {followed
+                      ? `Tu suis ${story.author}`
+                      : `Cette histoire n'est pas finie ?`}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[#5C5157] dark:text-zinc-300">
+                    {followed
+                      ? 'Tu seras alerté dès que cet auteur publiera la suite ou une nouvelle histoire.'
+                      : `Abonne-toi à ${story.author} pour recevoir une alerte sur téléphone et ordinateur dès que la suite sort.`}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handlers.onToggleFollow?.(story)}
+                  className={`inline-flex shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-bold transition-transform active:scale-95 ${
+                    followed
+                      ? 'border border-[#FF2E7A]/40 bg-white text-[#D01057] dark:bg-[#17121C] dark:text-[#FF8BB4]'
+                      : 'bg-pink-gradient shadow-pink-btn text-white hover:scale-[1.02]'
+                  }`}
+                >
+                  {followed ? (
+                    <>
+                      <BellRing className="h-4 w-4" />
+                      <span>Abonné</span>
+                    </>
+                  ) : (
+                    <>
+                      <BellPlus className="h-4 w-4" />
+                      <span>S&apos;abonner pour la suite</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            );
+          })()}
           <div ref={storyEndRef} aria-hidden="true" className="h-px w-full" />
 
           {adConfig && (

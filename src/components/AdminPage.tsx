@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   Ban,
   BarChart3,
+  Bell,
   Check,
   CheckCircle2,
   Copy,
@@ -81,7 +82,17 @@ import {
   formatRelativeTimeFR,
 } from '../services/storiesService';
 import { subscribeAllActusAdmin } from '../services/actusService';
+import {
+  PushCampaignDoc,
+  StoryAlertDoc,
+  subscribeAdminAllSubscriptions,
+  subscribeAdminPushDevices,
+  subscribePushCampaigns,
+  subscribeRecentStoryAlerts,
+} from '../services/pushService';
+import { FollowSubscriptionDoc, PushDeviceDoc } from '../utils/pushAudience';
 import { AdminActusTab } from './AdminActusTab';
+import { AdminPushTab } from './AdminPushTab';
 import {
   ActuArticle,
   ALL_LANGUAGES,
@@ -97,6 +108,7 @@ type AdminTab =
   | 'visits'
   | 'stories'
   | 'actus'
+  | 'notifications'
   | 'comments'
   | 'reports'
   | 'messages'
@@ -199,6 +211,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [rawPresence, setRawPresence] = useState<PresenceUserItem[]>([]);
   const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
+  const [pushDevices, setPushDevices] = useState<PushDeviceDoc[]>([]);
+  const [followSubs, setFollowSubs] = useState<FollowSubscriptionDoc[]>([]);
+  const [storyAlerts, setStoryAlerts] = useState<StoryAlertDoc[]>([]);
+  const [pushCampaigns, setPushCampaigns] = useState<PushCampaignDoc[]>([]);
   const [config, setConfig] = useState<SiteConfig>(siteConfig || DEFAULT_SITE_CONFIG);
   const [forbiddenDraft, setForbiddenDraft] = useState<string>(
     (siteConfig || DEFAULT_SITE_CONFIG).forbiddenWords.join(', ')
@@ -349,6 +365,32 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           markOk('actus');
         },
         (err) => markErr('actus', err)
+      ),
+      subscribeAdminPushDevices(
+        (list) => {
+          setPushDevices(list);
+          markOk('pushSubscriptions');
+        },
+        (err) => markErr('pushSubscriptions', err)
+      ),
+      subscribeAdminAllSubscriptions(
+        (list) => {
+          setFollowSubs(list);
+          markOk('subscriptions');
+        },
+        (err) => markErr('subscriptions', err)
+      ),
+      subscribeRecentStoryAlerts(
+        (list) => {
+          setStoryAlerts(list);
+        },
+        50
+      ),
+      subscribePushCampaigns(
+        (list) => {
+          setPushCampaigns(list);
+        },
+        40
       ),
     ];
 
@@ -1063,6 +1105,12 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     { id: 'visits', label: 'Visites', icon: <Eye className="h-4 w-4" />, badge: visitsTotals.pageViews || undefined },
     { id: 'stories', label: 'Histoires', icon: <FileText className="h-4 w-4" /> },
     { id: 'actus', label: 'Actus & RSS', icon: <Newspaper className="h-4 w-4" />, badge: actus.length || undefined },
+    {
+      id: 'notifications',
+      label: 'Notifications',
+      icon: <Bell className="h-4 w-4" />,
+      badge: storyAlerts.filter((a) => !a.pushedAtMs).length || undefined,
+    },
     { id: 'comments', label: 'Commentaires', icon: <MessageCircle className="h-4 w-4" /> },
     { id: 'reports', label: 'Signalements', icon: <Flag className="h-4 w-4" />, badge: kpis.pendingReports || undefined },
     { id: 'messages', label: 'Messages', icon: <Mail className="h-4 w-4" />, badge: kpis.newMessages || undefined },
@@ -1222,6 +1270,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 {activeTab === 'visits' && 'Récapitulatif des visites'}
                 {activeTab === 'stories' && 'Histoires & Vocaux'}
                 {activeTab === 'actus' && 'Actus & Flux RSS'}
+                {activeTab === 'notifications' && 'Notifications Push'}
                 {activeTab === 'comments' && 'Modération commentaires'}
                 {activeTab === 'reports' && 'Signalements'}
                 {activeTab === 'messages' && 'Messages de contact'}
@@ -3100,6 +3149,17 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         {/* ═══════════════ TAB: ACTUS & RSS ═══════════════ */}
         {activeTab === 'actus' && (
           <AdminActusTab actus={actus} stories={stories} onNotify={onNotify} />
+        )}
+
+        {/* ═══════════════ TAB: PUSH NOTIFICATIONS ═══════════════ */}
+        {activeTab === 'notifications' && (
+          <AdminPushTab
+            pushDevices={pushDevices}
+            subscriptions={followSubs}
+            storyAlerts={storyAlerts}
+            campaigns={pushCampaigns}
+            onNotify={onNotify}
+          />
         )}
 
         {/* ═══════════════ TAB: AUDIT LOGS ═══════════════ */}
