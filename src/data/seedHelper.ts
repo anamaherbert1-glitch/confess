@@ -1,5 +1,4 @@
 import { AVATAR_GRADIENTS, LanguageCode, Story, StoryCategory } from '../types';
-import { makeWaveform } from '../utils/audio';
 
 export interface CompactSeedStory {
   id: string;
@@ -35,9 +34,9 @@ export function hydrateSeedStories(items: CompactSeedStory[]): Story[] {
     createdAtLabel: item.createdAtLabel,
     readTimeMinutes: item.readTimeMinutes ?? Math.max(1, Math.min(3, Math.round(item.text.split(/\s+/).length / 65))),
     views: item.views,
-    isAudio: Boolean(item.isAudio),
-    audioDurationSec: item.isAudio ? item.audioDurationSec ?? 52 : undefined,
-    waveform: item.isAudio ? makeWaveform(item.id, 46) : undefined,
+    isAudio: false,
+    audioDurationSec: undefined,
+    waveform: undefined,
     reactions: item.reactions,
     meTooCount: item.meTooCount,
     comments: (item.comments ?? []).map((c, idx) => ({

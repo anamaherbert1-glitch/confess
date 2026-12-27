@@ -4,15 +4,11 @@ import {
   Award,
   CheckCircle2,
   Flame,
-  Headphones,
   Heart,
   Mail,
   MessageCircle,
-  Pause,
-  Play,
   Send,
   ShieldCheck,
-  SkipForward,
   Trash2,
   UserRound,
 } from 'lucide-react';
@@ -23,26 +19,18 @@ import { subscribeStoryComments } from '../services/storiesService';
 import {
   AVATAR_GRADIENTS,
   CATEGORY_MAP,
-  LANGUAGE_META,
   LanguageCode,
   ReactionType,
   Story,
   StoryComment,
   UserProfile,
 } from '../types';
-import { formatCompact, formatDuration, formatNumberFR } from '../utils/audio';
+import { formatCompact, formatNumberFR } from '../utils/audio';
 import { computeTrendingScore } from '../utils/userTaste';
-import { Waveform } from './Waveform';
 import { StoryCard } from './StoryCard';
 
 interface CommonStoryHandlers {
-  activeAudioId: string | null;
-  isAudioPlaying: boolean;
-  audioElapsed: number;
-  audioDuration: number;
   profile: UserProfile;
-  onTogglePlay: (story: Story) => void;
-  onSeek: (story: Story, ratio: number) => void;
   onReact: (storyId: string, type: ReactionType) => void;
   onMeToo: (storyId: string) => void;
   onAddComment: (storyId: string, text: string) => void;
@@ -87,7 +75,7 @@ export const TrendingPage: React.FC<{ stories: Story[]; handlers: CommonStoryHan
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h1 className="font-display text-[32px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[38px] dark:text-white">
-            Les plus <span className="text-pink-gradient">écoutées</span>
+            Les plus <span className="text-pink-gradient">lues</span>
           </h1>
           <p className="mt-1 text-[15px] text-[#5F545A] dark:text-zinc-400">
             Les confessions qui touchent le plus de monde en ce moment.
@@ -128,18 +116,9 @@ export const TrendingPage: React.FC<{ stories: Story[]; handlers: CommonStoryHan
             </div>
             <StoryCard
               story={story}
-              isPlaying={handlers.activeAudioId === story.id && handlers.isAudioPlaying}
-              progress={
-                handlers.activeAudioId === story.id && handlers.audioDuration > 0
-                  ? handlers.audioElapsed / handlers.audioDuration
-                  : 0
-              }
-              elapsed={handlers.activeAudioId === story.id ? handlers.audioElapsed : 0}
               userReactions={handlers.profile.likedReactions[story.id] || {}}
               isMeToo={handlers.profile.meTooIds.includes(story.id)}
               isReported={handlers.profile.reportedIds.includes(story.id)}
-              onTogglePlay={handlers.onTogglePlay}
-              onSeek={handlers.onSeek}
               onReact={handlers.onReact}
               onMeToo={handlers.onMeToo}
               onAddComment={handlers.onAddComment}
@@ -156,207 +135,25 @@ export const TrendingPage: React.FC<{ stories: Story[]; handlers: CommonStoryHan
   );
 };
 
-export const VocalPage: React.FC<{
-  stories: Story[];
-  activeAudioId: string | null;
-  isAudioPlaying: boolean;
-  audioElapsed: number;
-  audioDuration: number;
-  listeningCount: number;
-  onTogglePlay: (story: Story) => void;
-  onSeek: (story: Story, ratio: number) => void;
-  onNextVocal: () => void;
-  onMeToo: (storyId: string) => void;
-  meTooIds: string[];
-}> = ({
-  stories,
-  activeAudioId,
-  isAudioPlaying,
-  audioElapsed,
-  audioDuration,
-  listeningCount,
-  onTogglePlay,
-  onSeek,
-  onNextVocal,
-  onMeToo,
-  meTooIds,
-}) => {
-  const vocals = stories.filter((s) => s.isAudio);
-  const current = vocals.find((s) => s.id === activeAudioId) || vocals[0];
-  const progress =
-    current && current.id === activeAudioId && audioDuration > 0
-      ? Math.min(1, audioElapsed / audioDuration)
-      : 0;
-  const currentPlaying = current ? current.id === activeAudioId && isAudioPlaying : false;
-
-  return (
-    <div className="mx-auto max-w-[1000px] px-4 py-6 md:px-6 md:py-8">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="font-display text-[32px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[38px] dark:text-white">
-            Mode <span className="text-pink-gradient">Vocal</span>
-          </h1>
-          <p className="mt-1 text-[15px] text-[#5F545A] dark:text-zinc-400">
-            Lecture enchaînée en continu. Ferme les yeux et écoute.
-          </p>
-        </div>
-        <div className="inline-flex items-center gap-2 rounded-full bg-[#FFE6F0] px-4 py-2 text-[12.5px] font-bold text-[#D01057] dark:bg-[#3A1427] dark:text-[#FF8BB4]">
-          <Headphones className="h-4 w-4" />
-          <span className="tabular-nums">
-            {listeningCount > 1 ? `${formatNumberFR(listeningCount)} écoutent` : 'Écoute en direct'}
-          </span>
-        </div>
-      </div>
-
-      {/* Big Black Spotlight Player */}
-      {current && (
-        <div className="mt-6 overflow-hidden rounded-[26px] bg-[#0B0A0D] p-6 text-white shadow-[0_24px_60px_-20px_rgba(255,46,122,0.35)] ring-1 ring-white/10 sm:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="rounded-full bg-[#FF2E7A]/20 px-3 py-1 text-[11px] font-bold text-[#FF7DAE]">
-              {CATEGORY_MAP[current.category].badgeText} • {current.lang}
-            </span>
-            <span className="text-[12px] text-zinc-400">
-              {current.author} • {current.createdAtLabel}
-            </span>
-          </div>
-
-          <h2 className="mt-4 font-display text-[24px] font-extrabold leading-tight sm:text-[28px]">
-            {current.title}
-          </h2>
-          <p className="mt-2 max-w-[68ch] text-[15px] leading-relaxed text-zinc-300">
-            {current.text}
-          </p>
-
-          <div className="mt-6">
-            <Waveform
-              bars={current.waveform || []}
-              progress={progress}
-              isPlaying={currentPlaying}
-              onSeek={(ratio) => onSeek(current, ratio)}
-              variant="dark"
-              height={46}
-              maxBars={46}
-            />
-            <div className="mt-2 flex justify-between text-[12px] font-semibold tabular-nums text-zinc-400">
-              <span>{current.id === activeAudioId ? formatDuration(audioElapsed) : '0:00'}</span>
-              <span>{formatDuration(current.audioDurationSec || 45)}</span>
-            </div>
-          </div>
-
-          <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={() => onTogglePlay(current)}
-                className="bg-pink-gradient shadow-pink-btn inline-flex items-center gap-2 rounded-full px-6 py-3 text-[14px] font-bold text-white transition-transform hover:scale-[1.02] active:scale-95"
-              >
-                {currentPlaying ? (
-                  <>
-                    <Pause className="h-4.5 w-4.5 fill-current" />
-                    <span>Pause</span>
-                  </>
-                ) : (
-                  <>
-                    <Play className="h-4.5 w-4.5 fill-current" />
-                    <span>Écouter maintenant</span>
-                  </>
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={onNextVocal}
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/10 px-4 py-3 text-[13px] font-bold text-white hover:bg-white/20"
-              >
-                <SkipForward className="h-4 w-4" />
-                <span>Suivant</span>
-              </button>
-            </div>
-
-            <button
-              type="button"
-              onClick={() => onMeToo(current.id)}
-              className={`rounded-full px-5 py-2.5 text-[13px] font-bold transition-all ${
-                meTooIds.includes(current.id)
-                  ? 'bg-pink-gradient text-white shadow-pink-btn'
-                  : 'bg-white/10 text-[#FF8BB4] hover:bg-white/20'
-              }`}
-            >
-              Moi aussi {current.meTooCount}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Queue List */}
-      <h3 className="mt-8 font-display text-[17px] font-extrabold text-[#0A0A0A] dark:text-white">
-        File d&apos;écoute ({vocals.length} vocaux)
-      </h3>
-      <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {vocals.map((v) => {
-          const isCurrent = current?.id === v.id;
-          const vPlaying = isCurrent && isAudioPlaying && activeAudioId === v.id;
-          return (
-            <button
-              key={v.id}
-              type="button"
-              onClick={() => onTogglePlay(v)}
-              className={`flex items-center gap-3 rounded-[18px] border p-3.5 text-left transition-all ${
-                isCurrent
-                  ? 'border-[#FF2E7A] bg-[#FFF0F6] dark:bg-[#2B1220]'
-                  : 'border-[#F3E4EC] bg-white hover:border-[#FF6B9D] dark:border-white/10 dark:bg-[#141018]'
-              }`}
-            >
-              <span
-                className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-                  vPlaying ? 'bg-pink-gradient text-white shadow-pink-btn' : 'bg-[#0A0A0A] text-white dark:bg-[#FF2E7A]'
-                }`}
-              >
-                {vPlaying ? <Pause className="h-4 w-4 fill-current" /> : <Play className="ml-0.5 h-4 w-4 fill-current" />}
-              </span>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-display text-[14px] font-bold text-[#0A0A0A] dark:text-white">
-                  {v.title}
-                </p>
-                <p className="mt-0.5 text-[12px] text-[#6B5F66] dark:text-zinc-400">
-                  {v.author} • {LANGUAGE_META[v.lang].flag} {v.lang} • {formatDuration(v.audioDurationSec || 35)}
-                </p>
-              </div>
-            </button>
-          );
-        })}
-      </div>
-    </div>
-  );
-};
-
 export const CommunityPage: React.FC<{
   onlineCount: number;
-  listeningCount: number;
   readCount: number;
   onOpenConfess: () => void;
-}> = ({ onlineCount, listeningCount, readCount, onOpenConfess }) => (
+}> = ({ onlineCount, readCount, onOpenConfess }) => (
   <div className="mx-auto max-w-[980px] px-4 py-6 md:px-6 md:py-8">
     <h1 className="font-display text-[32px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[38px] dark:text-white">
       Communauté <span className="text-pink-gradient">en direct</span>
     </h1>
     <p className="mt-1 text-[15px] text-[#5F545A] dark:text-zinc-400">
-      Un espace anonyme et bienveillant pour lire, écouter et s&apos;entraider sans jugement.
+      Un espace anonyme et bienveillant pour lire, partager et s&apos;entraider sans jugement.
     </p>
 
-    <div className={`mt-6 grid grid-cols-1 gap-4 ${onlineCount > 1 ? 'sm:grid-cols-3' : 'sm:grid-cols-1'}`}>
+    <div className={`mt-6 grid grid-cols-1 gap-4 ${onlineCount > 1 ? 'sm:grid-cols-2' : 'sm:grid-cols-1'}`}>
       {onlineCount > 1 && (
         <div className="rounded-[20px] bg-[#0B0A0D] p-5 text-white">
           <p className="text-[12px] font-semibold text-zinc-400">En ligne maintenant</p>
           <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-white">
             {formatNumberFR(onlineCount)}
-          </p>
-        </div>
-      )}
-      {listeningCount > 1 && (
-        <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
-          <p className="text-[12px] font-semibold text-[#6B5F66] dark:text-zinc-400">Écoutent un vocal</p>
-          <p className="mt-1 font-display text-[30px] font-extrabold tabular-nums text-[#FF2E7A]">
-            {formatNumberFR(listeningCount)}
           </p>
         </div>
       )}
@@ -561,18 +358,9 @@ export const ProfilePage: React.FC<{
             <StoryCard
               key={story.id}
               story={story}
-              isPlaying={handlers.activeAudioId === story.id && handlers.isAudioPlaying}
-              progress={
-                handlers.activeAudioId === story.id && handlers.audioDuration > 0
-                  ? handlers.audioElapsed / handlers.audioDuration
-                  : 0
-              }
-              elapsed={handlers.activeAudioId === story.id ? handlers.audioElapsed : 0}
               userReactions={handlers.profile.likedReactions[story.id] || {}}
               isMeToo={handlers.profile.meTooIds.includes(story.id)}
               isReported={handlers.profile.reportedIds.includes(story.id)}
-              onTogglePlay={handlers.onTogglePlay}
-              onSeek={handlers.onSeek}
               onReact={handlers.onReact}
               onMeToo={handlers.onMeToo}
               onAddComment={handlers.onAddComment}
@@ -818,18 +606,9 @@ export const StoryDetailPage: React.FC<{
             story={{ ...story, comments: liveComments, commentsCount: liveComments.length }}
             defaultExpanded
             hideInlineComments
-            isPlaying={handlers.activeAudioId === story.id && handlers.isAudioPlaying}
-            progress={
-              handlers.activeAudioId === story.id && handlers.audioDuration > 0
-                ? handlers.audioElapsed / handlers.audioDuration
-                : 0
-            }
-            elapsed={handlers.activeAudioId === story.id ? handlers.audioElapsed : 0}
             userReactions={handlers.profile.likedReactions[story.id] || {}}
             isMeToo={handlers.profile.meTooIds.includes(story.id)}
             isReported={handlers.profile.reportedIds.includes(story.id)}
-            onTogglePlay={handlers.onTogglePlay}
-            onSeek={handlers.onSeek}
             onReact={handlers.onReact}
             onMeToo={handlers.onMeToo}
             onAddComment={handlers.onAddComment}

@@ -21,7 +21,6 @@ import {
   MapPin,
   Menu,
   MessageCircle,
-  Mic,
   Newspaper,
   Pin,
   RefreshCw,
@@ -77,8 +76,6 @@ import {
   adminSetStoryHidden,
   adminSubscribeAllStories,
   deleteCommentInFirestore,
-  deleteHeroAudioDirect,
-  uploadHeroAudioDirect,
 } from '../services/storiesService';
 import { subscribeAllActusAdmin } from '../services/actusService';
 import { AdminActusTab } from './AdminActusTab';
@@ -90,7 +87,7 @@ import {
   Story,
   StoryCategory,
 } from '../types';
-import { formatCompact, formatDuration } from '../utils/audio';
+import { formatCompact } from '../utils/audio';
 
 type AdminTab =
   | 'overview'
@@ -190,8 +187,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [analytics, setAnalytics] = useState<AnalyticsDailyDoc[]>([]);
   const [rawPresence, setRawPresence] = useState<PresenceUserItem[]>([]);
   const [presenceNowMs, setPresenceNowMs] = useState<number>(() => Date.now());
-  const [uploadingHeroAudio, setUploadingHeroAudio] = useState(false);
-  const [heroAudioError, setHeroAudioError] = useState<string | null>(null);
   const [logs, setLogs] = useState<AdminLogItem[]>([]);
   const [config, setConfig] = useState<SiteConfig>(siteConfig || DEFAULT_SITE_CONFIG);
   const [forbiddenDraft, setForbiddenDraft] = useState<string>(
@@ -200,10 +195,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [savingConfig, setSavingConfig] = useState(false);
 
   // Filters & interactive states
-  const [storyFilter, setStoryFilter] = useState<'all' | 'audio' | 'reported' | 'hidden'>('all');
+  const [storyFilter, setStoryFilter] = useState<'all' | 'reported' | 'hidden'>('all');
   const [msgFilter, setMsgFilter] = useState<'all' | 'nouveau' | 'traite' | 'archive'>('all');
   const [chartRange, setChartRange] = useState<7 | 30 | 90>(30);
-  const [chartMetric, setChartMetric] = useState<'pageViews' | 'storyReads' | 'audioPlays' | 'shares' | 'publishes'>('pageViews');
+  const [chartMetric, setChartMetric] = useState<'pageViews' | 'storyReads' | 'shares' | 'publishes'>('pageViews');
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
   const [expandedReports, setExpandedReports] = useState<Record<string, AdminReportItem[]>>({});
   const [banReasonDraft, setBanReasonDraft] = useState('');
@@ -509,7 +504,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     try {
       await adminDeleteStory(story.id, story.audioUrl);
       await logAdminAction('story_delete', story.id, story.title);
-      onNotify('Histoire supprimée', 'Audio Storage nettoyé si présent', 'dark');
+      onNotify('Histoire supprimée', 'Confession retirée définitivement', 'dark');
     } catch (err) {
       console.error('Delete story error:', err);
       onNotify('Impossible de supprimer', undefined, 'dark');
@@ -878,7 +873,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   // ── Filtered lists ────────────────────────────────────────────────────────
   const q = searchQuery.trim().toLowerCase();
   const filteredStories = stories.filter((s) => {
-    if (storyFilter === 'audio' && !s.isAudio) return false;
     if (storyFilter === 'reported' && (s.reportsCount || 0) === 0) return false;
     if (storyFilter === 'hidden' && !s.isHidden) return false;
     if (q) {
@@ -955,7 +949,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const metricLabels: Record<typeof chartMetric, string> = {
     pageViews: 'Pages vues',
     storyReads: 'Lectures',
-    audioPlays: 'Vocaux',
     shares: 'Partages',
     publishes: 'Publications',
   };
@@ -1111,7 +1104,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                 {activeTab === 'logs' && 'Journal d’audit'}
               </h1>
               <p className="text-[13px] text-[#7A6B73]">
-                Appareils en ligne : <strong className="text-[#0A0A0A]">{presence.onlineCount}</strong> ({presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''} · {presence.listeningCount} en écoute)
+                Appareils en ligne : <strong className="text-[#0A0A0A]">{presence.onlineCount}</strong> ({presence.anonCount} anonyme{presence.anonCount > 1 ? 's' : ''} · {presence.registeredCount} inscrit{presence.registeredCount > 1 ? 's' : ''})
               </p>
             </div>
           </div>
@@ -1171,7 +1164,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <FileText className="h-4.5 w-4.5" />
                   </span>
                   <span className="rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-bold text-[#0C7A4D]">
-                    {kpis.textStories} texte · {kpis.audioStories} vocal
+                    {kpis.textStories} texte{kpis.textStories > 1 ? 's' : ''}
                   </span>
                 </div>
                 <p className="mt-4 font-display text-[32px] font-extrabold leading-none tabular-nums">
@@ -1312,7 +1305,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             <td className="py-2.5 pr-3">
                               <span className="rounded-full bg-[#FFF8FB] px-2.5 py-0.5 text-[11px] font-semibold text-[#0A0A0A]">
                                 {u.currentPage}
-                                {u.mode === 'listening' ? ' · 🎧' : ''}
                               </span>
                             </td>
                             <td className="py-2.5 text-right text-[12px] text-[#6B5F66]">
@@ -1610,7 +1602,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                             <p className="max-w-[290px] truncate font-bold text-[#0A0A0A]">{story.title}</p>
                             <p className="text-[11.5px] text-[#7A6B73]">
                               {story.author} · {story.createdAtLabel}
-                              {story.isAudio ? ` · 🎤 ${formatDuration(story.audioDurationSec || 0)}` : ''}
                             </p>
                           </td>
                           <td className="py-3 pr-3">
@@ -1665,7 +1656,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               {(
                 [
                   ['all', `Toutes (${stories.length})`],
-                  ['audio', `Vocaux (${kpis.audioStories})`],
                   ['reported', `Signalées (${stories.filter((s) => (s.reportsCount || 0) > 0).length})`],
                   ['hidden', `Cachées (${kpis.hiddenStories})`],
                 ] as const
@@ -1716,11 +1706,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                           <span className="font-semibold text-[#7A6B73]">
                             {story.lang} · {story.author} · {story.createdAtLabel}
                           </span>
-                          {story.isAudio && (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#FFEAF2] px-2 py-0.5 font-bold text-[#D8155E]">
-                              <Mic className="h-3 w-3" /> {formatDuration(story.audioDurationSec || 0)}
-                            </span>
-                          )}
                           {story.isHidden && (
                             <span className="rounded-full bg-[#0A0A0A] px-2 py-0.5 text-[10px] font-bold text-white">
                               CACHÉE
@@ -2410,7 +2395,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       <th className="pb-2">Date</th>
                       <th className="pb-2">Pages vues</th>
                       <th className="pb-2">Lectures</th>
-                      <th className="pb-2">Vocaux</th>
                       <th className="pb-2">Partages</th>
                       <th className="pb-2">Publications</th>
                     </tr>
@@ -2421,14 +2405,13 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                         <td className="py-2.5 font-bold">{d.date}</td>
                         <td className="py-2.5">{d.pageViews}</td>
                         <td className="py-2.5">{d.storyReads}</td>
-                        <td className="py-2.5">{d.audioPlays}</td>
                         <td className="py-2.5">{d.shares}</td>
                         <td className="py-2.5">{d.publishes}</td>
                       </tr>
                     ))}
                     {analytics.length === 0 && (
                       <tr>
-                        <td colSpan={6} className="py-6 text-center text-[#7A6B73]">
+                        <td colSpan={5} className="py-6 text-center text-[#7A6B73]">
                           Aucune donnée quotidienne enregistrée pour le moment.
                         </td>
                       </tr>
@@ -2474,246 +2457,11 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     <option value="">— Choisir une histoire —</option>
                     {stories.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.isAudio ? '🎤 ' : ''}{s.title} ({s.lang})
+                        {s.title} ({s.lang})
                       </option>
                     ))}
                   </select>
                 </label>
-
-                {/* Custom Audio Picker for the Hero Pinned Card */}
-                <div className="rounded-[16px] border border-[#F3E4EC] bg-[#FFF9FB] p-4 sm:col-span-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="flex items-center gap-1.5 text-[13px] font-bold text-[#0A0A0A]">
-                      <Mic className="h-4 w-4 text-[#FF2E7A]" />
-                      Audio personnalisé pour la carte épinglée (Hero)
-                    </p>
-                    {config.heroAudioUrl && (
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          setHeroAudioError(null);
-                          const previousUrl = config.heroAudioUrl;
-                          const nextCfg: SiteConfig = {
-                            ...config,
-                            heroAudioUrl: '',
-                            heroAudioTitle: '',
-                            heroAudioDurationSec: 0,
-                          };
-                          try {
-                            await saveSiteConfig(nextCfg);
-                            setConfig(nextCfg);
-                            if (onConfigSaved) onConfigSaved(nextCfg);
-                            await logAdminAction('hero_audio_remove', previousUrl, 'Retrait audio Hero');
-                            if (previousUrl.startsWith('/audio/hero-')) {
-                              const { failedDeletes } = await deleteHeroAudioDirect();
-                              if (failedDeletes.length > 0) {
-                                setHeroAudioError(
-                                  `URL retirée du site, mais l’ancien fichier n’a pas pu être supprimé : ${failedDeletes.join(', ')}.`
-                                );
-                              } else {
-                                onNotify(
-                                  'Audio retiré et supprimé',
-                                  'La configuration a été enregistrée automatiquement.',
-                                  'success'
-                                );
-                              }
-                            } else {
-                              onNotify(
-                                'Audio retiré',
-                                'La configuration a été enregistrée automatiquement.',
-                                'success'
-                              );
-                            }
-                          } catch (err) {
-                            setHeroAudioError(
-                              err instanceof Error
-                                ? err.message
-                                : 'Impossible de retirer l’audio personnalisé.'
-                            );
-                          }
-                        }}
-                        className="text-[11.5px] font-bold text-[#C81255] hover:underline"
-                      >
-                        Retirer l’audio personnalisé
-                      </button>
-                    )}
-                  </div>
-                  <p className="mt-1 text-[11.5px] text-[#7A6B73]">
-                    100 % gratuit, sans Firebase Storage : importe un audio (MP3, M4A, WebM, OGG, max 3 Mo) directement dans <code>public/audio/</code> — l’ancien audio épinglé est automatiquement supprimé et remplacé. Tu peux aussi coller un lien HTTPS direct.
-                  </p>
-
-                  <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    <label className="block text-[12px] font-bold">
-                      Choisir depuis les vocaux existants
-                      <select
-                        value=""
-                        onChange={(e) => {
-                          const picked = stories.find((s) => s.id === e.target.value);
-                          const pickedAudioUrl = picked?.audioUrl;
-                          if (!picked || !pickedAudioUrl) return;
-                          setHeroAudioError(null);
-                          setConfig((c) => ({
-                            ...c,
-                            heroAudioUrl: pickedAudioUrl,
-                            heroAudioTitle: picked.title,
-                            heroAudioDurationSec: picked.audioDurationSec || 47,
-                          }));
-                        }}
-                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-normal"
-                      >
-                        <option value="">— Sélectionner un vocal —</option>
-                        {stories
-                          .filter((s) => s.isAudio && Boolean(s.audioUrl))
-                          .map((s) => (
-                            <option key={s.id} value={s.id}>
-                              🎤 {s.title} ({formatDuration(s.audioDurationSec || 0)})
-                            </option>
-                          ))}
-                      </select>
-                    </label>
-
-                    <label className="block text-[12px] font-bold">
-                      Importer et remplacer l’audio du site (gratuit, max 3 Mo)
-                      <input
-                        type="file"
-                        accept="audio/*"
-                        disabled={uploadingHeroAudio}
-                        onChange={async (e) => {
-                          const file = e.target.files?.[0];
-                          if (!file) return;
-                          setHeroAudioError(null);
-                          setUploadingHeroAudio(true);
-                          try {
-                            const { url, mode, deletedFiles, failedDeletes } =
-                              await uploadHeroAudioDirect(file);
-                            const objectUrl = URL.createObjectURL(file);
-                            const probe = new Audio(objectUrl);
-                            const duration = await new Promise<number>((resolve) => {
-                              let settled = false;
-                              const finish = (val: number) => {
-                                if (settled) return;
-                                settled = true;
-                                window.clearTimeout(timer);
-                                URL.revokeObjectURL(objectUrl);
-                                resolve(val);
-                              };
-                              const timer = window.setTimeout(() => finish(45), 3500);
-                              probe.onloadedmetadata = () => {
-                                finish(
-                                  Number.isFinite(probe.duration)
-                                    ? Math.min(600, Math.round(probe.duration))
-                                    : 45
-                                );
-                              };
-                              probe.onerror = () => finish(45);
-                            });
-                            const nextCfg: SiteConfig = {
-                              ...config,
-                              heroAudioUrl: url,
-                              heroAudioTitle:
-                                config.heroAudioTitle ||
-                                file.name.replace(/\.[^.]+$/, '').slice(0, 80),
-                              heroAudioDurationSec: duration,
-                            };
-                            await saveSiteConfig(nextCfg);
-                            setConfig(nextCfg);
-                            if (onConfigSaved) onConfigSaved(nextCfg);
-                            await logAdminAction('hero_audio_replace', url, file.name.slice(0, 120));
-                            const replacedNote =
-                              deletedFiles.length > 0
-                                ? `Ancien audio supprimé (${deletedFiles.length}). `
-                                : '';
-                            if (failedDeletes.length > 0) {
-                              setHeroAudioError(
-                                `Nouvel audio enregistré (${url}), mais impossible de supprimer : ${failedDeletes.join(', ')}.`
-                              );
-                            }
-                            onNotify(
-                              mode === 'github'
-                                ? 'Audio remplacé et enregistré !'
-                                : 'Audio remplacé dans public/audio/ !',
-                              mode === 'github'
-                                ? `${replacedNote}Vercel redéploie (~1 min).`
-                                : `${replacedNote}Configuration enregistrée automatiquement.`,
-                              'success'
-                            );
-                          } catch (err) {
-                            console.error('Hero audio upload error:', err);
-                            const message =
-                              err instanceof Error
-                                ? err.message
-                                : 'Impossible d’importer le fichier audio.';
-                            setHeroAudioError(message);
-                            onNotify('Échec import audio', message, 'dark');
-                          } finally {
-                            setUploadingHeroAudio(false);
-                            e.target.value = '';
-                          }
-                        }}
-                        className="mt-1 block w-full cursor-pointer rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-1.5 text-[12px] font-normal file:mr-2.5 file:rounded-full file:border-0 file:bg-[#FFEAF2] file:px-3 file:py-1 file:text-[11px] file:font-bold file:text-[#D8155E]"
-                      />
-                    </label>
-
-                    <label className="block text-[12px] font-bold sm:col-span-2">
-                      URL audio active (/audio/... ou https://...)
-                      <input
-                        type="text"
-                        value={config.heroAudioUrl}
-                        onChange={(e) => {
-                          setHeroAudioError(null);
-                          setConfig((c) => ({ ...c, heroAudioUrl: e.target.value }));
-                        }}
-                        placeholder="/audio/hero-...mp3 ou https://..."
-                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-mono text-[11.5px] font-normal"
-                      />
-                    </label>
-
-                    <label className="block text-[12px] font-bold">
-                      Titre affiché (optionnel)
-                      <input
-                        type="text"
-                        value={config.heroAudioTitle}
-                        onChange={(e) => setConfig((c) => ({ ...c, heroAudioTitle: e.target.value }))}
-                        placeholder="Laisse vide pour garder le titre de l'histoire"
-                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-normal"
-                      />
-                    </label>
-
-                    <label className="block text-[12px] font-bold">
-                      Durée (secondes)
-                      <input
-                        type="number"
-                        min={0}
-                        max={600}
-                        value={config.heroAudioDurationSec}
-                        onChange={(e) =>
-                          setConfig((c) => ({
-                            ...c,
-                            heroAudioDurationSec: Math.max(0, Math.min(600, Number(e.target.value) || 0)),
-                          }))
-                        }
-                        className="mt-1 w-full rounded-[12px] border border-[#EFE0E8] bg-white px-3 py-2 font-normal"
-                      />
-                    </label>
-                  </div>
-                  {uploadingHeroAudio && (
-                    <p className="mt-2 text-[12px] font-semibold text-[#D8155E]">
-                      Import de l’audio en cours...
-                    </p>
-                  )}
-                  {heroAudioError && (
-                    <div
-                      role="alert"
-                      className="mt-3 rounded-[12px] border border-[#F5B8CE] bg-[#FFF0F6] px-3.5 py-2.5 text-[12px] leading-relaxed text-[#9C1145]"
-                    >
-                      <p className="font-bold">Impossible d’importer l’audio</p>
-                      <p className="mt-0.5">{heroAudioError}</p>
-                    </div>
-                  )}
-                  {config.heroAudioUrl && (
-                    <audio controls src={config.heroAudioUrl} className="mt-3 h-9 w-full" preload="none" />
-                  )}
-                </div>
 
                 <label className="flex items-center gap-2.5 text-[13px] font-bold sm:col-span-2">
                   <input
@@ -2744,7 +2492,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     type="text"
                     value={config.announcementLink}
                     onChange={(e) => setConfig((c) => ({ ...c, announcementLink: e.target.value }))}
-                    placeholder="/vocal"
+                    placeholder="/actus"
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
                   />
                 </label>
@@ -2765,19 +2513,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     value={config.autoHideThreshold}
                     onChange={(e) =>
                       setConfig((c) => ({ ...c, autoHideThreshold: Number(e.target.value) || 5 }))
-                    }
-                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
-                  />
-                </label>
-                <label className="block text-[12.5px] font-bold">
-                  Durée audio max (secondes)
-                  <input
-                    type="number"
-                    min={15}
-                    max={600}
-                    value={config.maxAudioDurationSec}
-                    onChange={(e) =>
-                      setConfig((c) => ({ ...c, maxAudioDurationSec: Number(e.target.value) || 180 }))
                     }
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
                   />
@@ -2806,22 +2541,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                       setConfig((c) => ({
                         ...c,
                         publishCooldownSec: Math.max(0, Number(e.target.value) || 0),
-                      }))
-                    }
-                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
-                  />
-                </label>
-                <label className="block text-[12.5px] font-bold">
-                  Taille audio max (Mo)
-                  <input
-                    type="number"
-                    min={1}
-                    max={25}
-                    value={config.maxAudioSizeMB}
-                    onChange={(e) =>
-                      setConfig((c) => ({
-                        ...c,
-                        maxAudioSizeMB: Math.max(1, Math.min(25, Number(e.target.value) || 10)),
                       }))
                     }
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2.5 font-normal"
@@ -2865,7 +2584,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
               <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
                 Algorithme Accueil (70 / 20 / 10) & Mode lancement
               </h2>
-              <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+              <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-3">
                 <label className="block text-[12px] font-bold">
                   Personnalisé (%)
                   <input
@@ -2901,19 +2620,6 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                     value={config.algoTrendingPct}
                     onChange={(e) =>
                       setConfig((c) => ({ ...c, algoTrendingPct: Number(e.target.value) || 0 }))
-                    }
-                    className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
-                  />
-                </label>
-                <label className="block text-[12px] font-bold">
-                  Bonus vocal (pts)
-                  <input
-                    type="number"
-                    min={0}
-                    max={100}
-                    value={config.algoVocalBonus}
-                    onChange={(e) =>
-                      setConfig((c) => ({ ...c, algoVocalBonus: Number(e.target.value) || 0 }))
                     }
                     className="mt-1.5 w-full rounded-[14px] border border-[#EFE0E8] bg-[#FFF9FB] px-3.5 py-2 font-normal"
                   />

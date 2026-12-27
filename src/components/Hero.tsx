@@ -1,9 +1,8 @@
 import React from 'react';
-import { ArrowRight, Heart, Pause, Play } from 'lucide-react';
+import { ArrowRight, Heart, PenLine } from 'lucide-react';
 import { HERO_AVATARS } from '../data/stories';
 import { CATEGORY_MAP, LANGUAGE_META, LanguageCode, Story } from '../types';
-import { formatCompact, formatDuration, formatNumberFR } from '../utils/audio';
-import { Waveform } from './Waveform';
+import { formatCompact, formatNumberFR } from '../utils/audio';
 
 interface HeroProps {
   featuredStory: Story;
@@ -11,17 +10,12 @@ interface HeroProps {
   activeLang: LanguageCode;
   countryLabel?: string;
   onlineCount: number;
-  listeningCount: number;
   storiesToday: number;
-  isFeaturedPlaying: boolean;
-  featuredProgress: number;
-  featuredElapsed: number;
-  onToggleFeaturedPlay: () => void;
-  onSeekFeatured: (ratio: number) => void;
   onMeTooFeatured: () => void;
   isFeaturedMeToo: boolean;
   onReadFirst: () => void;
-  onOpenVocal: () => void;
+  onOpenFeatured: () => void;
+  onOpenConfess: () => void;
 }
 
 export const Hero: React.FC<HeroProps> = ({
@@ -30,23 +24,18 @@ export const Hero: React.FC<HeroProps> = ({
   activeLang,
   countryLabel,
   onlineCount,
-  listeningCount,
   storiesToday,
-  isFeaturedPlaying,
-  featuredProgress,
-  featuredElapsed,
-  onToggleFeaturedPlay,
-  onSeekFeatured,
   onMeTooFeatured,
   isFeaturedMeToo,
   onReadFirst,
-  onOpenVocal,
+  onOpenFeatured,
+  onOpenConfess,
 }) => {
-  const duration = featuredStory.audioDurationSec || 47;
   const featuredCategoryLabel = CATEGORY_MAP[featuredStory.category]?.label || featuredStory.category;
   const featuredQuote = featuredStory.title.trim()
     ? featuredStory.title.trim()
     : featuredStory.text.trim().slice(0, 110);
+  const featuredExcerpt = featuredStory.text.trim().slice(0, 150);
 
   return (
     <section className="mx-auto max-w-[1260px] px-3 pt-2.5 pb-1.5 sm:px-4 md:px-6 md:pt-8 md:pb-7">
@@ -63,7 +52,7 @@ export const Hero: React.FC<HeroProps> = ({
           </h1>
 
           <p className="mt-3 max-w-[540px] text-[14.5px] leading-[1.55] text-[#4E464B] sm:mt-4 sm:text-[16px] dark:text-zinc-300">
-            Des confessions et histoires de vie anonymes, à lire et à écouter. Quand tu veux, sans jamais dire qui tu es.
+            Des confessions et histoires de vie anonymes, à lire et à partager librement. Quand tu veux, sans jamais dire qui tu es.
           </p>
 
           {/* 2 Action Buttons */}
@@ -79,11 +68,11 @@ export const Hero: React.FC<HeroProps> = ({
 
             <button
               type="button"
-              onClick={onOpenVocal}
+              onClick={onOpenConfess}
               className="inline-flex min-h-[46px] items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-[#E6D6DE] bg-white px-4 py-3 text-[13px] font-bold text-[#0A0A0A] shadow-sm transition-colors hover:border-[#FF2E7A] hover:bg-[#FFF2F7] active:scale-[0.98] sm:gap-2 sm:px-6 sm:py-3.5 sm:text-[14px] dark:border-white/15 dark:bg-[#18131E] dark:text-white dark:hover:bg-[#231B2B]"
             >
-              <Play className="h-3.5 w-3.5 shrink-0 fill-current sm:h-4 sm:w-4" />
-              <span>Écouter en vocal</span>
+              <PenLine className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4" />
+              <span>Écrire anonymement</span>
             </button>
           </div>
 
@@ -143,7 +132,7 @@ export const Hero: React.FC<HeroProps> = ({
           </div>
         </div>
 
-        {/* Right Live Black Audio Card (compact app-style banner on mobile) */}
+        {/* Right Featured Black Confession Card (compact app-style banner on mobile) */}
         <div className="lg:col-span-5">
           <div className="relative overflow-hidden rounded-[18px] bg-[#0B0A0D] p-3.5 text-white shadow-[0_16px_38px_-18px_rgba(255,46,122,0.34)] ring-1 ring-white/10 sm:rounded-[22px] sm:p-6 sm:shadow-[0_24px_55px_-20px_rgba(255,46,122,0.34)]">
             {/* Subtle rose glow */}
@@ -155,59 +144,41 @@ export const Hero: React.FC<HeroProps> = ({
             <div className="relative flex items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1.5 rounded-full bg-[#FF2E7A]/20 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#FF6B9D] ring-1 ring-[#FF2E7A]/35 sm:gap-2 sm:px-3 sm:py-1 sm:text-[11px]">
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#FF2E7A] sm:h-2 sm:w-2" />
-                {listeningCount > 1 ? (
-                  <>
-                    <span>EN DIRECT •</span>
-                    <span className="tabular-nums text-white">{formatNumberFR(listeningCount)}</span>
-                    <span>écoutent</span>
-                  </>
-                ) : (
-                  <span>EN DIRECT • Audio</span>
-                )}
+                <span>À LA UNE • {featuredCategoryLabel}</span>
               </div>
               <span className="text-[11px] font-semibold text-zinc-400">{featuredStory.lang}</span>
             </div>
 
-            <blockquote className="relative mt-2.5 line-clamp-2 font-display text-[15.5px] font-bold leading-[1.28] tracking-[-0.015em] text-white sm:mt-4 sm:line-clamp-3 sm:text-[22px]">
-              &ldquo;{featuredQuote}&rdquo;
-            </blockquote>
+            <button
+              type="button"
+              onClick={onOpenFeatured}
+              className="relative mt-2.5 block w-full text-left focus-visible:outline-none sm:mt-4"
+            >
+              <blockquote className="line-clamp-2 font-display text-[15.5px] font-bold leading-[1.28] tracking-[-0.015em] text-white transition-colors hover:text-[#FF8BB4] sm:line-clamp-3 sm:text-[22px]">
+                &ldquo;{featuredQuote}&rdquo;
+              </blockquote>
+              {featuredExcerpt && featuredExcerpt !== featuredQuote && (
+                <p className="mt-2 line-clamp-2 text-[12.5px] leading-relaxed text-zinc-300 sm:mt-3 sm:line-clamp-3 sm:text-[13.5px]">
+                  {featuredExcerpt}
+                </p>
+              )}
+            </button>
 
-            {/* Embedded dark waveform player */}
-            <div className="relative mt-3 flex items-center gap-2.5 rounded-[14px] bg-white/[0.06] px-2.5 py-2 ring-1 ring-white/10 sm:mt-5 sm:gap-3 sm:rounded-[16px] sm:px-3 sm:py-2.5">
+            {/* Compact read CTA row */}
+            <div className="relative mt-3 flex items-center justify-between gap-2 rounded-[14px] bg-white/[0.06] px-3 py-2 ring-1 ring-white/10 sm:mt-5 sm:rounded-[16px] sm:px-3.5 sm:py-2.5">
               <button
                 type="button"
-                onClick={onToggleFeaturedPlay}
-                aria-label={isFeaturedPlaying ? 'Mettre en pause' : 'Écouter'}
-                className="bg-pink-gradient flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-pink-btn transition-transform hover:scale-105 active:scale-95 sm:h-11 sm:w-11"
+                onClick={onOpenFeatured}
+                className="inline-flex items-center gap-1.5 text-[12.5px] font-bold text-white hover:text-[#FF8BB4] sm:text-[13px]"
               >
-                {isFeaturedPlaying ? (
-                  <Pause className="h-4 w-4 fill-current sm:h-4.5 sm:w-4.5" />
-                ) : (
-                  <Play className="ml-0.5 h-4 w-4 fill-current sm:h-4.5 sm:w-4.5" />
-                )}
+                <span>Lire la confession</span>
+                <ArrowRight className="h-3.5 w-3.5 text-[#FF6B9D]" />
               </button>
 
-              <div className="min-w-0 flex-1">
-                <Waveform
-                  bars={featuredStory.waveform || []}
-                  progress={featuredProgress}
-                  isPlaying={isFeaturedPlaying}
-                  onSeek={onSeekFeatured}
-                  variant="dark"
-                  height={24}
-                  maxBars={36}
-                />
-              </div>
-
-              <div className="flex shrink-0 flex-col items-end text-[11px] font-semibold tabular-nums text-zinc-300 sm:text-[11.5px]">
-                <span>
-                  {isFeaturedPlaying ? formatDuration(featuredElapsed) : formatDuration(duration)}
-                </span>
-                <span className="mt-0.5 inline-flex items-center gap-1 text-[#FF6B9D]">
-                  <Heart className="h-3 w-3 fill-[#FF2E7A] text-[#FF2E7A]" />
-                  {formatCompact(featuredStory.reactions.love + featuredStory.meTooCount)}
-                </span>
-              </div>
+              <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold tabular-nums text-[#FF6B9D]">
+                <Heart className="h-3 w-3 fill-[#FF2E7A] text-[#FF2E7A]" />
+                {formatCompact(featuredStory.reactions.love + featuredStory.meTooCount)}
+              </span>
             </div>
 
             {/* Footer */}

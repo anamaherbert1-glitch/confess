@@ -146,7 +146,6 @@ export function buildSitemapXml(
     { path: '/', freq: 'hourly', priority: '1.0', lastmod: newestDay },
     { path: '/actus', freq: 'daily', priority: '0.9', lastmod: newestActuDay || newestDay },
     { path: '/tendances', freq: 'daily', priority: '0.9', lastmod: newestDay },
-    { path: '/vocal', freq: 'daily', priority: '0.9', lastmod: newestDay },
     { path: '/communaute', freq: 'daily', priority: '0.7', lastmod: '' },
     { path: '/confidentialite', freq: 'monthly', priority: '0.5', lastmod: '' },
     { path: '/conditions', freq: 'monthly', priority: '0.5', lastmod: '' },

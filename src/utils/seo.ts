@@ -210,50 +210,50 @@ export const HOME_SEO_COPY: Record<
   FR: {
     title: 'confess. - Confessions anonymes et histoires de vie',
     description:
-      'Lis et écoute des confessions anonymes et histoires vraies en texte et vocal. Amour, famille, secrets, humour — sans inscription et sans jugement.',
+      'Lis et partage des confessions anonymes et histoires vraies. Amour, famille, secrets, humour — sans inscription et sans jugement.',
     heading: 'Confessions anonymes et histoires vraies en français',
     intro:
-      'Sur confess., découvre chaque jour des confessions anonymes écrites et enregistrées en vocal par la communauté francophone. Amour, ruptures, famille, secrets, argent ou travail : partage librement ce que tu ressens, lis les témoignages des autres et échange avec bienveillance.',
+      'Sur confess., découvre chaque jour des confessions anonymes écrites par la communauté francophone. Amour, ruptures, famille, secrets, argent ou travail : partage librement ce que tu ressens, lis les témoignages des autres et échange avec bienveillance.',
   },
   EN: {
     title: 'confess. - Anonymous confessions and real life stories',
     description:
-      'Read and listen to anonymous confessions and true life stories in text and voice. Love, family, secrets, funny moments — no sign-up required.',
+      'Read and share anonymous confessions and true life stories. Love, family, secrets, funny moments — no sign-up required.',
     heading: 'Anonymous confessions and true life stories in English',
     intro:
-      'Explore authentic anonymous confessions written and spoken by the English-speaking community. Whether it is love, family, secrets, late-night thoughts, money, or work, confess. gives you a safe, judgment-free space to share and feel understood.',
+      'Explore authentic anonymous confessions written by the English-speaking community. Whether it is love, family, secrets, late-night thoughts, money, or work, confess. gives you a safe, judgment-free space to share and feel understood.',
   },
   ES: {
     title: 'confess. - Confesiones anónimas e historias reales',
     description:
-      'Lee y escucha confesiones anónimas e historias de vida en texto y audio. Amor, familia, secretos y humor, sin registro ni juicios.',
+      'Lee y comparte confesiones anónimas e historias de vida. Amor, familia, secretos y humor, sin registro ni juicios.',
     heading: 'Confesiones anónimas e historias de vida en español',
     intro:
-      'Descubre confesiones reales compartidas de forma anónima en texto y voz por la comunidad hispanohablante. Habla de amor, familia, secretos, trabajo o dinero en un espacio respetuoso y seguro.',
+      'Descubre confesiones reales compartidas de forma anónima por la comunidad hispanohablante. Habla de amor, familia, secretos, trabajo o dinero en un espacio respetuoso y seguro.',
   },
   PT: {
     title: 'confess. - Confissões anônimas e histórias reais',
     description:
-      'Leia e ouça confissões anônimas e histórias de vida em texto e áudio. Amor, família, segredos e humor, sem cadastro e sem julgamentos.',
+      'Leia e compartilhe confissões anônimas e histórias de vida. Amor, família, segredos e humor, sem cadastro e sem julgamentos.',
     heading: 'Confissões anônimas e histórias de vida em português',
     intro:
-      'Encontre confissões verdadeiras compartilhadas anonimamente em texto e voz pela comunidade lusófona. Compartilhe sentimentos sobre amor, família, segredos, dinheiro ou trabalho com empatia.',
+      'Encontre confissões verdadeiras compartilhadas anonimamente pela comunidade lusófona. Compartilhe sentimentos sobre amor, família, segredos, dinheiro ou trabalho com empatia.',
   },
   AR: {
     title: 'confess. - اعترافات مجهولة وقصص حياة حقيقية',
     description:
-      'اقرأ واستمع إلى اعترافات مجهولة وقصص حياة حقيقية نصاً وصوتاً. حب، عائلة، أسرار ولحظات صادقة بدون تسجيل وبدون أحكام.',
+      'اقرأ وشارك اعترافات مجهولة وقصص حياة حقيقية. حب، عائلة، أسرار ولحظات صادقة بدون تسجيل وبدون أحكام.',
     heading: 'اعترافات مجهولة وقصص حياة بالعربية',
     intro:
-      'مساحة آمنة ومجهولة لقراءة ومشاركة القصص والاعترافات الحقيقية نصاً وصوتاً حول الحب والعائلة والأسرار والعمل والحياة اليومية دون أحكام مسبقة.',
+      'مساحة آمنة ومجهولة لقراءة ومشاركة القصص والاعترافات الحقيقية حول الحب والعائلة والأسرار والعمل والحياة اليومية دون أحكام مسبقة.',
   },
   ZH: {
     title: 'confess. - 匿名树洞与真实生活故事',
     description:
-      '阅读和收听文字与语音匿名倾诉和真实人生故事。爱情、家庭、秘密与职场，无需注册，安心倾吐。',
+      '阅读和分享匿名倾诉和真实人生故事。爱情、家庭、秘密与职场，无需注册，安心倾吐。',
     heading: '中文匿名倾诉与真实生活故事',
     intro:
-      '在 confess. 匿名阅读与收听来自中文社区的真实故事与语音倾诉。无论关于爱情、家庭、秘密、金钱还是工作，这里都是安全、无评判的倾诉空间。',
+      '在 confess. 匿名阅读与分享来自中文社区的真实故事。无论关于爱情、家庭、秘密、金钱还是工作，这里都是安全、无评判的倾诉空间。',
   },
 };
 
@@ -265,48 +265,48 @@ export function getCategorySeoCopy(
   if (lang === 'EN') {
     return {
       title: `Anonymous ${catLabel} confessions | confess.`,
-      description: `Read and listen to anonymous ${catLabel} confessions and true stories shared by our community on confess. Safe, honest, judgment-free.`,
+      description: `Read anonymous ${catLabel} confessions and true stories shared by our community on confess. Safe, honest, judgment-free.`,
       heading: `Anonymous ${catLabel} confessions`,
-      intro: `Browse real, anonymous ${catLabel} confessions in text and voice. People share honest moments they have never told anyone else — react, relate with "Me too", or leave a supportive reply.`,
+      intro: `Browse real, anonymous ${catLabel} confessions. People share honest moments they have never told anyone else — react, relate with "Me too", or leave a supportive reply.`,
     };
   }
   if (lang === 'ES') {
     return {
       title: `Confesiones de ${catLabel} anónimas | confess.`,
-      description: `Lee y escucha confesiones de ${catLabel} anónimas e historias reales en texto y audio. Comparte sin registro en confess.`,
+      description: `Lee confesiones de ${catLabel} anónimas e historias reales. Comparte sin registro en confess.`,
       heading: `Confesiones de ${catLabel} anónimas`,
-      intro: `Explora historias reales y confesiones de ${catLabel} escritas o grabadas en voz de forma anónima. Reacciona con empatía y descubre que no estás solo.`,
+      intro: `Explora historias reales y confesiones de ${catLabel} escritas de forma anónima. Reacciona con empatía y descubre que no estás solo.`,
     };
   }
   if (lang === 'PT') {
     return {
       title: `Confissões de ${catLabel} anônimas | confess.`,
-      description: `Leia e ouça confissões de ${catLabel} anônimas e histórias reais em texto e áudio no confess.`,
+      description: `Leia confissões de ${catLabel} anônimas e histórias reais no confess.`,
       heading: `Confissões de ${catLabel} anônimas`,
-      intro: `Descubra histórias verdadeiras e confissões de ${catLabel} em texto e voz, compartilhadas sem cadastro e com respeito.`,
+      intro: `Descubra histórias verdadeiras e confissões de ${catLabel} compartilhadas sem cadastro e com respeito.`,
     };
   }
   if (lang === 'AR') {
     return {
       title: `اعترافات ${catLabel} مجهولة | confess.`,
-      description: `اقرأ واستمع إلى اعترافات وقصص ${catLabel} مجهولة وحقيقية نصاً وصوتاً على confess.`,
+      description: `اقرأ اعترافات وقصص ${catLabel} مجهولة وحقيقية على confess.`,
       heading: `اعترافات ${catLabel} مجهولة`,
-      intro: `مجموعة من القصص والاعترافات الحقيقية حول ${catLabel} مكتوبة ومسجلة بصوت مجهول في بيئة آمنة ومحترمة.`,
+      intro: `مجموعة من القصص والاعترافات الحقيقية حول ${catLabel} مكتوبة بشكل مجهول في بيئة آمنة ومحترمة.`,
     };
   }
   if (lang === 'ZH') {
     return {
       title: `匿名${catLabel}倾诉 | confess.`,
-      description: `在 confess. 阅读和收听匿名${catLabel}故事与真实语音倾诉，无需注册，安心分享。`,
+      description: `在 confess. 阅读匿名${catLabel}故事与真实倾诉，无需注册，安心分享。`,
       heading: `匿名${catLabel}倾诉`,
-      intro: `浏览由社区成员匿名分享的真实${catLabel}故事与语音倾诉。你可以点赞共鸣、点击“我也是”，或留下温暖回复。`,
+      intro: `浏览由社区成员匿名分享的真实${catLabel}故事。你可以点赞共鸣、点击“我也是”，或留下温暖回复。`,
     };
   }
   return {
     title: `Confessions ${catLabel} anonymes | confess.`,
-    description: `Lis et écoute des confessions ${catLabel} anonymes et des histoires vraies en texte et vocal sur confess. Sans inscription et sans jugement.`,
+    description: `Lis des confessions ${catLabel} anonymes et des histoires vraies sur confess. Sans inscription et sans jugement.`,
     heading: `Confessions ${catLabel} anonymes`,
-    intro: `Découvre des confessions ${catLabel} anonymes et sincères partagées en texte et en audio sur confess. Réagis avec bienveillance, clique sur « Moi aussi » ou laisse un mot de soutien en restant anonyme.`,
+    intro: `Découvre des confessions ${catLabel} anonymes et sincères partagées sur confess. Réagis avec bienveillance, clique sur « Moi aussi » ou laisse un mot de soutien en restant anonyme.`,
   };
 }
 
@@ -483,13 +483,9 @@ export function applyClientSeo(params: {
     title = 'Tendances — confessions les plus lues | confess.';
     description = 'Les confessions et histoires anonymes les plus lues et partagées sur confess.';
     canonicalPath = '/tendances';
-  } else if (route.page === 'vocal') {
-    title = 'Vocal — confessions audio anonymes | confess.';
-    description = 'Écoute des histoires vraies et confessions anonymes en audio continu sur confess.';
-    canonicalPath = '/vocal';
   } else if (route.page === 'communaute') {
     title = 'Communauté en direct — confess.';
-    description = 'Rejoins une communauté bienveillante de lecteurs et auditeurs anonymes.';
+    description = 'Rejoins une communauté bienveillante de lecteurs anonymes.';
     canonicalPath = '/communaute';
   } else if (route.page === 'confidentialite') {
     title = 'Politique de confidentialité — confess.';
@@ -509,7 +505,7 @@ export function applyClientSeo(params: {
   } else if (route.page === 'a-propos') {
     title = 'À propos — confess.';
     description =
-      'Découvre confess., la plateforme de confessions et histoires de vie anonymes en texte et vocal.';
+      'Découvre confess., la plateforme de confessions et histoires de vie anonymes.';
     canonicalPath = '/a-propos';
   } else if (route.page === 'contact') {
     title = 'Contact — confess.';

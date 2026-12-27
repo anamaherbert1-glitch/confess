@@ -114,7 +114,6 @@ export interface ActuArticle {
 export type AppRoute =
   | { page: 'home'; lang?: LanguageCode; category?: StoryCategory }
   | { page: 'tendances' }
-  | { page: 'vocal' }
   | { page: 'communaute' }
   | { page: 'actus' }
   | { page: 'actu'; slug: string }

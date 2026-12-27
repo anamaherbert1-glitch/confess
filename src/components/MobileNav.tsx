@@ -1,5 +1,5 @@
 import React from 'react';
-import { AudioLines, Home, Plus, TrendingUp, UserRound } from 'lucide-react';
+import { Home, Newspaper, Plus, TrendingUp, UserRound } from 'lucide-react';
 import { AppRoute } from '../types';
 
 interface MobileNavProps {
@@ -26,10 +26,10 @@ export const MobileNav: React.FC<MobileNavProps> = ({ route, onNavigate, onOpenC
 
   const rightItems: Array<{ label: string; path: string; active: boolean; icon: React.ReactNode }> = [
     {
-      label: 'Vocal',
-      path: '/vocal',
-      active: route.page === 'vocal',
-      icon: <AudioLines className="h-5 w-5" />,
+      label: 'Actus',
+      path: '/actus',
+      active: route.page === 'actus' || route.page === 'actu',
+      icon: <Newspaper className="h-5 w-5" />,
     },
     {
       label: 'Profil',

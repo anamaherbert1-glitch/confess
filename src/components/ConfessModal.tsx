@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Heart, Loader2, Mic, Play, Sparkles, Square, Trash2, UserRound, X } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Heart, Loader2, Sparkles, UserRound, X } from 'lucide-react';
 import {
   ALL_LANGUAGES,
   AVATAR_GRADIENTS,
@@ -9,8 +9,7 @@ import {
   Story,
   StoryCategory,
 } from '../types';
-import { analyzeStoryWithAiOrFallback, transcribeAudioWithGemini } from '../utils/aiClient';
-import { formatDuration, makeWaveform } from '../utils/audio';
+import { analyzeStoryWithAiOrFallback } from '../utils/aiClient';
 import {
   ALL_CLASSIFIED_CATEGORIES,
   CATEGORY_TO_STORY_CATEGORY,
@@ -21,59 +20,18 @@ import {
 } from '../utils/classifier';
 import { checkContentModeration, SupportResources } from '../utils/moderation';
 
-interface BrowserSpeechRecognitionResult {
-  isFinal: boolean;
-  0?: { transcript?: string };
-}
-
-interface BrowserSpeechRecognitionEvent {
-  results: ArrayLike<BrowserSpeechRecognitionResult>;
-}
-
-interface BrowserSpeechRecognition {
-  continuous: boolean;
-  interimResults: boolean;
-  lang: string;
-  onresult: ((ev: BrowserSpeechRecognitionEvent) => void) | null;
-  onerror: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-type SpeechRecognitionCtor = new () => BrowserSpeechRecognition;
-
-function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === 'undefined') return null;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
-  return w.SpeechRecognition || w.webkitSpeechRecognition || null;
-}
-
-const SPEECH_LANG_MAP: Record<LanguageCode, string> = {
-  FR: 'fr-FR',
-  EN: 'en-US',
-  ES: 'es-ES',
-  PT: 'pt-BR',
-  AR: 'ar-SA',
-  ZH: 'zh-CN',
-};
-
 interface ConfessModalProps {
   isOpen: boolean;
   defaultLang: LanguageCode;
   userPseudo: string;
   userAvatarGradient: string;
-  maxAudioDurationSec?: number;
-  maxAudioSizeMB?: number;
   maxTextLength?: number;
   forbiddenWords?: string[];
   maintenancePublish?: boolean;
   maintenanceMessage?: string;
   isBanned?: boolean;
   onClose: () => void;
-  onPublish: (story: Story, audioBlob?: Blob | null) => Promise<void>;
+  onPublish: (story: Story) => Promise<void>;
 }
 
 export const ConfessModal: React.FC<ConfessModalProps> = ({
@@ -81,8 +39,6 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   defaultLang,
   userPseudo,
   userAvatarGradient,
-  maxAudioDurationSec = 180,
-  maxAudioSizeMB = 10,
   maxTextLength = 5000,
   forbiddenWords,
   maintenancePublish = false,
@@ -91,14 +47,10 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   onClose,
   onPublish,
 }) => {
-  const effectiveMaxRecordSec = Math.max(15, Math.min(600, maxAudioDurationSec));
   const effectiveMaxTextLen = Math.max(200, Math.min(10000, maxTextLength));
-  const effectiveMaxAudioBytes = Math.max(1, Math.min(25, maxAudioSizeMB)) * 1024 * 1024;
 
   const [title, setTitle] = useState('');
   const [text, setText] = useState('');
-  const [transcription, setTranscription] = useState('');
-  const [isTranscribing, setIsTranscribing] = useState(false);
 
   // Optional user overrides triggered only by clicking the live detected badge
   const [categoryOverride, setCategoryOverride] = useState<ClassifiedCategory | null>(null);
@@ -111,34 +63,13 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   const [supportResources, setSupportResources] = useState<SupportResources | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Real microphone recorder state
-  const [isRecording, setIsRecording] = useState(false);
-  const [recordSeconds, setRecordSeconds] = useState(0);
-  const [audioUrl, setAudioUrl] = useState<string | null>(null);
-  const [audioBlob, setAudioBlob] = useState<Blob | null>(null);
-  const [micError, setMicError] = useState<string | null>(null);
-
-  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
-  const timerRef = useRef<number | null>(null);
-  const previewAudioRef = useRef<HTMLAudioElement | null>(null);
-  const speechRecRef = useRef<BrowserSpeechRecognition | null>(null);
-  const browserTranscriptRef = useRef('');
-  const [isPreviewPlaying, setIsPreviewPlaying] = useState(false);
-
-  const combinedDraftForAnalysis = useMemo(
-    () => [text.trim(), transcription.trim()].filter(Boolean).join('\n'),
-    [text, transcription]
-  );
-
   // Live instant offline classification while typing (server Gemini runs on publish)
   const classification = useMemo(
-    () => classifyConfession(title, combinedDraftForAnalysis, defaultLang),
-    [title, combinedDraftForAnalysis, defaultLang]
+    () => classifyConfession(title, text.trim(), defaultLang),
+    [title, text, defaultLang]
   );
 
-  const hasDraft = Boolean(title.trim() || combinedDraftForAnalysis);
+  const hasDraft = Boolean(title.trim() || text.trim());
 
   const displayCategory: ClassifiedCategory = categoryOverride || classification.categorie;
   const displayLangCode: LanguageCode = langOverride || classification.lang || defaultLang;
@@ -159,165 +90,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
     setCustomPseudo(userPseudo);
   }, [userPseudo]);
 
-  const stopSpeechRecognition = () => {
-    if (speechRecRef.current) {
-      try {
-        speechRecRef.current.stop();
-      } catch {
-        // Ignore already-stopped recognition errors
-      }
-      speechRecRef.current = null;
-    }
-  };
-
-  const cleanupRecording = () => {
-    stopSpeechRecognition();
-    if (timerRef.current !== null) {
-      window.clearInterval(timerRef.current);
-      timerRef.current = null;
-    }
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-    }
-    mediaRecorderRef.current = null;
-    setIsRecording(false);
-  };
-
-  useEffect(() => {
-    return () => {
-      cleanupRecording();
-    };
-  }, []);
-
   if (!isOpen) return null;
-
-  const startRecording = async () => {
-    setMicError(null);
-    setTranscription('');
-    browserTranscriptRef.current = '';
-
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      setMicError("L'enregistrement micro n'est pas supporté par ce navigateur.");
-      return;
-    }
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      streamRef.current = stream;
-      chunksRef.current = [];
-      const recorder = new MediaRecorder(stream);
-      mediaRecorderRef.current = recorder;
-
-      // Best-effort real-time browser speech transcription (kept hidden on public card)
-      const SpeechCtor = getSpeechRecognitionCtor();
-      if (SpeechCtor) {
-        try {
-          const rec = new SpeechCtor();
-          rec.continuous = true;
-          rec.interimResults = true;
-          rec.lang = SPEECH_LANG_MAP[langOverride || defaultLang] || 'fr-FR';
-          rec.onresult = (ev) => {
-            let full = '';
-            for (let i = 0; i < ev.results.length; i++) {
-              const part = ev.results[i]?.[0]?.transcript;
-              if (part) full += `${part} `;
-            }
-            const clean = full.trim();
-            if (clean) {
-              browserTranscriptRef.current = clean;
-              setTranscription(clean);
-            }
-          };
-          rec.onerror = () => {
-            // Silently fall back to Gemini audio transcription on stop
-          };
-          rec.start();
-          speechRecRef.current = rec;
-        } catch {
-          speechRecRef.current = null;
-        }
-      }
-
-      recorder.ondataavailable = (e) => {
-        if (e.data && e.data.size > 0) chunksRef.current.push(e.data);
-      };
-
-      recorder.onstop = () => {
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType || 'audio/webm' });
-        setAudioBlob(blob);
-        setAudioUrl(URL.createObjectURL(blob));
-        cleanupRecording();
-
-        // Fallback to server-side Gemini transcription when Web Speech API yielded nothing
-        if (!browserTranscriptRef.current.trim() && blob.size > 0) {
-          setIsTranscribing(true);
-          void transcribeAudioWithGemini(blob)
-            .then((txt) => {
-              if (txt) setTranscription(txt);
-            })
-            .finally(() => setIsTranscribing(false));
-        }
-      };
-
-      recorder.start();
-      setIsRecording(true);
-      setRecordSeconds(0);
-      setAudioUrl(null);
-      setAudioBlob(null);
-
-      timerRef.current = window.setInterval(() => {
-        setRecordSeconds((prev) => {
-          if (prev + 1 >= effectiveMaxRecordSec) {
-            if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-              mediaRecorderRef.current.stop();
-            }
-            return effectiveMaxRecordSec;
-          }
-          return prev + 1;
-        });
-      }, 1000);
-    } catch {
-      setMicError(
-        "Impossible d'accéder au microphone. Autorise le micro dans ton navigateur ou écris ta confession."
-      );
-      cleanupRecording();
-    }
-  };
-
-  const stopRecording = () => {
-    if (mediaRecorderRef.current && mediaRecorderRef.current.state === 'recording') {
-      mediaRecorderRef.current.stop();
-    } else {
-      cleanupRecording();
-    }
-  };
-
-  const discardAudio = () => {
-    if (previewAudioRef.current) {
-      previewAudioRef.current.pause();
-    }
-    if (audioUrl && audioUrl.startsWith('blob:')) {
-      URL.revokeObjectURL(audioUrl);
-    }
-    setIsPreviewPlaying(false);
-    setAudioUrl(null);
-    setAudioBlob(null);
-    setRecordSeconds(0);
-    setTranscription('');
-    browserTranscriptRef.current = '';
-    setIsTranscribing(false);
-  };
-
-  const togglePreview = () => {
-    if (!audioUrl || !previewAudioRef.current) return;
-    if (isPreviewPlaying) {
-      previewAudioRef.current.pause();
-      setIsPreviewPlaying(false);
-    } else {
-      void previewAudioRef.current.play();
-      setIsPreviewPlaying(true);
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -335,21 +108,15 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 
     const cleanTitle = title.trim();
     const cleanText = text.trim();
-    const cleanTranscript = transcription.trim();
-    const textForAnalysis = [cleanText, cleanTranscript].filter(Boolean).join('\n');
 
-    if (!cleanText && !audioBlob) {
-      setError('Écris ton histoire ou enregistre un message vocal.');
-      return;
-    }
-    if (audioBlob && audioBlob.size > effectiveMaxAudioBytes) {
-      setError(`Ton vocal dépasse la taille maximale autorisée (${maxAudioSizeMB} Mo).`);
+    if (!cleanText) {
+      setError('Écris ton histoire avant de publier.');
       return;
     }
 
     // Immediate client-side moderation check (including compassionate self-harm card & PII)
     const preliminaryLang: LanguageCode = langOverride || classification.lang || defaultLang;
-    const mod = checkContentModeration(cleanTitle, textForAnalysis, {
+    const mod = checkContentModeration(cleanTitle, cleanText, {
       forbiddenWords,
       maxTextLength: effectiveMaxTextLen,
       lang: preliminaryLang,
@@ -366,7 +133,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
     setIsSubmitting(true);
     try {
       // Automatic Gemini classification (with seamless offline keyword fallback)
-      const analyzed = await analyzeStoryWithAiOrFallback(cleanTitle, textForAnalysis);
+      const analyzed = await analyzeStoryWithAiOrFallback(cleanTitle, cleanText);
 
       if (analyzed.moderationBlocked) {
         setError(analyzed.moderationReason || 'Retire les infos personnelles pour rester anonyme.');
@@ -387,7 +154,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
       const finalTitle = cleanTitle || analyzed.titreSuggere || 'Confession anonyme';
 
       const id = `s_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
-      const wordCount = (cleanText || cleanTranscript).split(/\s+/).filter(Boolean).length;
+      const wordCount = cleanText.split(/\s+/).filter(Boolean).length;
       const readTimeMinutes = Math.max(1, Math.ceil(wordCount / 160));
       const displayAuthor = isAnonymous
         ? finalLangCode === 'EN'
@@ -402,7 +169,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
       const newStory: Story = {
         id,
         title: finalTitle,
-        text: cleanText || '(Confession vocale — appuie sur lecture pour écouter)',
+        text: cleanText,
         lang: finalLangCode,
         langue: finalLangue,
         category: finalStoryCategory,
@@ -414,7 +181,6 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
         intensite: analyzed.intensite,
         confiance: analyzed.confiance,
         tags: analyzed.tags,
-        transcription: cleanTranscript || undefined,
         author: displayAuthor,
         isAnonymous,
         avatarGradient: isAnonymous
@@ -425,10 +191,9 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
         createdAtLabel: "à l'instant",
         readTimeMinutes,
         views: 0,
-        isAudio: Boolean(audioBlob),
-        audioDurationSec: audioBlob ? Math.max(1, recordSeconds) : 0,
-        audioUrl: audioUrl || '',
-        waveform: audioBlob ? makeWaveform(id, 46) : undefined,
+        isAudio: false,
+        audioDurationSec: 0,
+        audioUrl: '',
         reactions: { love: 0, laugh: 0, sad: 0, hug: 0 },
         meTooCount: 0,
         commentsCount: 0,
@@ -438,13 +203,12 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
         isUserCreated: true,
       };
 
-      await onPublish(newStory, audioBlob);
+      await onPublish(newStory);
       setTitle('');
       setText('');
       setCategoryOverride(null);
       setLangOverride(null);
       setEditingBadge(null);
-      discardAudio();
       onClose();
     } catch (err) {
       setError(
@@ -480,10 +244,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => {
-              cleanupRecording();
-              onClose();
-            }}
+            onClick={onClose}
             aria-label="Fermer"
             className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#FAF2F6] text-[#5C5157] hover:bg-[#FFE6F0] hover:text-[#FF2E7A] dark:bg-white/10 dark:text-zinc-300"
           >
@@ -642,115 +403,6 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
               </div>
             </div>
 
-            {/* Real Voice Recorder -> uploaded to Firebase Storage audios/ + auto-transcription */}
-            <div className="rounded-[18px] border border-[#F2DCE7] bg-[#FFF6FA] p-3.5 dark:border-white/10 dark:bg-[#1C1622]">
-              {!audioUrl ? (
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={`flex h-9 w-9 items-center justify-center rounded-full ${
-                        isRecording
-                          ? 'animate-pulse bg-[#FF2E7A] text-white'
-                          : 'bg-[#0A0A0A] text-white dark:bg-[#FF2E7A]'
-                      }`}
-                    >
-                      <Mic className="h-4 w-4" />
-                    </span>
-                    <div>
-                      <p className="text-[13px] font-bold text-[#0A0A0A] dark:text-white">
-                        {isRecording
-                          ? 'Enregistrement en cours...'
-                          : `Enregistrer un vocal (max ${formatDuration(effectiveMaxRecordSec)})`}
-                      </p>
-                      <p className="text-[11.5px] tabular-nums text-[#6B5F66] dark:text-zinc-400">
-                        {isRecording
-                          ? `${formatDuration(recordSeconds)} / ${formatDuration(effectiveMaxRecordSec)}`
-                          : 'Optionnel — transcrit en secret pour le classement'}
-                      </p>
-                    </div>
-                  </div>
-
-                  {!isRecording ? (
-                    <button
-                      type="button"
-                      onClick={() => void startRecording()}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-[#0A0A0A] px-4 py-2 text-[12.5px] font-bold text-white hover:bg-[#231E21] dark:bg-white dark:text-[#0A0A0A]"
-                    >
-                      <Mic className="h-3.5 w-3.5" />
-                      <span>Enregistrer</span>
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={stopRecording}
-                      className="bg-pink-gradient inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-bold text-white shadow-pink-btn"
-                    >
-                      <Square className="h-3 w-3 fill-current" />
-                      <span>Stop</span>
-                    </button>
-                  )}
-                </div>
-              ) : (
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-3">
-                    <audio
-                      ref={previewAudioRef}
-                      src={audioUrl}
-                      onEnded={() => setIsPreviewPlaying(false)}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      onClick={togglePreview}
-                      className="bg-pink-gradient flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-white shadow-sm"
-                    >
-                      {isPreviewPlaying ? (
-                        <Square className="h-3.5 w-3.5 fill-current" />
-                      ) : (
-                        <Play className="ml-0.5 h-3.5 w-3.5 fill-current" />
-                      )}
-                    </button>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-bold text-[#0A0A0A] dark:text-white">
-                        Vocal prêt à publier
-                      </p>
-                      <p className="text-[11.5px] tabular-nums text-[#6B5F66] dark:text-zinc-400">
-                        Durée : {formatDuration(recordSeconds)}
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={discardAudio}
-                      aria-label="Supprimer le vocal"
-                      className="flex h-8 w-8 items-center justify-center rounded-full text-[#6B5F66] hover:bg-white hover:text-[#FF2E7A]"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-
-                  {isTranscribing && (
-                    <p className="inline-flex items-center gap-1.5 text-[11.5px] font-medium text-[#6B5F66] dark:text-zinc-300">
-                      <Loader2 className="h-3 w-3 animate-spin text-[#FF2E7A]" />
-                      <span>Transcription du vocal pour le classement...</span>
-                    </p>
-                  )}
-
-                  {!isTranscribing && transcription.trim() && (
-                    <p className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-[#0F766E] dark:text-[#5EEAD4]">
-                      <Sparkles className="h-3 w-3 shrink-0" />
-                      <span>Vocal transcrit • utilisé pour le classement et la recherche (masqué sur la carte)</span>
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {micError && (
-                <p className="mt-2 text-[12px] font-medium text-[#D8155E] dark:text-[#FF8BB4]">
-                  {micError}
-                </p>
-              )}
-            </div>
-
             {/* Identity Choice */}
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               <button
@@ -875,15 +527,13 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 
             <button
               type="submit"
-              disabled={isSubmitting || isBanned || maintenancePublish || isTranscribing}
+              disabled={isSubmitting || isBanned || maintenancePublish}
               className="bg-pink-gradient shadow-pink-btn flex w-full items-center justify-center gap-2 rounded-full py-3 text-[15px] font-extrabold text-white transition-transform hover:scale-[1.01] active:scale-[0.98] disabled:opacity-60"
             >
               {isSubmitting ? (
                 <>
                   <Loader2 className="h-4.5 w-4.5 animate-spin" />
-                  <span>
-                    {audioBlob ? 'Analyse, envoi du vocal & publication...' : 'Analyse & publication...'}
-                  </span>
+                  <span>Analyse &amp; publication...</span>
                 </>
               ) : (
                 <>

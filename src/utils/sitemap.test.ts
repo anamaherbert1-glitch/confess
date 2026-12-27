@@ -65,7 +65,7 @@ describe('buildSitemapXml', () => {
     expect(xml.endsWith('</urlset>')).toBe(true);
     expect(storyCount).toBe(2);
     expect(actuCount).toBe(1);
-    expect(urlCount).toBe(67); // 10 core (incl. /actus) + 6 langs + 48 cat pages + 1 actu + 2 stories
+    expect(urlCount).toBe(66); // 9 core (incl. /actus) + 6 langs + 48 cat pages + 1 actu + 2 stories
     expect(xml).toContain('<loc>https://www.confess.website/actus</loc>');
     expect(xml).toContain('<loc>https://www.confess.website/actus/mon-article-publie</loc>');
     expect(xml).not.toContain('brouillon-non-publie');

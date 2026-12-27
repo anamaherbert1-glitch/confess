@@ -101,7 +101,7 @@ function renderShellHtml(opts: {
       <a href="/" style="font-size:24px;font-weight:800;text-decoration:none;color:inherit">confess<span style="color:#FF2E7A">.</span></a>
       <nav aria-label="Navigation principale" style="display:flex;flex-wrap:wrap;gap:16px;font-size:14px;font-weight:600">
         <a href="/tendances" style="color:inherit;text-decoration:none">Tendances</a>
-        <a href="/vocal" style="color:inherit;text-decoration:none">Vocal</a>
+        <a href="/actus" style="color:inherit;text-decoration:none">Actus</a>
         <a href="/communaute" style="color:inherit;text-decoration:none">Communauté</a>
         <a href="/a-propos" style="color:inherit;text-decoration:none">À propos</a>
         <a href="/contact" style="color:inherit;text-decoration:none">Contact</a>
@@ -422,7 +422,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
     const canonicalPath = buildStoryPath(found.id);
     const canonical = `${baseUrl}${canonicalPath}`;
     const title = `${found.title} — ${found.detectedCategory} | confess.`;
-    const description = found.snippet || 'Lis et écoute cette confession anonyme sur confess.';
+    const description = found.snippet || 'Lis cette confession anonyme sur confess.';
     const articleLd = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'Article',
@@ -478,7 +478,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
   const staticSeo = STATIC_ROUTE_SEO[routePath];
   if (staticSeo) {
     const stories =
-      routePath === '/tendances' || routePath === '/vocal'
+      routePath === '/tendances'
         ? await fetchPublicStoriesForSeo()
         : [];
     sendHtml(
@@ -499,10 +499,7 @@ export default async function handler(req: VercelReq, res: VercelRes): Promise<v
           heading: staticSeo.heading,
           intro: staticSeo.intro,
           paragraphs: staticSeo.paragraphs,
-          extraHtml: renderStoryListHtml(
-            stories,
-            routePath === '/vocal' ? 'Histoires récentes de la communauté' : 'Histoires récentes en tendance'
-          ),
+          extraHtml: renderStoryListHtml(stories, 'Histoires récentes en tendance'),
         }),
       })
     );

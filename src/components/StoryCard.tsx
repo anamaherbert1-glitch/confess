@@ -3,32 +3,22 @@ import {
   EyeOff,
   Flag,
   MessageCircle,
-  Mic,
-  Pause,
-  Play,
   Send,
   Share2,
   Sparkles,
   UserRound,
 } from 'lucide-react';
 import { CATEGORY_MAP, LANGUAGE_META, ReactionType, Story } from '../types';
-import { formatDuration } from '../utils/audio';
 import { DetectedEmotion, EMOTION_BADGE_STYLES, EMOTION_LABELS } from '../utils/classifier';
-import { Waveform } from './Waveform';
 
 interface StoryCardProps {
   story: Story;
-  isPlaying: boolean;
-  progress: number;
-  elapsed: number;
   userReactions: Partial<Record<ReactionType, boolean>>;
   isMeToo: boolean;
   isReported: boolean;
   defaultExpanded?: boolean;
   hideInlineComments?: boolean;
   reasonBadge?: string;
-  onTogglePlay: (story: Story) => void;
-  onSeek: (story: Story, ratio: number) => void;
   onReact: (storyId: string, type: ReactionType) => void;
   onMeToo: (storyId: string) => void;
   onAddComment: (storyId: string, text: string) => void;
@@ -44,17 +34,12 @@ interface StoryCardProps {
 
 export const StoryCard: React.FC<StoryCardProps> = ({
   story,
-  isPlaying,
-  progress,
-  elapsed,
   userReactions,
   isMeToo,
   isReported,
   defaultExpanded = false,
   hideInlineComments = false,
   reasonBadge,
-  onTogglePlay,
-  onSeek,
   onReact,
   onMeToo,
   onAddComment,
@@ -133,7 +118,6 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   const cat = CATEGORY_MAP[story.category];
   const langInfo = LANGUAGE_META[story.lang];
   const isLong = story.text.length > 175;
-  const duration = story.audioDurationSec || 32;
 
   const triggerPop = (key: string) => {
     setPoppedKey(key);
@@ -317,51 +301,6 @@ export const StoryCard: React.FC<StoryCardProps> = ({
           })()}
         </div>
       </div>
-
-      {/* Optional Embedded Vocal Player (compact on mobile) */}
-      {story.isAudio && (
-        <div
-          dir="ltr"
-          className="mt-2.5 flex items-center gap-2 rounded-[12px] border border-[#F5E4EC] bg-[#FFF8FB] px-2 py-1.5 sm:mt-4 sm:gap-3 sm:rounded-[16px] sm:px-3 sm:py-2.5 dark:border-white/10 dark:bg-[#1C1622]"
-        >
-          <button
-            type="button"
-            onClick={() => {
-              onMarkRead(story.id);
-              onTogglePlay(story);
-            }}
-            aria-label={isPlaying ? 'Pause' : 'Écouter le vocal'}
-            className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 active:scale-95 sm:h-10 sm:w-10 ${
-              isPlaying
-                ? 'bg-pink-gradient text-white shadow-pink-btn'
-                : 'bg-[#0A0A0A] text-white dark:bg-[#FF2E7A]'
-            }`}
-          >
-            {isPlaying ? (
-              <Pause className="h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
-            ) : (
-              <Play className="ml-0.5 h-3.5 w-3.5 fill-current sm:h-4 sm:w-4" />
-            )}
-          </button>
-
-          <div className="min-w-0 flex-1">
-            <Waveform
-              bars={story.waveform || []}
-              progress={progress}
-              isPlaying={isPlaying}
-              onSeek={(ratio) => onSeek(story, ratio)}
-              variant="light"
-              height={20}
-              maxBars={40}
-            />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1 text-[11px] font-semibold tabular-nums text-[#5D5158] sm:gap-1.5 sm:text-[12px] dark:text-zinc-300">
-            <span>{isPlaying ? formatDuration(elapsed) : formatDuration(duration)}</span>
-            <Mic className="h-3 w-3 text-[#FF2E7A] sm:h-3.5 sm:w-3.5" />
-          </div>
-        </div>
-      )}
 
       {/* Reactions + Dominant Pink "Moi aussi" Button — aligned on 1 crisp row on mobile */}
       <div

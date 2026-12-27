@@ -28,7 +28,6 @@ import {
   StoryCategory,
   StoryComment,
 } from '../types';
-import { makeWaveform } from '../utils/audio';
 import { getClientActivityMeta } from '../utils/clientMeta';
 
 export const STORIES_COLLECTION = 'stories';
@@ -92,8 +91,6 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
   const minutesAgo = Math.max(0, Math.floor((Date.now() - createdDate.getTime()) / 60000));
   const textStr = String(data.text || '');
   const wordCount = textStr.split(/\s+/).filter(Boolean).length;
-  const hasAudio = Boolean(data.audioUrl);
-
   return {
     id,
     title: String(data.title || 'Confession anonyme'),
@@ -111,10 +108,10 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
     createdAtLabel: formatRelativeTimeFR(createdDate),
     readTimeMinutes: Math.max(1, Math.ceil(wordCount / 160)),
     views: Number(data.views || 0),
-    isAudio: hasAudio,
-    audioDurationSec: Number(data.audioDurationSec || 0),
-    audioUrl: String(data.audioUrl || ''),
-    waveform: hasAudio ? makeWaveform(id, 46) : undefined,
+    isAudio: false,
+    audioDurationSec: 0,
+    audioUrl: '',
+    waveform: undefined,
     reactions: {
       love: Number(data.reactions?.love || 0),
       laugh: Number(data.reactions?.laugh || 0),

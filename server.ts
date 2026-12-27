@@ -196,50 +196,50 @@ const HOME_SEO_COPY: Record<
   FR: {
     title: 'confess. - Confessions anonymes et histoires de vie',
     description:
-      'Lis et écoute des confessions anonymes et histoires vraies en texte et vocal. Amour, famille, secrets, humour — sans inscription et sans jugement.',
+      'Lis des confessions anonymes et histoires vraies. Amour, famille, secrets, humour — sans inscription et sans jugement.',
     heading: 'Confessions anonymes et histoires vraies en français',
     intro:
-      'Sur confess., découvre chaque jour des confessions anonymes écrites et enregistrées en vocal par la communauté francophone. Amour, ruptures, famille, secrets, argent ou travail : partage librement ce que tu ressens, sans jugement.',
+      'Sur confess., découvre chaque jour des confessions anonymes écrites par la communauté francophone. Amour, ruptures, famille, secrets, argent ou travail : partage librement ce que tu ressens, sans jugement.',
   },
   EN: {
     title: 'confess. - Anonymous confessions and real life stories',
     description:
-      'Read and listen to anonymous confessions and true life stories in text and voice. Love, family, secrets, funny moments — no sign-up required.',
+      'Read anonymous confessions and true life stories. Love, family, secrets, funny moments — no sign-up required.',
     heading: 'Anonymous confessions and true life stories in English',
     intro:
-      'Explore authentic anonymous confessions written and spoken by the English-speaking community. Share love, family, secrets, money, or work stories safely and without judgment.',
+      'Explore authentic anonymous confessions written by the English-speaking community. Share love, family, secrets, money, or work stories safely and without judgment.',
   },
   ES: {
     title: 'confess. - Confesiones anónimas e historias reales',
     description:
-      'Lee y escucha confesiones anónimas e historias de vida en texto y audio. Amor, familia, secretos y humor, sin registro ni juicios.',
+      'Lee confesiones anónimas e historias de vida. Amor, familia, secretos y humor, sin registro ni juicios.',
     heading: 'Confesiones anónimas e historias de vida en español',
     intro:
-      'Descubre confesiones reales compartidas de forma anónima en texto y voz por la comunidad hispanohablante. Habla de amor, familia, secretos, trabajo o dinero en un espacio respetuoso.',
+      'Descubre confesiones reales compartidas de forma anónima por la comunidad hispanohablante. Habla de amor, familia, secretos, trabajo o dinero en un espacio respetuoso.',
   },
   PT: {
     title: 'confess. - Confissões anônimas e histórias reais',
     description:
-      'Leia e ouça confissões anônimas e histórias de vida em texto e áudio. Amor, família, segredos e humor, sem cadastro e sem julgamentos.',
+      'Leia confissões anônimas e histórias de vida. Amor, família, segredos e humor, sem cadastro e sem julgamentos.',
     heading: 'Confissões anônimas e histórias de vida em português',
     intro:
-      'Encontre confissões verdadeiras compartilhadas anonimamente em texto e voz pela comunidade lusófona. Compartilhe sentimentos sobre amor, família, segredos, dinheiro ou trabalho com empatia.',
+      'Encontre confissões verdadeiras compartilhadas anonimamente pela comunidade lusófona. Compartilhe sentimentos sobre amor, família, segredos, dinheiro ou trabalho com empatia.',
   },
   AR: {
     title: 'confess. - اعترافات مجهولة وقصص حياة حقيقية',
     description:
-      'اقرأ واستمع إلى اعترافات مجهولة وقصص حياة حقيقية نصاً وصوتاً. حب، عائلة، أسرار ولحظات صادقة بدون تسجيل وبدون أحكام.',
+      'اقرأ اعترافات مجهولة وقصص حياة حقيقية. حب، عائلة، أسرار ولحظات صادقة بدون تسجيل وبدون أحكام.',
     heading: 'اعترافات مجهولة وقصص حياة بالعربية',
     intro:
-      'مساحة آمنة ومجهولة لقراءة ومشاركة القصص والاعترافات الحقيقية نصاً وصوتاً حول الحب والعائلة والأسرار والعمل والحياة اليومية دون أحكام مسبقة.',
+      'مساحة آمنة ومجهولة لقراءة ومشاركة القصص والاعترافات الحقيقية حول الحب والعائلة والأسرار والعمل والحياة اليومية دون أحكام مسبقة.',
   },
   ZH: {
     title: 'confess. - 匿名树洞与真实生活故事',
     description:
-      '阅读和收听文字与语音匿名倾诉和真实人生故事。爱情、家庭、秘密与职场，无需注册，安心倾吐。',
+      '阅读和分享匿名倾诉和真实人生故事。爱情、家庭、秘密与职场，无需注册，安心倾吐。',
     heading: '中文匿名倾诉与真实生活故事',
     intro:
-      '在 confess. 匿名阅读与收听来自中文社区的真实故事与语音倾诉。无论关于爱情、家庭、秘密、金钱还是工作，这里都是安全、无评判的倾诉空间。',
+      '在 confess. 匿名阅读与分享来自中文社区的真实故事。无论关于爱情、家庭、秘密、金钱还是工作，这里都是安全、无评判的倾诉空间。',
   },
 };
 
@@ -251,48 +251,48 @@ function getCategorySeoCopy(
   if (lang === 'EN') {
     return {
       title: `Anonymous ${label} confessions | confess.`,
-      description: `Read and listen to anonymous ${label} confessions and true stories on confess. Safe, honest, judgment-free.`,
+      description: `Read anonymous ${label} confessions and true stories on confess. Safe, honest, judgment-free.`,
       heading: `Anonymous ${label} confessions`,
-      intro: `Browse real anonymous ${label} confessions in text and voice. React with empathy or share your own anonymously.`,
+      intro: `Browse real anonymous ${label} confessions. React with empathy or share your own anonymously.`,
     };
   }
   if (lang === 'ES') {
     return {
       title: `Confesiones de ${label} anónimas | confess.`,
-      description: `Lee y escucha confesiones de ${label} anónimas e historias reales en texto y audio en confess.`,
+      description: `Lee confesiones de ${label} anónimas e historias reales en confess.`,
       heading: `Confesiones de ${label} anónimas`,
-      intro: `Explora historias reales y confesiones de ${label} escritas o grabadas en voz de forma anónima.`,
+      intro: `Explora historias reales y confesiones de ${label} escritas de forma anónima.`,
     };
   }
   if (lang === 'PT') {
     return {
       title: `Confissões de ${label} anônimas | confess.`,
-      description: `Leia e ouça confissões de ${label} anônimas e histórias reais em texto e áudio no confess.`,
+      description: `Leia confissões de ${label} anônimas e histórias reais no confess.`,
       heading: `Confissões de ${label} anônimas`,
-      intro: `Descubra histórias verdadeiras e confissões de ${label} em texto e voz, sem cadastro e com respeito.`,
+      intro: `Descubra histórias verdadeiras e confissões de ${label}, sem cadastro e com respeito.`,
     };
   }
   if (lang === 'AR') {
     return {
       title: `اعترافات ${label} مجهولة | confess.`,
-      description: `اقرأ واستمع إلى اعترافات وقصص ${label} مجهولة وحقيقية نصاً وصوتاً على confess.`,
+      description: `اقرأ اعترافات وقصص ${label} مجهولة وحقيقية على confess.`,
       heading: `اعترافات ${label} مجهولة`,
-      intro: `مجموعة من القصص والاعترافات الحقيقية حول ${label} مكتوبة ومسجلة بصوت مجهول في بيئة آمنة.`,
+      intro: `مجموعة من القصص والاعترافات الحقيقية حول ${label} مكتوبة بشكل مجهول في بيئة آمنة.`,
     };
   }
   if (lang === 'ZH') {
     return {
       title: `匿名${label}倾诉 | confess.`,
-      description: `在 confess. 阅读和收听匿名${label}故事与真实语音倾诉，无需注册。`,
+      description: `在 confess. 阅读匿名${label}故事与真实倾诉，无需注册。`,
       heading: `匿名${label}倾诉`,
-      intro: `浏览由社区成员匿名分享的真实${label}故事与语音倾诉。`,
+      intro: `浏览由社区成员匿名分享的真实${label}故事。`,
     };
   }
   return {
     title: `Confessions ${label} anonymes | confess.`,
-    description: `Lis et écoute des confessions ${label} anonymes et des histoires vraies en texte et vocal sur confess.`,
+    description: `Lis des confessions ${label} anonymes et des histoires vraies sur confess.`,
     heading: `Confessions ${label} anonymes`,
-    intro: `Découvre des confessions ${label} anonymes et sincères partagées en texte et en audio sur confess. Sans inscription et sans jugement.`,
+    intro: `Découvre des confessions ${label} anonymes et sincères partagées sur confess. Sans inscription et sans jugement.`,
   };
 }
 
@@ -915,7 +915,7 @@ async function injectSeo(
 
     const ogImage = `${baseUrl}/og/story/${encodeURIComponent(found.id)}.svg`;
     const title = `${found.title} — ${found.detectedCategory} | confess.`;
-    const description = found.snippet || `Lis et écoute cette confession anonyme sur confess.`;
+    const description = found.snippet || `Lis cette confession anonyme sur confess.`;
     const articleLd = JSON.stringify({
       '@context': 'https://schema.org',
       '@type': 'Article',
@@ -1033,19 +1033,13 @@ async function injectSeo(
       title: 'Tendances — confessions les plus lues | confess.',
       description: 'Les confessions et histoires anonymes les plus lues et partagées sur confess.',
       heading: 'Confessions tendances',
-      body: 'Découvre les histoires anonymes les plus lues, écoutées et partagées du moment.',
-    },
-    '/vocal': {
-      title: 'Vocal — confessions audio anonymes | confess.',
-      description: 'Écoute des histoires vraies et confessions anonymes en audio en continu sur confess.',
-      heading: 'Confessions vocales anonymes',
-      body: 'Écoute des témoignages audio anonymes partagés par la communauté en continu.',
+      body: 'Découvre les histoires anonymes les plus lues et partagées du moment.',
     },
     '/communaute': {
       title: 'Communauté en direct — confess.',
-      description: 'Rejoins des lecteurs et auditeurs anonymes bienveillants sur confess.',
+      description: 'Rejoins des lecteurs anonymes bienveillants sur confess.',
       heading: 'Communauté confess.',
-      body: 'Un espace bienveillant pour lire, écouter et répondre anonymement.',
+      body: 'Un espace bienveillant pour lire et répondre anonymement.',
     },
     '/confidentialite': {
       title: 'Politique de confidentialité — confess.',
@@ -1067,9 +1061,9 @@ async function injectSeo(
     },
     '/a-propos': {
       title: 'À propos — confess.',
-      description: 'Présentation de confess., plateforme multilingue de confessions et histoires anonymes texte et vocal.',
+      description: 'Présentation de confess., plateforme multilingue de confessions et histoires anonymes.',
       heading: 'À propos de confess.',
-      body: 'confess. permet de lire, écouter et partager des histoires de vie anonymes en texte et vocal dans 6 langues.',
+      body: 'confess. permet de lire et partager des histoires de vie anonymes dans 6 langues.',
     },
     '/contact': {
       title: 'Contact — confess.',

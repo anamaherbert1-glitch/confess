@@ -63,11 +63,11 @@
       "destination": "/api/seo?slug=:slug"
     },
     {
-      "source": "/:page(tendances|vocal|communaute|regles|confidentialite|conditions|a-propos|contact)",
+      "source": "/:page(tendances|communaute|regles|confidentialite|conditions|a-propos|contact)",
       "destination": "/api/seo?route=/:page"
     },
     {
-      "source": "/:page(tendances|vocal|communaute|regles|confidentialite|conditions|a-propos|contact)/",
+      "source": "/:page(tendances|communaute|regles|confidentialite|conditions|a-propos|contact)/",
       "destination": "/api/seo?route=/:page"
     },
     {

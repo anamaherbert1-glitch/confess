@@ -29,7 +29,6 @@ import {
 } from './services/adminService';
 import {
   DEFAULT_SITE_CONFIG,
-  isValidHeroAudioUrl,
   SiteConfig,
   subscribeSiteConfig,
 } from './services/siteConfigService';
@@ -49,7 +48,6 @@ import {
   saveUserTasteInFirestore,
   subscribeLatestStories,
   toggleReactionInFirestore,
-  uploadStoryAudio,
 } from './services/storiesService';
 import { fetchActuBySlug, subscribePublishedActus } from './services/actusService';
 import {
@@ -67,7 +65,6 @@ import {
   UserProfile,
 } from './types';
 import { trackGA4Event, trackGA4PageView, syncGA4 } from './utils/analytics';
-import { ambientAudio } from './utils/audio';
 import { fetchApproxLocation, getCachedApproxLocation } from './utils/clientMeta';
 import {
   applyGoogleConsentMode,
@@ -130,9 +127,6 @@ import {
 const AdminPage = lazy(() =>
   import('./components/AdminPage').then((m) => ({ default: m.AdminPage }))
 );
-const AudioPlayerBar = lazy(() =>
-  import('./components/AudioPlayerBar').then((m) => ({ default: m.AudioPlayerBar }))
-);
 const ConfessModal = lazy(() =>
   import('./components/ConfessModal').then((m) => ({ default: m.ConfessModal }))
 );
@@ -162,9 +156,6 @@ const StoryDetailPage = lazy(() =>
 );
 const TrendingPage = lazy(() =>
   import('./components/SecondaryPages').then((m) => ({ default: m.TrendingPage }))
-);
-const VocalPage = lazy(() =>
-  import('./components/SecondaryPages').then((m) => ({ default: m.VocalPage }))
 );
 const ActusListPage = lazy(() =>
   import('./components/ActusPages').then((m) => ({ default: m.ActusListPage }))
@@ -237,7 +228,6 @@ function parseRoute(pathname: string, hash = ''): AppRoute {
 
   const clean = lower;
   if (clean === '/tendances') return { page: 'tendances' };
-  if (clean === '/vocal') return { page: 'vocal' };
   if (clean === '/communaute') return { page: 'communaute' };
   if (clean === '/actus') return { page: 'actus' };
   const actuMatch = raw.match(/^\/actus\/([^/]+)$/i);
@@ -322,10 +312,8 @@ export default function App() {
   const [actusLoading, setActusLoading] = useState(false);
   const [activeActuDetail, setActiveActuDetail] = useState<ActuArticle | null>(null);
   const [missingActuSlug, setMissingActuSlug] = useState<string | null>(null);
-  // View increments tracked per session so opening/listening once adds +1 cleanly
+  // View increments tracked per session so opening once adds +1 cleanly
   const viewedIdsRef = useRef<Set<string>>(new Set());
-  // Track stories that already earned vocal >80% taste boost this session
-  const vocalRewardedIdsRef = useRef<Set<string>>(new Set());
   // Track stories that already reported dwell time this session
   const dwellLearnedIdsRef = useRef<Set<string>>(new Set());
 
@@ -400,13 +388,6 @@ export default function App() {
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
-
-  // Global Audio Player State
-  const [activeAudioId, setActiveAudioId] = useState<string | null>(null);
-  const [isAudioPlaying, setIsAudioPlaying] = useState(false);
-  const [audioElapsed, setAudioElapsed] = useState(0);
-  const realAudioRef = useRef<HTMLAudioElement | null>(null);
-  const audioTimerRef = useRef<number | null>(null);
 
   const pushToast = useCallback((message: string, subtext?: string, tone: ToastItem['tone'] = 'pink') => {
     const id = `t-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
@@ -580,7 +561,6 @@ export default function App() {
     isOnboardingActive ||
     returnPromptOpen ||
     confessOpen ||
-    isAudioPlaying ||
     Boolean(shareStory) ||
     cookieBannerOpen;
 
@@ -629,14 +609,13 @@ export default function App() {
     if (route.page === 'histoire') return 'story';
     if (route.page === 'profil') return 'profile';
     if (route.page === 'tendances') return 'trending';
-    if (route.page === 'vocal') return 'vocal';
     if (route.page === 'communaute') return 'community';
     if (route.page === 'admin') return 'admin';
     return route.page;
   }, [route.page]);
 
   useEffect(() => {
-    const mode: 'reading' | 'listening' = isAudioPlaying ? 'listening' : 'reading';
+    const mode: 'reading' | 'listening' = 'reading';
     const displayName =
       profile.pseudo.trim() ||
       (authUser && !authUser.isAnonymous && authUser.displayName ? authUser.displayName : 'Anonyme');
@@ -693,7 +672,7 @@ export default function App() {
       window.removeEventListener('beforeunload', handleBeforeUnload);
       window.removeEventListener('pagehide', handleBeforeUnload);
     };
-  }, [authUser, currentPageLabel, isAudioPlaying, activeLang, profile.pseudo]);
+  }, [authUser, currentPageLabel, activeLang, profile.pseudo]);
 
   // Subscribe to cookie consent changes & sync Google Consent Mode v2
   useEffect(() => {
@@ -1120,7 +1099,6 @@ export default function App() {
     return langStories.filter((s) => (s.createdAtMs || 0) >= dayAgo).length;
   }, [langStories]);
   const onlineCount = authUser ? 1 : 0;
-  const listeningCount = isAudioPlaying ? 1 : 0;
   const storiesToday = storiesTodayReal;
 
   // Session reading timer
@@ -1132,42 +1110,14 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Audio helpers (strictly in activeLang)
-  const audioStories = useMemo(() => langStories.filter((s) => s.isAudio), [langStories]);
+  // Featured story helper (strictly in activeLang)
   const featuredStory = useMemo(() => {
-    const base =
-      siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId
-        ? langStories.find((s) => s.id === siteConfig.heroStoryId) ||
-          audioStories[0] ||
+    return siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId
+      ? langStories.find((s) => s.id === siteConfig.heroStoryId) ||
           langStories[0] ||
           INITIAL_STORIES[4]
-        : audioStories[0] || langStories[0] || INITIAL_STORIES[4];
-
-    if (siteConfig.heroAudioUrl && isValidHeroAudioUrl(siteConfig.heroAudioUrl)) {
-      return {
-        ...base,
-        isAudio: true,
-        audioUrl: siteConfig.heroAudioUrl,
-        audioDurationSec: siteConfig.heroAudioDurationSec || base.audioDurationSec || 47,
-        title: siteConfig.heroAudioTitle.trim() ? siteConfig.heroAudioTitle.trim() : base.title,
-      };
-    }
-    return base;
-  }, [
-    siteConfig.heroMode,
-    siteConfig.heroStoryId,
-    siteConfig.heroAudioUrl,
-    siteConfig.heroAudioTitle,
-    siteConfig.heroAudioDurationSec,
-    langStories,
-    audioStories,
-  ]);
-  const activeStory = useMemo(() => {
-    if (!activeAudioId) return null;
-    if (featuredStory && activeAudioId === featuredStory.id) return featuredStory;
-    return stories.find((s) => s.id === activeAudioId) || null;
-  }, [stories, activeAudioId, featuredStory]);
-  const activeDuration = activeStory?.audioDurationSec || 40;
+      : langStories[0] || INITIAL_STORIES[4];
+  }, [siteConfig.heroMode, siteConfig.heroStoryId, langStories]);
 
   const trackView = useCallback((story: Story) => {
     if (viewedIdsRef.current.has(story.id)) return;
@@ -1176,7 +1126,7 @@ export default function App() {
     trackGA4Event('story_view', {
       lang: story.lang,
       category: story.category,
-      is_audio: story.isAudio,
+      is_audio: false,
     });
     if (story.isFromFirestore) {
       setFirestoreStories((prev) =>
@@ -1188,145 +1138,6 @@ export default function App() {
         prev.map((s) => (s.id === story.id ? { ...s, views: s.views + 1 } : s))
       );
     }
-  }, []);
-
-  const playNextVocal = useCallback(() => {
-    if (audioStories.length === 0) return;
-    const currentIdx = audioStories.findIndex((s) => s.id === activeAudioId);
-    const next = audioStories[(currentIdx + 1) % audioStories.length];
-    setActiveAudioId(next.id);
-    setAudioElapsed(0);
-    setIsAudioPlaying(true);
-    trackView(next);
-    pushToast('Vocal suivant en lecture', `${next.author} • ${next.lang}`, 'dark');
-  }, [audioStories, activeAudioId, pushToast, trackView]);
-
-  // Sync audio playback timer + real Firebase Storage <audio> element or ambient fallback
-  useEffect(() => {
-    if (audioTimerRef.current !== null) {
-      window.clearInterval(audioTimerRef.current);
-      audioTimerRef.current = null;
-    }
-
-    if (!activeStory || !isAudioPlaying) {
-      ambientAudio.stop();
-      if (realAudioRef.current) realAudioRef.current.pause();
-      return;
-    }
-
-    if (activeStory.audioUrl) {
-      ambientAudio.stop();
-      if (!realAudioRef.current) {
-        realAudioRef.current = new Audio(activeStory.audioUrl);
-      } else if (realAudioRef.current.src !== activeStory.audioUrl) {
-        realAudioRef.current.src = activeStory.audioUrl;
-      }
-      realAudioRef.current.currentTime = audioElapsed;
-      void realAudioRef.current.play().catch(() => {});
-      realAudioRef.current.onended = () => {
-        playNextVocal();
-      };
-    } else {
-      const idx = audioStories.findIndex((s) => s.id === activeStory.id);
-      ambientAudio.start(idx >= 0 ? idx : 0);
-    }
-
-    audioTimerRef.current = window.setInterval(() => {
-      if (activeStory.audioUrl && realAudioRef.current && !realAudioRef.current.paused) {
-        setAudioElapsed(Math.floor(realAudioRef.current.currentTime));
-        return;
-      }
-      setAudioElapsed((prev) => {
-        const total = activeStory.audioDurationSec || 40;
-        if (prev + 1 >= total) {
-          window.setTimeout(() => playNextVocal(), 50);
-          return total;
-        }
-        return prev + 1;
-      });
-    }, 1000);
-
-    return () => {
-      if (audioTimerRef.current !== null) {
-        window.clearInterval(audioTimerRef.current);
-        audioTimerRef.current = null;
-      }
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeAudioId, isAudioPlaying]);
-
-  useEffect(() => {
-    return () => {
-      ambientAudio.stop();
-      if (realAudioRef.current) realAudioRef.current.pause();
-    };
-  }, []);
-
-  // Reward vocal listen > 80% (+4 and reinforce prefereVocal)
-  useEffect(() => {
-    if (!activeStory || !isAudioPlaying) return;
-    if (activeDuration <= 0) return;
-    if (vocalRewardedIdsRef.current.has(activeStory.id)) return;
-    if (audioElapsed / activeDuration >= 0.8) {
-      vocalRewardedIdsRef.current.add(activeStory.id);
-      learnTaste('vocal80', activeStory);
-      trackGA4Event('audio_80pct', {
-        lang: activeStory.lang,
-        category: activeStory.category,
-      });
-    }
-  }, [activeStory, isAudioPlaying, audioElapsed, activeDuration, learnTaste]);
-
-  const handleTogglePlay = useCallback(
-    (story: Story) => {
-      if (activeAudioId === story.id) {
-        setIsAudioPlaying((prev) => !prev);
-      } else {
-        setActiveAudioId(story.id);
-        setAudioElapsed(0);
-        setIsAudioPlaying(true);
-        trackView(story);
-        void trackAnalyticsEvent('audioPlays', story.lang, story.category);
-        trackGA4Event('audio_play', {
-          lang: story.lang,
-          category: story.category,
-        });
-      }
-    },
-    [activeAudioId, trackView]
-  );
-
-  const handleSeek = useCallback(
-    (story: Story, ratio: number) => {
-      const duration = story.audioDurationSec || 40;
-      const targetSec = Math.max(0, Math.min(duration, Math.floor(ratio * duration)));
-      if (activeAudioId !== story.id) {
-        setActiveAudioId(story.id);
-        setIsAudioPlaying(true);
-      }
-      setAudioElapsed(targetSec);
-      if (story.audioUrl && realAudioRef.current) {
-        realAudioRef.current.currentTime = targetSec;
-      }
-    },
-    [activeAudioId]
-  );
-
-  const handleForward15 = useCallback(() => {
-    if (!activeStory) return;
-    const nextSec = Math.min(activeDuration, audioElapsed + 15);
-    setAudioElapsed(nextSec);
-    if (activeStory.audioUrl && realAudioRef.current) {
-      realAudioRef.current.currentTime = nextSec;
-    }
-  }, [activeStory, activeDuration, audioElapsed]);
-
-  const handleClosePlayer = useCallback(() => {
-    setIsAudioPlaying(false);
-    setActiveAudioId(null);
-    setAudioElapsed(0);
-    ambientAudio.stop();
-    if (realAudioRef.current) realAudioRef.current.pause();
   }, []);
 
   // Direct Firestore fetch when visiting /histoire/:id-slug directly (shared links / SEO)
@@ -1776,7 +1587,7 @@ export default function App() {
 
   // ── Publish Story: saves remotely when signed in, seamlessly saves locally if auth isn't ready ──
   const handlePublish = useCallback(
-    async (story: Story, audioBlob?: Blob | null) => {
+    async (story: Story) => {
       if (isBanned) {
         pushToast('Compte suspendu', 'Tu ne peux plus publier pour le moment', 'dark');
         throw new Error('Ton compte est suspendu.');
@@ -1805,25 +1616,7 @@ export default function App() {
       let publishedRemotely = false;
       const ok = await ensureSignedIn();
 
-      // Un vocal ne peut pas être conservé localement : on arrête et on prévient
-      const audioFailure = 'Ton vocal n’a pas pu être envoyé. Ton histoire n’est pas publiée, réessaie.';
-      if (audioBlob && !ok) throw new Error(audioFailure);
-
       if (ok) {
-        let remoteAudioUrl = '';
-        if (audioBlob) {
-          try {
-            remoteAudioUrl = await uploadStoryAudio(
-              story.id,
-              audioBlob,
-              siteConfig.maxAudioSizeMB ?? 10
-            );
-          } catch (err) {
-            console.error('Audio upload failed:', err);
-            throw new Error(audioFailure);
-          }
-        }
-
         try {
           await createStoryInFirestore({
             id: story.id,
@@ -1836,8 +1629,8 @@ export default function App() {
             author: story.author,
             isAnonymous: story.isAnonymous,
             avatarGradient: story.avatarGradient,
-            audioUrl: remoteAudioUrl,
-            audioDurationSec: remoteAudioUrl ? story.audioDurationSec || 0 : 0,
+            audioUrl: '',
+            audioDurationSec: 0,
             detectedCategory: story.detectedCategory,
             subCategory: story.subCategory,
             sousCategorie: story.sousCategorie,
@@ -1845,11 +1638,9 @@ export default function App() {
             intensite: story.intensite,
             confiance: story.confiance,
             tags: story.tags,
-            transcription: story.transcription,
           });
           publishedRemotely = true;
         } catch {
-          if (audioBlob) throw new Error(audioFailure);
           // Fall back seamlessly to local publication with zero error banner
           publishedRemotely = false;
         }
@@ -1869,7 +1660,7 @@ export default function App() {
       trackGA4Event('publish_story', {
         lang: story.lang,
         category: story.category,
-        is_audio: Boolean(audioBlob),
+        is_audio: false,
       });
       setProfile((prev) => ({
         ...prev,
@@ -1888,7 +1679,6 @@ export default function App() {
       siteConfig.maintenancePublish,
       siteConfig.maintenanceMessage,
       siteConfig.publishCooldownSec,
-      siteConfig.maxAudioSizeMB,
     ]
   );
 
@@ -2086,13 +1876,7 @@ export default function App() {
   }, [langStories]);
 
   const commonHandlers = {
-    activeAudioId,
-    isAudioPlaying,
-    audioElapsed,
-    audioDuration: activeDuration,
     profile,
-    onTogglePlay: handleTogglePlay,
-    onSeek: handleSeek,
     onReact: (id: string, type: ReactionType) => void handleReact(id, type),
     onMeToo: (id: string) => void handleMeToo(id),
     onAddComment: (id: string, text: string) => void handleAddComment(id, text),
@@ -2143,9 +1927,7 @@ export default function App() {
               onlineCount > 1
                 ? `${onlineCount.toLocaleString('fr-FR')} personnes en ligne`
                 : 'Communauté active',
-              listeningCount > 1
-                ? `${listeningCount.toLocaleString('fr-FR')} écoutent un vocal en ce moment`
-                : `${storiesToday.toLocaleString('fr-FR')} histoire${storiesToday > 1 ? 's' : ''} publiée${storiesToday > 1 ? 's' : ''} aujourd'hui`,
+              `${storiesToday.toLocaleString('fr-FR')} histoire${storiesToday > 1 ? 's' : ''} publiée${storiesToday > 1 ? 's' : ''} aujourd'hui`,
               'pink'
             )
           }
@@ -2176,7 +1958,7 @@ export default function App() {
           </div>
         )}
 
-      <main className={isAdminRoute || isOnboardingActive ? '' : activeStory ? 'pb-[148px] md:pb-24' : 'pb-[82px] md:pb-6'}>
+      <main className={isAdminRoute || isOnboardingActive ? '' : 'pb-[82px] md:pb-6'}>
         {route.page === 'home' && !isOnboardingActive && (
           <>
             <Hero
@@ -2185,23 +1967,14 @@ export default function App() {
               activeLang={activeLang}
               countryLabel={detectedCountryLabel}
               onlineCount={onlineCount}
-              listeningCount={listeningCount}
               storiesToday={storiesToday}
-              isFeaturedPlaying={activeAudioId === featuredStory.id && isAudioPlaying}
-              featuredProgress={
-                activeAudioId === featuredStory.id && activeDuration > 0
-                  ? audioElapsed / activeDuration
-                  : 0.42
-              }
-              featuredElapsed={activeAudioId === featuredStory.id ? audioElapsed : 0}
-              onToggleFeaturedPlay={() => handleTogglePlay(featuredStory)}
-              onSeekFeatured={(ratio) => handleSeek(featuredStory, ratio)}
               onMeTooFeatured={() => void handleMeToo(featuredStory.id)}
               isFeaturedMeToo={profile.meTooIds.includes(featuredStory.id)}
               onReadFirst={() =>
                 feedTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
               }
-              onOpenVocal={() => navigate('/vocal')}
+              onOpenFeatured={() => openStoryDetail(featuredStory.id)}
+              onOpenConfess={() => setConfessOpen(true)}
             />
 
             <div
@@ -2320,19 +2093,10 @@ export default function App() {
                       <React.Fragment key={key}>
                         <StoryCard
                           story={story}
-                          isPlaying={activeAudioId === story.id && isAudioPlaying}
-                          progress={
-                            activeAudioId === story.id && activeDuration > 0
-                              ? audioElapsed / activeDuration
-                              : 0
-                          }
-                          elapsed={activeAudioId === story.id ? audioElapsed : 0}
                           userReactions={profile.likedReactions[story.id] || {}}
                           isMeToo={profile.meTooIds.includes(story.id)}
                           isReported={profile.reportedIds.includes(story.id)}
                           reasonBadge={reasonBadge}
-                          onTogglePlay={handleTogglePlay}
-                          onSeek={handleSeek}
                           onReact={(id, type) => void handleReact(id, type)}
                           onMeToo={(id) => void handleMeToo(id)}
                           onAddComment={(id, text) => void handleAddComment(id, text)}
@@ -2414,26 +2178,9 @@ export default function App() {
             <TrendingPage stories={langStories} handlers={commonHandlers} />
           )}
 
-          {route.page === 'vocal' && !isOnboardingActive && (
-            <VocalPage
-              stories={langStories}
-              activeAudioId={activeAudioId}
-              isAudioPlaying={isAudioPlaying}
-              audioElapsed={audioElapsed}
-              audioDuration={activeDuration}
-              listeningCount={listeningCount}
-              onTogglePlay={handleTogglePlay}
-              onSeek={handleSeek}
-              onNextVocal={playNextVocal}
-              onMeToo={(id) => void handleMeToo(id)}
-              meTooIds={profile.meTooIds}
-            />
-          )}
-
           {route.page === 'communaute' && !isOnboardingActive && (
             <CommunityPage
               onlineCount={onlineCount}
-              listeningCount={listeningCount}
               readCount={profile.readStoryIds.length}
               onOpenConfess={() => setConfessOpen(true)}
             />
@@ -2551,23 +2298,6 @@ export default function App() {
         />
       )}
 
-      {!isAdminRoute && !isOnboardingActive && activeStory && (
-        <Suspense fallback={null}>
-          <AudioPlayerBar
-            story={activeStory}
-            isPlaying={isAudioPlaying}
-            elapsed={audioElapsed}
-            duration={activeDuration}
-            onTogglePlay={() => setIsAudioPlaying((p) => !p)}
-            onSeek={(ratio) => handleSeek(activeStory, ratio)}
-            onForward15={handleForward15}
-            onNext={playNextVocal}
-            onClose={handleClosePlayer}
-            onOpenStory={openStoryDetail}
-          />
-        </Suspense>
-      )}
-
       {!isAdminRoute && !isOnboardingActive && (
         <MobileNav
           route={route}
@@ -2583,8 +2313,6 @@ export default function App() {
             defaultLang={activeLang}
             userPseudo={profile.pseudo}
             userAvatarGradient={profile.avatarGradient}
-            maxAudioDurationSec={siteConfig.maxAudioDurationSec}
-            maxAudioSizeMB={siteConfig.maxAudioSizeMB ?? 10}
             maxTextLength={siteConfig.maxTextLength}
             forbiddenWords={siteConfig.forbiddenWords}
             maintenancePublish={siteConfig.maintenancePublish}

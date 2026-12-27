@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ArrowLeft, ArrowRight, Check, Headphones, BookOpen, MapPin, Sparkles } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, MapPin, Sparkles } from 'lucide-react';
 import { LANGUAGE_META, LanguageCode } from '../types';
 import { getOnboardingWelcomeCopy } from '../utils/localeDetect';
 import {
@@ -42,7 +42,6 @@ const INTENTION_OPTIONS: Array<{
   { id: 'rire', emoji: '😂', label: 'Rire fort', sub: 'Gaffes, fails et anecdotes' },
   { id: 'vider', emoji: '🤫', label: 'Vider mon sac', sub: 'Secrets jamais dits' },
   { id: 'lire', emoji: '📖', label: 'Lire tranquille', sub: 'Un bon fil sans jugement' },
-  { id: 'ecouter', emoji: '🎧', label: 'Écouter des vocaux', sub: 'Des vraies voix anonymes' },
 ];
 
 const MOOD_OPTIONS: Array<{ id: TasteMood; emoji: string; label: string; sub: string }> = [
@@ -82,7 +81,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [intention, setIntention] = useState<TasteIntention>(initialTaste.intention || 'lire');
   const [humeur, setHumeur] = useState<TasteMood>(initialTaste.humeur || 'curieux');
   const [selectedCats, setSelectedCats] = useState<TasteCategory[]>(['Amour', 'Famille']);
-  const [prefereVocal, setPrefereVocal] = useState<boolean>(initialTaste.prefereVocal);
 
   const toggleCategory = (cat: TasteCategory) => {
     setSelectedCats((prev) =>
@@ -190,7 +188,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     onClick={() =>
                       onCompleteReturn({
                         intention: opt.id,
-                        prefereVocal: opt.id === 'ecouter' ? true : undefined,
+                        prefereVocal: false,
                       })
                     }
                     className="group flex items-center gap-4 rounded-[20px] border-2 border-[#F3E4EC] bg-white px-5 py-4 text-left shadow-pink-soft transition-all hover:-translate-y-0.5 hover:border-[#FF2E7A] hover:bg-[#FFF5F9] active:scale-[0.98]"
@@ -253,7 +251,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       intention,
       humeur,
       categories: selectedCats.length > 0 ? selectedCats : ['Amour', 'Secret'],
-      prefereVocal: prefereVocal || intention === 'ecouter',
+      prefereVocal: false,
     });
   };
 
@@ -362,7 +360,6 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     type="button"
                     onClick={() => {
                       setIntention(opt.id);
-                      if (opt.id === 'ecouter') setPrefereVocal(true);
                     }}
                     className={`flex items-center gap-4 rounded-[20px] border-2 px-5 py-4 text-left transition-all active:scale-[0.98] ${
                       active
@@ -474,65 +471,19 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </div>
         )}
 
-        {/* Screen 5: Format & Ready */}
+        {/* Screen 5: Ready */}
         {step === 4 && (
           <div className="animate-fade-up">
             <p className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#FF2E7A]">
               Ton fil est prêt
             </p>
             <h1 className="mt-2 font-display text-[32px] font-black leading-[1.08] tracking-tight text-[#0A0A0A] sm:text-[44px]">
-              Comment tu préfères{' '}
-              <span className="text-[#FF2E7A]">les découvrir ?</span>
+              Prêt·e à découvrir{' '}
+              <span className="text-[#FF2E7A]">des histoires vraies ?</span>
             </h1>
             <p className="mt-2.5 text-[15px] text-[#5D5158]">
-              Tu auras toujours un mélange intelligent de texte et d’audio.
+              Ton fil est personnalisé selon ta langue et tes sujets préférés.
             </p>
-
-            <div className="mt-7 grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <button
-                type="button"
-                onClick={() => setPrefereVocal(false)}
-                className={`flex items-start gap-4 rounded-[22px] border-2 p-5 text-left transition-all active:scale-[0.98] ${
-                  !prefereVocal
-                    ? 'border-[#FF2E7A] bg-[#FFF2F7] shadow-pink-soft'
-                    : 'border-[#F3E4EC] bg-white hover:border-[#FF8BB4]'
-                }`}
-              >
-                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#0A0A0A] text-white">
-                  <BookOpen className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
-                    Plutôt lire 📖
-                  </p>
-                  <p className="mt-1 text-[13px] text-[#6B5F66]">
-                    Des histoires fluides à lire vite ou longtemps.
-                  </p>
-                </div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setPrefereVocal(true)}
-                className={`flex items-start gap-4 rounded-[22px] border-2 p-5 text-left transition-all active:scale-[0.98] ${
-                  prefereVocal
-                    ? 'border-[#FF2E7A] bg-[#FFF2F7] shadow-pink-soft'
-                    : 'border-[#F3E4EC] bg-white hover:border-[#FF8BB4]'
-                }`}
-              >
-                <span className="bg-pink-gradient flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl text-white shadow-pink-btn">
-                  <Headphones className="h-5 w-5" />
-                </span>
-                <div>
-                  <p className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
-                    Plutôt écouter 🎧
-                  </p>
-                  <p className="mt-1 text-[13px] text-[#6B5F66]">
-                    Plus de confessions vocales en priorité.
-                  </p>
-                </div>
-              </button>
-            </div>
 
             <div className="mt-6 flex items-center gap-3 rounded-[18px] border border-[#F3E4EC] bg-[#FFF9FB] px-4 py-3.5 text-[13px] text-[#4E4449]">
               <Sparkles className="h-4 w-4 shrink-0 text-[#FF2E7A]" />
@@ -544,7 +495,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                     .slice(0, 3)
                     .join(', ')}
                 </strong>
-                . Ton fil apprendra à chaque like, écoute ou « Pas intéressé ».
+                . Ton fil apprendra à chaque like, lecture ou « Pas intéressé ».
               </span>
             </div>
           </div>
