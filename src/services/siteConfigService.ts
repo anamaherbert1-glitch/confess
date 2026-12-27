@@ -127,10 +127,13 @@ export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfi
     maxTextLength: clampInt(raw.maxTextLength, 5000, 200, 10000),
     adFeedFrequency: clampInt(raw.adFeedFrequency, 5, 1, 50),
     adsEnabled: Boolean(raw.adsEnabled),
-    adsensePubId:
-      typeof raw.adsensePubId === 'string' && raw.adsensePubId.trim()
-        ? raw.adsensePubId.trim().slice(0, 64)
-        : DEFAULT_SITE_CONFIG.adsensePubId,
+    adsensePubId: (() => {
+      const cleaned = typeof raw.adsensePubId === 'string' ? raw.adsensePubId.trim().slice(0, 64) : '';
+      if (!cleaned || cleaned === 'ca-pub-4287025061262732') {
+        return DEFAULT_SITE_CONFIG.adsensePubId;
+      }
+      return cleaned;
+    })(),
     adsenseSlotFeed:
       typeof raw.adsenseSlotFeed === 'string' && raw.adsenseSlotFeed.trim()
         ? raw.adsenseSlotFeed.trim().slice(0, 64)

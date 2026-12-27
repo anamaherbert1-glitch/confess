@@ -778,7 +778,10 @@ export async function fetchPublicSiteConfigFromFirestore(): Promise<PublicSiteCo
         maxTextLength: num('maxTextLength', 5000),
         adFeedFrequency: num('adFeedFrequency', 5),
         adsEnabled: bool('adsEnabled', false),
-        adsensePubId: readStringField(f, 'adsensePubId').trim() || 'ca-pub-9797090889551041',
+        adsensePubId: (() => {
+          const rawPub = readStringField(f, 'adsensePubId').trim();
+          return !rawPub || rawPub === 'ca-pub-4287025061262732' ? 'ca-pub-9797090889551041' : rawPub;
+        })(),
         adsenseSlotFeed: readStringField(f, 'adsenseSlotFeed').trim() || '5575873534',
         adsenseSlotSidebar: readStringField(f, 'adsenseSlotSidebar').trim() || '7495817683',
         ga4MeasurementId: readStringField(f, 'ga4MeasurementId'),
