@@ -76,7 +76,7 @@ describe('buildSitemapXml', () => {
     expect(xml.endsWith('</urlset>')).toBe(true);
     expect(storyCount).toBe(2);
     expect(actuCount).toBe(1);
-    expect(urlCount).toBe(66); // 9 core (incl. /actus) + 6 langs + 48 cat pages + 1 actu + 2 stories
+    expect(urlCount).toBe(30); // 9 core (incl. /actus) + 2 langs + 16 cat pages + 1 actu + 2 stories
     expect(xml).toContain('<loc>https://www.confess.website/actus</loc>');
     expect(xml).toContain('<loc>https://www.confess.website/actus/mon-article-publie</loc>');
     expect(xml).not.toContain('brouillon-non-publie');
@@ -118,15 +118,18 @@ describe('sitemap index and section sitemaps', () => {
     expect(xml).toContain('<loc>https://www.confess.website/confidentialite</loc>');
     expect(xml).toContain('<loc>https://www.confess.website/conditions</loc>');
     expect(xml).toContain('hreflang="x-default"');
-    expect(xml).toContain('hreflang="ar"');
+    expect(xml).toContain('hreflang="fr"');
+    expect(xml).toContain('hreflang="en"');
+    expect(xml).not.toContain('hreflang="ar"');
   });
 
-  it('builds sitemap-categories.xml with 54 language/category pages and hreflang alternates', () => {
+  it('builds sitemap-categories.xml with 18 language/category pages and hreflang alternates', () => {
     const { xml, urlCount } = buildCategoriesSitemapXml(SAMPLE_STORIES);
-    expect(urlCount).toBe(54); // 6 langs * (1 hub + 8 categories)
+    expect(urlCount).toBe(18); // 2 langs * (1 hub + 8 categories)
     expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
     expect(xml).toContain('<loc>https://www.confess.website/fr</loc>');
-    expect(xml).toContain('<loc>https://www.confess.website/zh</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/en</loc>');
+    expect(xml).not.toContain('<loc>https://www.confess.website/zh</loc>');
     expect(xml).toContain('<loc>https://www.confess.website/fr/amour</loc>');
     expect(xml).toContain('hreflang="en" href="https://www.confess.website/en/love"');
     expect(xml).toContain('hreflang="x-default" href="https://www.confess.website/fr/amour"');

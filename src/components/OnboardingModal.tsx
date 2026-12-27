@@ -322,7 +322,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
       <main className="mx-auto flex w-full max-w-[760px] flex-1 flex-col justify-center overflow-y-auto px-5 pb-6 sm:px-8">
         {/* Screen 1: Welcome & Auto-detected Language */}
         {step === 0 && (
-          <div className="animate-fade-up" dir={detectedLang === 'AR' ? 'rtl' : 'ltr'}>
+          <div className="animate-fade-up" dir="ltr">
             <p className="text-[12.5px] font-extrabold uppercase tracking-[0.08em] text-[#FF2E7A]">
               {welcomeCopy.eyebrow}
             </p>

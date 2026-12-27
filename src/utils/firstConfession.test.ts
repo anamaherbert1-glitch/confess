@@ -53,8 +53,8 @@ describe('firstConfession', () => {
     expect(canShowFirstConfessionPopup(0, t0 + FIRST_CONFESSION_COOLDOWN_MS, storage)).toBe(true);
   });
 
-  it('provides localized copy and 3 starter drafts for all 6 languages', () => {
-    const langs = ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'] as const;
+  it('provides localized copy and 3 starter drafts for FR and EN', () => {
+    const langs = ['FR', 'EN'] as const;
     for (const lang of langs) {
       const copy = getFirstConfessionCopy(lang);
       expect(copy.cardCta.length).toBeGreaterThan(3);

@@ -151,19 +151,19 @@
       "destination": "/index.html"
     },
     {
-      "source": "/:lang(fr|en|es|pt|ar|zh)",
+      "source": "/:lang(fr|en)",
       "destination": "/api/seo?route=/:lang"
     },
     {
-      "source": "/:lang(fr|en|es|pt|ar|zh)/",
+      "source": "/:lang(fr|en)/",
       "destination": "/api/seo?route=/:lang"
     },
     {
-      "source": "/:lang(fr|en|es|pt|ar|zh)/:cat([a-z-]+)",
+      "source": "/:lang(fr|en)/:cat([a-z-]+)",
       "destination": "/api/seo?route=/:lang/:cat"
     },
     {
-      "source": "/:lang(fr|en|es|pt|ar|zh)/:cat([a-z-]+)/",
+      "source": "/:lang(fr|en)/:cat([a-z-]+)/",
       "destination": "/api/seo?route=/:lang/:cat"
     },
     {

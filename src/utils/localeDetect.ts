@@ -8,61 +8,7 @@ export interface ResolvedLocale {
   countryCode: string;
 }
 
-const SUPPORTED_LANGS: LanguageCode[] = ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'];
-
-// Arab League countries & territories -> strict Arabic feed
-const ARABIC_COUNTRIES = new Set([
-  'SA', // Saudi Arabia
-  'AE', // United Arab Emirates
-  'EG', // Egypt
-  'MA', // Morocco
-  'DZ', // Algeria
-  'TN', // Tunisia
-  'LY', // Libya
-  'SD', // Sudan
-  'QA', // Qatar
-  'KW', // Kuwait
-  'BH', // Bahrain
-  'OM', // Oman
-  'JO', // Jordan
-  'LB', // Lebanon
-  'IQ', // Iraq
-  'SY', // Syria
-  'YE', // Yemen
-  'PS', // Palestine
-  'MR', // Mauritania
-  'SO', // Somalia
-  'DJ', // Djibouti
-  'KM', // Comoros
-]);
-
-const SPANISH_COUNTRIES = new Set([
-  'ES',
-  'MX',
-  'CO',
-  'AR',
-  'PE',
-  'CL',
-  'EC',
-  'GT',
-  'CU',
-  'BO',
-  'DO',
-  'HN',
-  'PY',
-  'SV',
-  'NI',
-  'CR',
-  'PA',
-  'UY',
-  'VE',
-  'PR',
-  'GQ',
-]);
-
-const PORTUGUESE_COUNTRIES = new Set(['BR', 'PT', 'AO', 'MZ', 'CV', 'GW', 'ST', 'TL']);
-
-const CHINESE_COUNTRIES = new Set(['CN', 'TW', 'HK', 'MO']);
+const SUPPORTED_LANGS: LanguageCode[] = ['FR', 'EN'];
 
 const FRENCH_COUNTRIES = new Set([
   'FR',
@@ -138,7 +84,7 @@ const ENGLISH_COUNTRIES = new Set([
 // Bilingual/multilingual regions where browser preference selects among local supported languages
 const BILINGUAL_COUNTRIES: Record<string, { allowed: LanguageCode[]; fallback: LanguageCode }> = {
   CA: { allowed: ['FR', 'EN'], fallback: 'EN' },
-  SG: { allowed: ['ZH', 'EN'], fallback: 'EN' },
+  SG: { allowed: ['EN'], fallback: 'EN' },
   BE: { allowed: ['FR', 'EN'], fallback: 'FR' },
   CH: { allowed: ['FR', 'EN'], fallback: 'FR' },
   LU: { allowed: ['FR', 'EN'], fallback: 'FR' },
@@ -185,10 +131,6 @@ export function detectLangFromCountry(
   const code = normalizeCountryCode(rawCountryCode);
   if (!code) return null;
 
-  if (ARABIC_COUNTRIES.has(code)) return 'AR';
-  if (SPANISH_COUNTRIES.has(code)) return 'ES';
-  if (PORTUGUESE_COUNTRIES.has(code)) return 'PT';
-  if (CHINESE_COUNTRIES.has(code)) return 'ZH';
   if (FRENCH_COUNTRIES.has(code)) return 'FR';
   if (ENGLISH_COUNTRIES.has(code)) return 'EN';
 
@@ -207,7 +149,7 @@ export function detectLangFromCountry(
 /**
  * Resolves the visitor's active language automatically:
  * 1. Explicit URL route (/:lang or /:lang/:category) for SEO/shared links
- * 2. Visitor country from /api/geo CDN headers (Arab countries always -> AR, etc.)
+ * 2. Visitor country from /api/geo CDN headers (FR / EN regions)
  * 3. Device/browser language (navigator.languages / navigator.language)
  * 4. Default fallback ('FR')
  */
@@ -242,18 +184,7 @@ export function formatCountryDisplayName(countryCode: string, displayLang: Langu
   const code = normalizeCountryCode(countryCode);
   if (!code) return '';
   try {
-    const intlLocale =
-      displayLang === 'AR'
-        ? 'ar'
-        : displayLang === 'ZH'
-          ? 'zh'
-          : displayLang === 'PT'
-            ? 'pt'
-            : displayLang === 'ES'
-              ? 'es'
-              : displayLang === 'EN'
-                ? 'en'
-                : 'fr';
+    const intlLocale = displayLang === 'EN' ? 'en' : 'fr';
     const names = new Intl.DisplayNames([intlLocale], { type: 'region' });
     return names.of(code) || '';
   } catch {
@@ -262,21 +193,7 @@ export function formatCountryDisplayName(countryCode: string, displayLang: Langu
 }
 
 export function getAutoFeedHint(lang: LanguageCode): string {
-  switch (lang) {
-    case 'AR':
-      return 'قصص بلغتك تلقائياً';
-    case 'EN':
-      return 'Stories in your language';
-    case 'ES':
-      return 'Historias en tu idioma';
-    case 'PT':
-      return 'Histórias no seu idioma';
-    case 'ZH':
-      return '自动显示你的语言故事';
-    case 'FR':
-    default:
-      return 'Histoires dans ta langue';
-  }
+  return lang === 'EN' ? 'Stories in your language' : 'Histoires dans ta langue';
 }
 
 export function getOnboardingWelcomeCopy(lang: LanguageCode): {
@@ -286,55 +203,20 @@ export function getOnboardingWelcomeCopy(lang: LanguageCode): {
   subtitle: string;
   autoNote: string;
 } {
-  switch (lang) {
-    case 'AR':
-      return {
-        eyebrow: 'مجهول 100% • بدون حكم',
-        titlePrefix: 'قصص حقيقية.',
-        titleAccent: 'بلغتك.',
-        subtitle: 'تم اختيار اللغة العربية تلقائياً حسب بلدك أو جهازك لتقرأ فقط القصص المكتوبة بالعربية.',
-        autoNote: 'تم اكتشاف لغتك تلقائياً',
-      };
-    case 'EN':
-      return {
-        eyebrow: '100% anonymous • no judgment',
-        titlePrefix: 'Real stories.',
-        titleAccent: 'Your language.',
-        subtitle: 'We automatically detected your region and language so you only see stories written in English.',
-        autoNote: 'Language detected automatically',
-      };
-    case 'ES':
-      return {
-        eyebrow: '100% anónimo • sin juicios',
-        titlePrefix: 'Historias reales.',
-        titleAccent: 'Tu idioma.',
-        subtitle: 'Detectamos tu país e idioma automáticamente para mostrarte solo historias en español.',
-        autoNote: 'Idioma detectado automáticamente',
-      };
-    case 'PT':
-      return {
-        eyebrow: '100% anônimo • sem julgamentos',
-        titlePrefix: 'Histórias reais.',
-        titleAccent: 'Seu idioma.',
-        subtitle: 'Detectamos seu país e idioma automaticamente para mostrar apenas histórias em português.',
-        autoNote: 'Idioma detectado automaticamente',
-      };
-    case 'ZH':
-      return {
-        eyebrow: '100% 匿名 • 无评判',
-        titlePrefix: '真实故事。',
-        titleAccent: '你的语言。',
-        subtitle: '我们已根据你的地区和设备语言自动匹配，只展示中文故事。',
-        autoNote: '已自动识别语言',
-      };
-    case 'FR':
-    default:
-      return {
-        eyebrow: '100% anonyme • sans jugement',
-        titlePrefix: 'Des histoires vraies.',
-        titleAccent: 'Ta langue.',
-        subtitle: 'Nous avons détecté ton pays et ta langue automatiquement pour ne t’afficher que des histoires en français.',
-        autoNote: 'Langue détectée automatiquement',
-      };
+  if (lang === 'EN') {
+    return {
+      eyebrow: '100% anonymous • no judgment',
+      titlePrefix: 'Real stories.',
+      titleAccent: 'Your language.',
+      subtitle: 'We automatically detected your region and language so you only see stories written in English.',
+      autoNote: 'Language detected automatically',
+    };
   }
+  return {
+    eyebrow: '100% anonyme • sans jugement',
+    titlePrefix: 'Des histoires vraies.',
+    titleAccent: 'Ta langue.',
+    subtitle: 'Nous avons détecté ton pays et ta langue automatiquement pour ne t’afficher que des histoires en français.',
+    autoNote: 'Langue détectée automatiquement',
+  };
 }

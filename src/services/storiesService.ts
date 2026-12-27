@@ -57,7 +57,7 @@ export interface FirestoreStoryDoc {
   isHidden: boolean;
   detectedCategory?: string;
   categorie?: string;
-  langue?: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+  langue?: 'fr' | 'en';
   subCategory?: string;
   sousCategorie?: string;
   emotion?: string;
@@ -91,11 +91,13 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
   const minutesAgo = Math.max(0, Math.floor((Date.now() - createdDate.getTime()) / 60000));
   const textStr = String(data.text || '');
   const wordCount = textStr.split(/\s+/).filter(Boolean).length;
+  const rawLang = String(data.lang || data.langue || 'FR').toUpperCase();
+  const normalizedLang: LanguageCode = rawLang === 'EN' ? 'EN' : 'FR';
   return {
     id,
     title: String(data.title || 'Confession anonyme'),
     text: textStr,
-    lang: (data.lang as LanguageCode) || 'FR',
+    lang: normalizedLang,
     category: (data.category as StoryCategory) || 'secrets',
     author: String(data.author || 'Anonyme'),
     authorId: String(data.authorId || ''),
@@ -124,7 +126,7 @@ export function mapFirestoreStory(id: string, data: DocumentData): Story {
     isHidden: Boolean(data.isHidden),
     detectedCategory: typeof data.detectedCategory === 'string' ? data.detectedCategory : undefined,
     categorie: typeof data.categorie === 'string' ? data.categorie : typeof data.detectedCategory === 'string' ? data.detectedCategory : undefined,
-    langue: typeof data.langue === 'string' ? (data.langue as 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh') : ((data.lang as string || 'FR').toLowerCase() as 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh'),
+    langue: normalizedLang === 'EN' ? 'en' : 'fr',
     subCategory: typeof data.subCategory === 'string' ? data.subCategory : undefined,
     sousCategorie: typeof data.sousCategorie === 'string' ? data.sousCategorie : typeof data.subCategory === 'string' ? data.subCategory : undefined,
     emotion: typeof data.emotion === 'string' ? data.emotion : undefined,
@@ -486,7 +488,7 @@ export async function createStoryInFirestore(params: {
   audioDurationSec: number;
   detectedCategory?: string;
   categorie?: string;
-  langue?: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+  langue?: 'fr' | 'en';
   subCategory?: string;
   sousCategorie?: string;
   emotion?: string;
@@ -506,7 +508,7 @@ export async function createStoryInFirestore(params: {
 
   const safeDetected = (params.categorie || params.detectedCategory || 'Autre').slice(0, 40);
   const safeSub = (params.sousCategorie || params.subCategory || safeDetected).slice(0, 40);
-  const safeLangue = (params.langue || params.lang.toLowerCase()) as 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+  const safeLangue: 'fr' | 'en' = params.langue === 'en' || params.lang === 'EN' ? 'en' : 'fr';
   const safeIntensite =
     typeof params.intensite === 'number' && Number.isFinite(params.intensite)
       ? Math.max(1, Math.min(10, Math.round(params.intensite)))

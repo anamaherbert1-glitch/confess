@@ -22,7 +22,7 @@ export type DetectedEmotion =
   | 'amour'
   | 'neutre';
 
-export type DictLang = 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+export type DictLang = 'fr' | 'en';
 
 export interface StoryAnalysisJson {
   langue: DictLang;
@@ -108,90 +108,48 @@ export const KEYWORDS: Record<
       "je t'aime",
     ],
     en: ['love', 'boyfriend', 'girlfriend', 'ex', 'breakup', 'broken heart', 'marriage', 'husband', 'wife', 'crush', 'kiss', 'cheated', 'cheating', 'jealous', 'romantic', 'fiance', 'divorce', 'left me', 'i love you'],
-    es: ['amor', 'novio', 'novia', 'ex', 'ruptura', 'corazon roto', 'matrimonio', 'esposo', 'esposa', 'beso', 'engano', 'celos', 'romantico', 'divorcio', 'te amo', 'me dejo'],
-    pt: ['amor', 'namorado', 'namorada', 'ex', 'termino', 'coracao partido', 'casamento', 'marido', 'esposa', 'beijo', 'traiu', 'ciumes', 'romantico', 'divorcio', 'te amo', 'me deixou'],
-    ar: ['حب', 'أحب', 'احب', 'حبيب', 'حبيبة', 'زوج', 'زوجة', 'زواج', 'انفصال', 'طلاق', 'خيانة', 'غيرة'],
-    zh: ['爱', '爱情', '男朋友', '女朋友', '分手', '结婚', '老公', '老婆', '暗恋', '喜欢', '离婚', '前任'],
   },
   Famille: {
     fr: ['maman', 'mere', 'papa', 'pere', 'parents', 'famille', 'frere', 'soeur', 'enfant', 'fils', 'fille', 'bebe', 'grand-mere', 'grand-pere', 'tante', 'oncle', 'cousin', 'maison familiale'],
     en: ['mom', 'mother', 'dad', 'father', 'parents', 'family', 'brother', 'sister', 'child', 'son', 'daughter', 'baby', 'grandmother', 'grandfather', 'aunt', 'uncle', 'cousin'],
-    es: ['mama', 'madre', 'papa', 'padre', 'padres', 'familia', 'hermano', 'hermana', 'hijo', 'hija', 'bebe', 'abuela', 'abuelo', 'tia', 'tio', 'primo'],
-    pt: ['mae', 'pai', 'pais', 'familia', 'irmao', 'irma', 'filho', 'filha', 'bebe', 'avo', 'tia', 'tio', 'primo', 'crianca'],
-    ar: ['عائلة', 'عائلتي', 'أمي', 'امي', 'أبي', 'ابي', 'أخي', 'اخي', 'أختي', 'اختي', 'والدي', 'ابني', 'ابنتي'],
-    zh: ['家庭', '家人', '妈妈', '爸爸', '父母', '哥哥', '弟弟', '姐姐', '妹妹', '孩子', '儿子', '女儿'],
   },
   Drôle: {
     fr: ['drole', 'rire', 'honte drole', 'gaffe', 'ridicule', 'embarrassant', 'tombé', 'glisse', 'pet', 'toilettes', 'malaise', 'oups', 'mdr', 'lol', 'hilarant', 'blague', 'mort de rire'],
     en: ['funny', 'laugh', 'embarrassing', 'awkward', 'fell', 'slipped', 'fart', 'toilet', 'oops', 'lol', 'hilarious', 'cringe', 'joke'],
-    es: ['gracioso', 'risa', 'verguenza', 'ridiculo', 'me cai', 'bano', 'oops', 'jaja', 'divertido', 'broma'],
-    pt: ['engracado', 'rir', 'vergonha', 'ridiculo', 'cai', 'banheiro', 'oops', 'kkk', 'divertido', 'piada'],
-    ar: ['مضحك', 'ضحك', 'موقف محرج', 'غبي', 'هاها'],
-    zh: ['搞笑', '好笑', '笑死', '尴尬', '社死', '糗事', '哈哈'],
   },
   Triste: {
     fr: ['triste', 'tristesse', 'pleure', 'pleurer', 'pleurs', 'larmes', 'mort', 'deuil', 'seul', 'solitude', 'deprime', 'depression', 'douleur', 'souffre', 'perdu', 'vide', 'malheureux', 'anxiete', 'angoisse'],
     en: ['sad', 'sadness', 'cry', 'crying', 'tears', 'death', 'died', 'alone', 'lonely', 'depressed', 'depression', 'pain', 'suffering', 'lost', 'empty', 'anxiety'],
-    es: ['triste', 'tristeza', 'llorar', 'lagrimas', 'muerte', 'murio', 'solo', 'soledad', 'deprimido', 'dolor', 'sufro', 'perdido', 'ansiedad'],
-    pt: ['triste', 'tristeza', 'chorar', 'lagrimas', 'morte', 'morreu', 'sozinho', 'solidao', 'deprimido', 'dor', 'sofrendo', 'perdido', 'ansiedade'],
-    ar: ['حزين', 'حزن', 'أبكي', 'ابكي', 'دموع', 'وحيد', 'وحدة', 'اكتئاب', 'ألم', 'قلق'],
-    zh: ['伤感', '难过', '哭', '眼泪', '孤独', '抑郁', '痛苦', '失落', '焦虑'],
   },
   Argent: {
     fr: ['argent', 'dette', 'loyer', 'payer', 'banque', 'salaire', 'pauvre', 'riche', 'galere', 'facture', 'credit', 'pret', 'emprunt', 'fauché', 'euros', 'fcfa'],
     en: ['money', 'debt', 'rent', 'pay', 'bank', 'salary', 'poor', 'rich', 'broke', 'bill', 'credit', 'loan', 'dollars'],
-    es: ['dinero', 'deuda', 'alquiler', 'pagar', 'banco', 'salario', 'pobre', 'rico', 'factura', 'credito', 'prestamo'],
-    pt: ['dinheiro', 'divida', 'aluguel', 'pagar', 'banco', 'salario', 'pobre', 'rico', 'conta', 'credito', 'emprestimo'],
-    ar: ['مال', 'فلوس', 'ديون', 'دين', 'إيجار', 'بنك', 'راتب', 'فقير'],
-    zh: ['钱', '负债', '借钱', '房租', '银行', '工资', '穷', '账单', '贷款'],
   },
   Travail: {
     fr: ['travail', 'patron', 'boss', 'collegue', 'bureau', 'licencie', 'demission', 'entretien', 'emploi', 'job', 'chef', 'reunion'],
     en: ['work', 'boss', 'colleague', 'office', 'fired', 'quit', 'interview', 'job', 'manager', 'meeting'],
-    es: ['trabajo', 'jefe', 'companero', 'oficina', 'despedido', 'renuncie', 'entrevista', 'empleo', 'reunion'],
-    pt: ['trabalho', 'chefe', 'colega', 'escritorio', 'demitido', 'pedi demissao', 'entrevista', 'emprego', 'reuniao'],
-    ar: ['عمل', 'وظيفة', 'مدير', 'زميل', 'مكتب', 'راتب', 'شغل'],
-    zh: ['工作', '老板', '同事', '办公室', '辞职', '面试', '职场', '加班'],
   },
   École: {
     fr: ['ecole', 'prof', 'professeur', 'examen', 'classe', 'eleve', 'etudiant', 'universite', 'note', 'diplome', 'cours', 'devoir'],
     en: ['school', 'teacher', 'exam', 'class', 'student', 'university', 'grade', 'diploma', 'homework', 'college'],
-    es: ['escuela', 'profesor', 'examen', 'clase', 'estudiante', 'universidad', 'nota', 'diploma', 'tarea'],
-    pt: ['escola', 'professor', 'exame', 'aula', 'aluno', 'universidade', 'nota', 'diploma', 'licao'],
-    ar: ['مدرسة', 'جامعة', 'أستاذ', 'امتحان', 'طالب', 'دراسة'],
-    zh: ['学校', '老师', '考试', '同学', '学生', '大学', '成绩', '作业'],
   },
   Secret: {
     fr: ['secret', 'jamais dit', 'personne ne sait', 'mensonge', 'menti', 'cache', 'honteux', 'confession', 'avoue', 'culpabilite'],
     en: ['secret', 'never told', 'nobody knows', 'lie', 'lied', 'hidden', 'ashamed', 'confession', 'guilty'],
-    es: ['secreto', 'nunca dije', 'nadie sabe', 'mentira', 'menti', 'oculto', 'verguenza', 'confesion', 'culpa'],
-    pt: ['segredo', 'nunca contei', 'ninguem sabe', 'mentira', 'menti', 'escondido', 'vergonha', 'confissao', 'culpa'],
-    ar: ['سر', 'أسرار', 'كذب', 'كذبت', 'أخفي', 'لا أحد يعرف', 'اعتراف'],
-    zh: ['秘密', '瞒着', '谎言', '撒谎', '没人知道', '坦白', '内疚'],
   },
   Amitié: {
     fr: ['ami', 'amie', 'meilleur ami', 'meilleure amie', 'trahison', 'trahi', 'pote', 'copains'],
     en: ['friend', 'best friend', 'betrayal', 'betrayed', 'buddy', 'friends'],
-    es: ['amigo', 'amiga', 'mejor amigo', 'traicion', 'traicionado'],
-    pt: ['amigo', 'amiga', 'melhor amigo', 'traicao', 'traido'],
-    ar: ['صديق', 'صديقة', 'صديقي', 'خيانة', 'أصدقاء'],
-    zh: ['朋友', '闺蜜', '好友', '背叛', '友谊'],
   },
   Nuit: {
     fr: ['nuit', 'insomnie', 'dormir', 'reve', 'cauchemar', '3h du matin', 'pensees', 'reveille'],
     en: ['night', 'insomnia', 'sleep', 'dream', 'nightmare', '3am', 'thoughts', 'awake'],
-    es: ['noche', 'insomnio', 'dormir', 'sueno', 'pesadilla', 'pensamientos', 'despierto'],
-    pt: ['noite', 'insonia', 'dormir', 'sonho', 'pesadelo', 'pensamentos', 'acordado'],
-    ar: ['ليل', 'أرق', 'نوم', 'حلم', 'كابوس', 'سهر'],
-    zh: ['深夜', '失眠', '睡觉', '梦', '噩梦', '熬夜'],
   },
 };
 
-const LANGUAGE_WORDS: Record<'fr' | 'en' | 'es' | 'pt', string[]> = {
+const LANGUAGE_WORDS: Record<DictLang, string[]> = {
   fr: ['je', 'tu', 'il', 'elle', 'nous', 'vous', 'les', 'des', 'une', 'est', 'dans', 'pour', 'avec', 'mais', 'hier', "aujourd'hui", 'mes', 'mon', 'ma', 'suis', 'pas'],
   en: ['i', 'you', 'he', 'she', 'we', 'they', 'the', 'and', 'was', 'with', 'but', 'yesterday', 'today', 'my', 'am', 'did', 'it'],
-  es: ['yo', 'tu', 'el', 'ella', 'nosotros', 'los', 'las', 'una', 'esta', 'con', 'pero', 'ayer', 'hoy', 'mi', 'estoy'],
-  pt: ['eu', 'voce', 'ele', 'ela', 'nos', 'os', 'as', 'uma', 'esta', 'com', 'mas', 'ontem', 'hoje', 'meu', 'minha', 'estou'],
 };
 
 const PRIORITY_ORDER: Array<Exclude<ClassifiedCategory, 'Autre'>> = [
@@ -226,38 +184,6 @@ const EMOTION_KEYWORDS_BY_LANG: Record<
     honte: ['ashamed', 'shame', 'embarrassed', 'awkward', 'cringe'],
     peur: ['afraid', 'scared', 'fear', 'panic', 'anxiety', 'nightmare', 'terrified'],
     amour: ['love', 'crush', 'affection', 'i love you', 'heart'],
-  },
-  es: {
-    tristesse: KEYWORDS.Triste.es,
-    joie: ['feliz', 'alegre', 'sonrisa', 'orgulloso', 'risa', 'gracioso'],
-    colère: ['enojado', 'furioso', 'rabia', 'odio', 'traicion'],
-    honte: ['verguenza', 'pena', 'ridiculo'],
-    peur: ['miedo', 'panico', 'ansiedad', 'pesadilla', 'asustado'],
-    amour: ['amor', 'te amo', 'carino', 'corazon'],
-  },
-  pt: {
-    tristesse: KEYWORDS.Triste.pt,
-    joie: ['feliz', 'alegre', 'sorriso', 'orgulhoso', 'rir', 'engracado'],
-    colère: ['raiva', 'bravo', 'furioso', 'odio', 'traicao'],
-    honte: ['vergonha', 'ridiculo'],
-    peur: ['medo', 'panico', 'ansiedade', 'pesadelo', 'assustado'],
-    amour: ['amor', 'te amo', 'carinho', 'coracao'],
-  },
-  ar: {
-    tristesse: KEYWORDS.Triste.ar,
-    joie: ['سعيد', 'فرح', 'ابتسامة', 'ضحك', 'مضحك'],
-    colère: ['غضب', 'غاضب', 'خيانة'],
-    honte: ['خجل', 'محرج'],
-    peur: ['خوف', 'خائف', 'قلق', 'كابوس'],
-    amour: ['حب', 'أحب', 'احب', 'حبيب', 'حبيبة'],
-  },
-  zh: {
-    tristesse: KEYWORDS.Triste.zh,
-    joie: ['开心', '快乐', '骄傲', '幸福', '好笑', '搞笑'],
-    colère: ['生气', '愤怒', '背叛'],
-    honte: ['羞耻', '尴尬', '丢脸', '社死'],
-    peur: ['害怕', '恐惧', '焦虑', '噩梦'],
-    amour: ['爱', '爱情', '喜欢', '暗恋'],
   },
 };
 
@@ -403,16 +329,13 @@ function scoreKeywordList(
 }
 
 function detectLanguageFirst(
-  rawCombined: string,
+  _rawCombined: string,
   normTitle: string,
   normText: string
 ): LanguageCode | null {
-  if (/[\u0600-\u06FF]/.test(rawCombined)) return 'AR';
-  if (/[\u4E00-\u9FFF]/.test(rawCombined)) return 'ZH';
-
   let bestLang: LanguageCode | null = null;
   let bestLangScore = 0;
-  const langOrder: Array<'fr' | 'en' | 'es' | 'pt'> = ['fr', 'en', 'es', 'pt'];
+  const langOrder: DictLang[] = ['fr', 'en'];
   for (const l of langOrder) {
     const { score } = scoreKeywordList(normTitle, normText, LANGUAGE_WORDS[l], false);
     if (score > bestLangScore) {
@@ -427,8 +350,6 @@ export function suggestShortTitle(text: string, category: ClassifiedCategory, la
   const clean = text.replace(/\s+/g, ' ').trim();
   if (!clean) {
     if (lang === 'en') return 'Anonymous confession';
-    if (lang === 'es') return 'Confesión anónima';
-    if (lang === 'pt') return 'Confissão anônima';
     return 'Confession anonyme';
   }
   const firstSentence = clean.split(/[.!?。\n]+/)[0]?.trim() || clean;
@@ -475,12 +396,12 @@ export function classifyConfession(
   const normTitle = normalizeForMatch(title);
   const normText = normalizeForMatch(text);
 
-  // 1. Detect language FIRST (AR/ZH script, then FR/EN/ES/PT stop-words)
+  // 1. Detect language FIRST (FR / EN stop-words)
   const detectedLang =
     detectLanguageFirst(rawCombined, normTitle, normText) || preferredLang || null;
-  const dictLang: DictLang = (detectedLang ? detectedLang.toLowerCase() : 'fr') as DictLang;
+  const dictLang: DictLang = detectedLang === 'EN' ? 'en' : 'fr';
 
-  // 2. Score categories strictly using detected language dictionary (or all latin if truly unknown)
+  // 2. Score categories strictly using detected language dictionary (or FR + EN if unknown)
   let bestCategory: ClassifiedCategory = 'Autre';
   let bestScore = 0;
   let runnerUpScore = 0;
@@ -490,7 +411,7 @@ export function classifyConfession(
     const dict = KEYWORDS[cat];
     const words = detectedLang
       ? dict[dictLang]
-      : [...dict.fr, ...dict.en, ...dict.es, ...dict.pt];
+      : [...dict.fr, ...dict.en];
     const { score, matched } = scoreKeywordList(normTitle, normText, words, true);
 
     for (const m of matched) {
@@ -554,8 +475,6 @@ export function classifyConfession(
       : [
           ...EMOTION_KEYWORDS_BY_LANG.fr[emo],
           ...EMOTION_KEYWORDS_BY_LANG.en[emo],
-          ...EMOTION_KEYWORDS_BY_LANG.es[emo],
-          ...EMOTION_KEYWORDS_BY_LANG.pt[emo],
         ];
     const { score } = scoreKeywordList(normTitle, normText, emoWords, true);
     if (score > bestEmotionScore) {
@@ -619,7 +538,7 @@ export function normalizeAiClassification(
   title: string,
   text: string
 ): ClassificationResult {
-  const validLangs: DictLang[] = ['fr', 'en', 'es', 'pt', 'ar', 'zh'];
+  const validLangs: DictLang[] = ['fr', 'en'];
   const langue: DictLang =
     raw.langue && validLangs.includes(raw.langue.toLowerCase() as DictLang)
       ? (raw.langue.toLowerCase() as DictLang)

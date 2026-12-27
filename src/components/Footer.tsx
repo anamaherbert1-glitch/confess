@@ -31,42 +31,6 @@ const FOOTER_LABELS: Record<
     contact: 'Contact',
     cookies: 'Cookies',
   },
-  ES: {
-    tagline: 'Historias reales. 100% anónimas.',
-    privacy: 'Privacidad',
-    terms: 'Condiciones',
-    rules: 'Reglas',
-    about: 'Acerca de',
-    contact: 'Contacto',
-    cookies: 'Cookies',
-  },
-  PT: {
-    tagline: 'Histórias reais. 100% anônimas.',
-    privacy: 'Privacidade',
-    terms: 'Condições',
-    rules: 'Regras',
-    about: 'Sobre',
-    contact: 'Contato',
-    cookies: 'Cookies',
-  },
-  AR: {
-    tagline: 'قصص حقيقية. مجهولة 100%.',
-    privacy: 'الخصوصية',
-    terms: 'الشروط',
-    rules: 'القواعد',
-    about: 'حول',
-    contact: 'اتصل بنا',
-    cookies: 'ملفات الارتباط',
-  },
-  ZH: {
-    tagline: '真实故事，100% 匿名。',
-    privacy: '隐私政策',
-    terms: '使用条款',
-    rules: '社区规则',
-    about: '关于我们',
-    contact: '联系我们',
-    cookies: 'Cookies',
-  },
 };
 
 export const Footer: React.FC<{

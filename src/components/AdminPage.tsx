@@ -54,6 +54,8 @@ import {
   logAdminAction,
   PresenceSnapshot,
   PresenceUserItem,
+  PRESENCE_MAX_DISPLAY_AGE_MS,
+  PRESENCE_ONLINE_WINDOW_MS,
   computePresenceSnapshot,
   ReportStatus,
   subscribeAdminAnalyticsDaily,
@@ -76,6 +78,7 @@ import {
   adminSetStoryHidden,
   adminSubscribeAllStories,
   deleteCommentInFirestore,
+  formatRelativeTimeFR,
 } from '../services/storiesService';
 import { subscribeAllActusAdmin } from '../services/actusService';
 import { AdminActusTab } from './AdminActusTab';
@@ -91,6 +94,7 @@ import { formatCompact } from '../utils/audio';
 
 type AdminTab =
   | 'overview'
+  | 'visits'
   | 'stories'
   | 'actus'
   | 'comments'
@@ -120,17 +124,24 @@ const DONUT_COLORS = ['#0A0A0A', '#FF2E7A', '#F9A8C6', '#FAD6E4', '#8B5CF6', '#3
 const LANG_NAMES: Record<string, string> = {
   FR: 'Français',
   EN: 'English',
-  ES: 'Español',
-  PT: 'Português',
-  AR: 'العربية',
-  ZH: '中文',
 };
 
-function buildDateSeries(days: AnalyticsDailyDoc[], rangeDays: 7 | 30 | 90): AnalyticsDailyDoc[] {
+function buildDateSeries(days: AnalyticsDailyDoc[], rangeDays: number): AnalyticsDailyDoc[] {
   const byDate = new Map(days.map((d) => [d.date, d]));
   const out: AnalyticsDailyDoc[] = [];
   const now = new Date();
-  for (let i = rangeDays - 1; i >= 0; i--) {
+  let effectiveDays = rangeDays;
+  if (rangeDays >= 365 && days.length > 0) {
+    const earliest = [...days].map((d) => d.date).sort()[0];
+    const [y, m, d] = earliest.split('-').map(Number);
+    if (y && m && d) {
+      const startMs = Date.UTC(y, m - 1, d);
+      const todayMs = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate());
+      const diffDays = Math.floor((todayMs - startMs) / (24 * 60 * 60 * 1000)) + 1;
+      effectiveDays = Math.min(365, Math.max(1, diffDays));
+    }
+  }
+  for (let i = effectiveDays - 1; i >= 0; i--) {
     const d = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - i));
     const key = `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
     out.push(
@@ -199,6 +210,8 @@ export const AdminPage: React.FC<AdminPageProps> = ({
   const [msgFilter, setMsgFilter] = useState<'all' | 'nouveau' | 'traite' | 'archive'>('all');
   const [chartRange, setChartRange] = useState<7 | 30 | 90>(30);
   const [chartMetric, setChartMetric] = useState<'pageViews' | 'storyReads' | 'shares' | 'publishes'>('pageViews');
+  const [visitsRange, setVisitsRange] = useState<7 | 30 | 90 | 365>(30);
+  const [visitsOnlyActive, setVisitsOnlyActive] = useState(false);
   const [hoveredPoint, setHoveredPoint] = useState<number | null>(null);
   const [expandedReports, setExpandedReports] = useState<Record<string, AdminReportItem[]>>({});
   const [banReasonDraft, setBanReasonDraft] = useState('');
@@ -320,7 +333,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
           markOk('analyticsDaily');
         },
         (err) => markErr('analyticsDaily', err),
-        90
+        365
       ),
       subscribeAdminLogs(
         (list) => {
@@ -477,6 +490,99 @@ export const AdminPage: React.FC<AdminPageProps> = ({
       { pageViews: 0, storyReads: 0, audioPlays: 0, shares: 0, publishes: 0 }
     );
   }, [chartSeries]);
+
+  const visitsSeries = useMemo(() => {
+    const raw = buildDateSeries(analytics, visitsRange);
+    return [...raw].reverse().map((d) => {
+      const byLang = d.byLang || {};
+      const fr = Number(byLang.FR) || 0;
+      const en = Number(byLang.EN) || 0;
+      const other = Object.entries(byLang).reduce(
+        (sum, [code, count]) => (code !== 'FR' && code !== 'EN' ? sum + (Number(count) || 0) : sum),
+        0
+      );
+      const readRate = d.pageViews > 0 ? Math.round((d.storyReads / d.pageViews) * 100) : null;
+      return {
+        ...d,
+        fr,
+        en,
+        other,
+        readRate,
+      };
+    });
+  }, [analytics, visitsRange]);
+
+  const visitsRows = useMemo(() => {
+    if (!visitsOnlyActive) return visitsSeries;
+    return visitsSeries.filter(
+      (d) => d.pageViews > 0 || d.storyReads > 0 || d.shares > 0 || d.publishes > 0
+    );
+  }, [visitsSeries, visitsOnlyActive]);
+
+  const visitsTotals = useMemo(() => {
+    let pageViews = 0;
+    let fr = 0;
+    let en = 0;
+    let other = 0;
+    let storyReads = 0;
+    let shares = 0;
+    let publishes = 0;
+    let peakDay: { date: string; pageViews: number } | null = null;
+    for (const d of visitsSeries) {
+      pageViews += d.pageViews;
+      fr += d.fr;
+      en += d.en;
+      other += d.other;
+      storyReads += d.storyReads;
+      shares += d.shares;
+      publishes += d.publishes;
+      if (d.pageViews > 0 && (!peakDay || d.pageViews > peakDay.pageViews)) {
+        peakDay = { date: d.date, pageViews: d.pageViews };
+      }
+    }
+    const dayCount = Math.max(1, visitsSeries.length);
+    const maxViews = Math.max(1, peakDay?.pageViews || 1);
+    const avgPerDay = Math.round((pageViews / dayCount) * 10) / 10;
+    const readRate = pageViews > 0 ? Math.round((storyReads / pageViews) * 100) : null;
+    return {
+      pageViews,
+      fr,
+      en,
+      other,
+      storyReads,
+      shares,
+      publishes,
+      peakDay,
+      avgPerDay,
+      maxViews,
+      readRate,
+      hasOtherLang: other > 0,
+      dayCount: visitsSeries.length,
+    };
+  }, [visitsSeries]);
+
+  const recentVisitors24h = useMemo(() => {
+    const bySession = new Map<string, PresenceUserItem>();
+    for (const item of rawPresence) {
+      const key = item.sessionId || item.uid;
+      if (!key || item.lastSeenMs <= 0) continue;
+      if (presenceNowMs - item.lastSeenMs > PRESENCE_MAX_DISPLAY_AGE_MS) continue;
+      const prev = bySession.get(key);
+      if (!prev || item.lastSeenMs >= prev.lastSeenMs) {
+        bySession.set(key, item);
+      }
+    }
+    return Array.from(bySession.values())
+      .map((u) => {
+        const isOnlineNow = u.online && presenceNowMs - u.lastSeenMs < PRESENCE_ONLINE_WINDOW_MS;
+        return {
+          ...u,
+          isOnlineNow,
+          lastSeenLabel: formatRelativeTimeFR(new Date(u.lastSeenMs)),
+        };
+      })
+      .sort((a, b) => b.lastSeenMs - a.lastSeenMs);
+  }, [rawPresence, presenceNowMs]);
 
   // ── Actions (all logged to adminLogs) ─────────────────────────────────────
 
@@ -656,6 +762,25 @@ export const AdminPage: React.FC<AdminPageProps> = ({
     const a = document.createElement('a');
     a.href = url;
     a.download = `confess-analytics-${chartRange}j.csv`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportVisitsCsv = () => {
+    const header = 'Date,Visites,FR,EN,Autres,Lectures,Partages,Publications,TauxLecture\n';
+    const rows = visitsRows
+      .map((d) => {
+        const rate = d.readRate === null ? '' : `${d.readRate}%`;
+        return `${d.date},${d.pageViews},${d.fr},${d.en},${d.other},${d.storyReads},${d.shares},${d.publishes},${rate}`;
+      })
+      .join('\n');
+    const blob = new Blob(['\uFEFF' + header + rows], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `confess-visites-${visitsRange === 365 ? 'tout' : `${visitsRange}j`}.csv`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -935,6 +1060,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
 
   const navItems: Array<{ id: AdminTab; label: string; icon: React.ReactNode; badge?: number }> = [
     { id: 'overview', label: 'Tableau de bord', icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: 'visits', label: 'Visites', icon: <Eye className="h-4 w-4" />, badge: visitsTotals.pageViews || undefined },
     { id: 'stories', label: 'Histoires', icon: <FileText className="h-4 w-4" /> },
     { id: 'actus', label: 'Actus & RSS', icon: <Newspaper className="h-4 w-4" />, badge: actus.length || undefined },
     { id: 'comments', label: 'Commentaires', icon: <MessageCircle className="h-4 w-4" /> },
@@ -1093,6 +1219,7 @@ export const AdminPage: React.FC<AdminPageProps> = ({
             <div>
               <h1 className="font-display text-[24px] font-extrabold tracking-tight text-[#0A0A0A] sm:text-[28px]">
                 {activeTab === 'overview' && 'Bonjour, Admin'}
+                {activeTab === 'visits' && 'Récapitulatif des visites'}
                 {activeTab === 'stories' && 'Histoires & Vocaux'}
                 {activeTab === 'actus' && 'Actus & Flux RSS'}
                 {activeTab === 'comments' && 'Modération commentaires'}
@@ -1150,6 +1277,336 @@ export const AdminPage: React.FC<AdminPageProps> = ({
         {error && (
           <div className="mb-5 rounded-[14px] bg-[#FFE6F0] px-4 py-3 text-[13px] font-semibold text-[#C81255]">
             {error}
+          </div>
+        )}
+
+        {/* ═══════════════ TAB: VISITS RECAP (LIVE FIRESTORE) ═══════════════ */}
+        {activeTab === 'visits' && (
+          <div className="space-y-5">
+            {/* Period & Export Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(
+                  [
+                    [7, '7 jours'],
+                    [30, '30 jours'],
+                    [90, '90 jours'],
+                    [365, 'Tout'],
+                  ] as const
+                ).map(([days, label]) => (
+                  <button
+                    key={days}
+                    type="button"
+                    onClick={() => setVisitsRange(days)}
+                    className={`rounded-full px-3.5 py-2 text-[12.5px] font-bold transition-colors ${
+                      visitsRange === days
+                        ? 'bg-[#0A0A0A] text-white'
+                        : 'bg-[#FFF5F9] text-[#5C5157] hover:bg-[#FFEAF2] hover:text-[#D8155E]'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <label className="inline-flex cursor-pointer items-center gap-2 text-[12.5px] font-semibold text-[#5C5157]">
+                  <input
+                    type="checkbox"
+                    checked={visitsOnlyActive}
+                    onChange={(e) => setVisitsOnlyActive(e.target.checked)}
+                    className="h-4 w-4 rounded accent-[#FF2E7A]"
+                  />
+                  <span>Jours avec visites seulement</span>
+                </label>
+
+                <button
+                  type="button"
+                  onClick={handleExportVisitsCsv}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#EFE0E8] bg-white px-4 py-2 text-[12.5px] font-bold text-[#0A0A0A] transition-colors hover:border-[#FF2E7A] hover:text-[#D8155E]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  <span>Exporter CSV</span>
+                </button>
+              </div>
+            </div>
+
+            {/* KPI Recap Strip */}
+            <div className="grid grid-cols-2 gap-3.5 sm:grid-cols-3 xl:grid-cols-6">
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">Total visites</p>
+                <p className="mt-2 font-display text-[26px] font-extrabold leading-none tabular-nums text-[#0A0A0A]">
+                  {visitsTotals.pageViews.toLocaleString('fr-FR')}
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-[#7A6B73] tabular-nums">
+                  {visitsTotals.dayCount} jour{visitsTotals.dayCount > 1 ? 's' : ''}
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">Moyenne / jour</p>
+                <p className="mt-2 font-display text-[26px] font-extrabold leading-none tabular-nums text-[#0A0A0A]">
+                  {visitsTotals.avgPerDay.toLocaleString('fr-FR')}
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-[#7A6B73]">visites quotidiennes</p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">Jour record</p>
+                <p className="mt-2 font-display text-[26px] font-extrabold leading-none tabular-nums text-[#FF2E7A]">
+                  {visitsTotals.peakDay ? visitsTotals.peakDay.pageViews.toLocaleString('fr-FR') : '0'}
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-[#7A6B73]">
+                  {visitsTotals.peakDay ? formatShortDate(visitsTotals.peakDay.date) : 'Aucune donnée'}
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">FR / EN</p>
+                <p className="mt-2 font-display text-[20px] font-extrabold leading-tight tabular-nums text-[#0A0A0A]">
+                  {visitsTotals.fr.toLocaleString('fr-FR')} <span className="text-[#C7B3BE]">/</span>{' '}
+                  {visitsTotals.en.toLocaleString('fr-FR')}
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-[#7A6B73] tabular-nums">
+                  {visitsTotals.fr + visitsTotals.en > 0
+                    ? `${Math.round((visitsTotals.fr / (visitsTotals.fr + visitsTotals.en)) * 100)}% FR · ${Math.round((visitsTotals.en / (visitsTotals.fr + visitsTotals.en)) * 100)}% EN`
+                    : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">Lectures</p>
+                <p className="mt-2 font-display text-[26px] font-extrabold leading-none tabular-nums text-[#0A0A0A]">
+                  {visitsTotals.storyReads.toLocaleString('fr-FR')}
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-[#7A6B73] tabular-nums">
+                  {visitsTotals.readRate !== null ? `Taux : ${visitsTotals.readRate}%` : '—'}
+                </p>
+              </div>
+
+              <div className="rounded-[20px] border border-[#F3E4EC] bg-white p-4 shadow-pink-soft">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">Actions</p>
+                <p className="mt-2 font-display text-[20px] font-extrabold leading-tight tabular-nums text-[#0A0A0A]">
+                  {visitsTotals.shares.toLocaleString('fr-FR')}{' '}
+                  <span className="text-[12px] font-semibold text-[#8A7B83]">partages</span>
+                </p>
+                <p className="mt-1.5 text-[11.5px] text-[#7A6B73] tabular-nums">
+                  {visitsTotals.publishes.toLocaleString('fr-FR')} publication{visitsTotals.publishes > 1 ? 's' : ''}
+                </p>
+              </div>
+            </div>
+
+            {/* Daily Visits Recap Table */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                    Visites par jour ({visitsRows.length} ligne{visitsRows.length > 1 ? 's' : ''})
+                  </h2>
+                  <p className="text-[12.5px] text-[#7A6B73]">
+                    Synchronisé en direct avec Firestore (<span className="font-mono text-[11.5px]">analyticsDaily</span>)
+                  </p>
+                </div>
+                {visitsTotals.hasOtherLang && (
+                  <span className="rounded-full bg-[#FFF5F9] px-3 py-1 text-[11.5px] font-semibold text-[#7A6B73]">
+                    Inclut {visitsTotals.other.toLocaleString('fr-FR')} visite{visitsTotals.other > 1 ? 's' : ''} d’anciennes langues
+                  </span>
+                )}
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[760px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
+                      <th className="pb-2.5 pr-4">Date</th>
+                      <th className="pb-2.5 pr-4">Visites</th>
+                      <th className="pb-2.5 pr-4 text-right">Français</th>
+                      <th className="pb-2.5 pr-4 text-right">Anglais</th>
+                      {visitsTotals.hasOtherLang && (
+                        <th className="pb-2.5 pr-4 text-right">Autres</th>
+                      )}
+                      <th className="pb-2.5 pr-4 text-right">Lectures</th>
+                      <th className="pb-2.5 pr-4 text-right">Partages</th>
+                      <th className="pb-2.5 pr-4 text-right">Publications</th>
+                      <th className="pb-2.5 text-right">Taux lecture</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F6ECF1] tabular-nums">
+                    {visitsRows.length === 0 ? (
+                      <tr>
+                        <td
+                          colSpan={visitsTotals.hasOtherLang ? 9 : 8}
+                          className="py-10 text-center text-[13.5px] text-[#7A6B73]"
+                        >
+                          Aucune visite enregistrée sur cette période.
+                        </td>
+                      </tr>
+                    ) : (
+                      visitsRows.map((row) => {
+                        const barPct =
+                          row.pageViews > 0
+                            ? Math.max(4, Math.round((row.pageViews / visitsTotals.maxViews) * 100))
+                            : 0;
+                        return (
+                          <tr key={row.date} className="hover:bg-[#FFF9FB]">
+                            <td className="py-2.5 pr-4">
+                              <p className="font-bold text-[#0A0A0A]">{formatShortDate(row.date)}</p>
+                              <p className="font-mono text-[10.5px] text-[#8A7B83]">{row.date}</p>
+                            </td>
+                            <td className="py-2.5 pr-4">
+                              <div className="flex min-w-[130px] items-center gap-2.5">
+                                <span className="w-10 font-extrabold text-[#0A0A0A]">
+                                  {row.pageViews.toLocaleString('fr-FR')}
+                                </span>
+                                <div className="h-2 flex-1 overflow-hidden rounded-full bg-[#F8ECF2]">
+                                  {barPct > 0 && (
+                                    <div
+                                      className="h-full rounded-full bg-[#FF2E7A]"
+                                      style={{ width: `${barPct}%` }}
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="py-2.5 pr-4 text-right font-semibold text-[#3E363B]">
+                              {row.fr.toLocaleString('fr-FR')}
+                            </td>
+                            <td className="py-2.5 pr-4 text-right font-semibold text-[#3E363B]">
+                              {row.en.toLocaleString('fr-FR')}
+                            </td>
+                            {visitsTotals.hasOtherLang && (
+                              <td className="py-2.5 pr-4 text-right text-[#7A6B73]">
+                                {row.other.toLocaleString('fr-FR')}
+                              </td>
+                            )}
+                            <td className="py-2.5 pr-4 text-right font-semibold text-[#0A0A0A]">
+                              {row.storyReads.toLocaleString('fr-FR')}
+                            </td>
+                            <td className="py-2.5 pr-4 text-right text-[#5C5157]">
+                              {row.shares.toLocaleString('fr-FR')}
+                            </td>
+                            <td className="py-2.5 pr-4 text-right text-[#5C5157]">
+                              {row.publishes.toLocaleString('fr-FR')}
+                            </td>
+                            <td className="py-2.5 text-right font-bold text-[#D8155E]">
+                              {row.readRate !== null ? `${row.readRate}%` : '—'}
+                            </td>
+                          </tr>
+                        );
+                      })
+                    )}
+                  </tbody>
+                  <tfoot>
+                    <tr className="border-t-2 border-[#EED9E4] bg-[#FFF5F9] text-[13px] font-extrabold text-[#0A0A0A] tabular-nums">
+                      <td className="py-3 pl-2 pr-4">TOTAL</td>
+                      <td className="py-3 pr-4">{visitsTotals.pageViews.toLocaleString('fr-FR')}</td>
+                      <td className="py-3 pr-4 text-right">{visitsTotals.fr.toLocaleString('fr-FR')}</td>
+                      <td className="py-3 pr-4 text-right">{visitsTotals.en.toLocaleString('fr-FR')}</td>
+                      {visitsTotals.hasOtherLang && (
+                        <td className="py-3 pr-4 text-right">
+                          {visitsTotals.other.toLocaleString('fr-FR')}
+                        </td>
+                      )}
+                      <td className="py-3 pr-4 text-right">
+                        {visitsTotals.storyReads.toLocaleString('fr-FR')}
+                      </td>
+                      <td className="py-3 pr-4 text-right">
+                        {visitsTotals.shares.toLocaleString('fr-FR')}
+                      </td>
+                      <td className="py-3 pr-4 text-right">
+                        {visitsTotals.publishes.toLocaleString('fr-FR')}
+                      </td>
+                      <td className="py-3 pr-2 text-right text-[#D8155E]">
+                        {visitsTotals.readRate !== null ? `${visitsTotals.readRate}%` : '—'}
+                      </td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+
+            {/* Secondary Table: Recent Visitors (24 h) from live Firestore presence */}
+            <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A]">
+                    Visiteurs récents — 24 h ({recentVisitors24h.length})
+                  </h2>
+                  <p className="text-[12.5px] text-[#7A6B73]">
+                    Sessions actives en direct (<span className="font-mono text-[11.5px]">presence</span>) ·{' '}
+                    <strong className="text-[#0C7A4D]">{presence.onlineCount} en ligne</strong> maintenant
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[680px] text-left text-[13px]">
+                  <thead>
+                    <tr className="border-b border-[#F3E4EC] text-[11px] font-bold uppercase tracking-wider text-[#8A7B83]">
+                      <th className="pb-2.5 pr-4">Appareil</th>
+                      <th className="pb-2.5 pr-4">Localisation</th>
+                      <th className="pb-2.5 pr-4">Langue</th>
+                      <th className="pb-2.5 pr-4">Page</th>
+                      <th className="pb-2.5 pr-4">Statut</th>
+                      <th className="pb-2.5 text-right">Dernière activité</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#F6ECF1]">
+                    {recentVisitors24h.length === 0 ? (
+                      <tr>
+                        <td colSpan={6} className="py-8 text-center text-[13.5px] text-[#7A6B73]">
+                          Aucun visiteur détecté au cours des dernières 24 heures.
+                        </td>
+                      </tr>
+                    ) : (
+                      recentVisitors24h.map((v) => (
+                        <tr key={v.sessionId || v.uid} className="hover:bg-[#FFF9FB]">
+                          <td className="py-2.5 pr-4">
+                            <p className="inline-flex items-center gap-1.5 font-bold text-[#0A0A0A]">
+                              <Smartphone className="h-3.5 w-3.5 text-[#8A7B83]" />
+                              <span>{v.deviceLabel || 'Appareil inconnu'}</span>
+                              {v.sessionId === currentDeviceId && (
+                                <span className="rounded-full bg-[#FFEAF2] px-2 py-0.5 text-[10px] font-extrabold text-[#D8155E]">
+                                  Toi
+                                </span>
+                              )}
+                            </p>
+                          </td>
+                          <td className="py-2.5 pr-4 text-[#5C5157]">
+                            <span className="inline-flex items-center gap-1">
+                              <MapPin className="h-3.5 w-3.5 text-[#FF2E7A]" />
+                              <span>{v.locationLabel || 'Non détecté'}</span>
+                            </span>
+                          </td>
+                          <td className="py-2.5 pr-4 font-bold uppercase text-[#3E363B]">
+                            {v.language || 'FR'}
+                          </td>
+                          <td className="max-w-[180px] truncate py-2.5 pr-4 font-mono text-[11.5px] text-[#5C5157]">
+                            {v.currentPage || '/'}
+                          </td>
+                          <td className="py-2.5 pr-4">
+                            {v.isOnlineNow ? (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#E8FAF2] px-2.5 py-0.5 text-[11px] font-bold text-[#0C7A4D]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#16A34A]" />
+                                <span>En ligne</span>
+                              </span>
+                            ) : (
+                              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#F4ECF0] px-2.5 py-0.5 text-[11px] font-bold text-[#7A6B73]">
+                                <span className="h-1.5 w-1.5 rounded-full bg-[#9A8991]" />
+                                <span>Hors ligne</span>
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-2.5 text-right text-[12px] text-[#7A6B73]">
+                            {v.lastSeenLabel}
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
           </div>
         )}
 
@@ -1526,10 +1983,10 @@ export const AdminPage: React.FC<AdminPageProps> = ({
                   </div>
                 </div>
 
-                {/* Language Bars FR EN ES PT AR ZH */}
+                {/* Language Bars FR EN */}
                 <div className="rounded-[22px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft">
                   <h2 className="font-display text-[15px] font-extrabold text-[#0A0A0A]">
-                    Langues (FR, EN, ES, PT, AR, ZH)
+                    Langues (FR, EN)
                   </h2>
                   <div className="mt-3 space-y-2.5">
                     {langBreakdown.map((l, idx) => (

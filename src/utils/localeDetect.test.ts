@@ -6,48 +6,48 @@ import {
 } from './localeDetect';
 
 describe('localeDetect', () => {
-  it('maps Arab countries strictly to AR even when browser language is English or French', () => {
-    for (const code of ['SA', 'AE', 'EG', 'MA', 'DZ', 'TN', 'QA', 'KW', 'JO', 'LB', 'IQ']) {
-      expect(detectLangFromCountry(code, ['en-US'])).toBe('AR');
-      expect(detectLangFromCountry(code, ['fr-FR'])).toBe('AR');
+  it('returns null for unsupported countries so visitor falls back to browser or default FR', () => {
+    for (const code of ['SA', 'AE', 'EG', 'MA', 'DZ', 'TN', 'ES', 'MX', 'BR', 'PT', 'CN', 'TW', 'HK']) {
+      expect(detectLangFromCountry(code, ['en-US'])).toBeNull();
       expect(resolveVisitorLocale({ countryCode: code, browserLanguages: ['en-GB'] })).toEqual({
-        lang: 'AR',
-        source: 'country',
+        lang: 'EN',
+        source: 'browser',
+        countryCode: code,
+      });
+      expect(resolveVisitorLocale({ countryCode: code, browserLanguages: ['de-DE'] })).toEqual({
+        lang: 'FR',
+        source: 'default',
         countryCode: code,
       });
     }
   });
 
-  it('maps major countries to their supported language', () => {
+  it('maps Francophone and Anglophone countries to FR and EN', () => {
     expect(detectLangFromCountry('FR')).toBe('FR');
     expect(detectLangFromCountry('CI')).toBe('FR');
     expect(detectLangFromCountry('SN')).toBe('FR');
     expect(detectLangFromCountry('US')).toBe('EN');
     expect(detectLangFromCountry('GB')).toBe('EN');
     expect(detectLangFromCountry('NG')).toBe('EN');
-    expect(detectLangFromCountry('ES')).toBe('ES');
-    expect(detectLangFromCountry('MX')).toBe('ES');
-    expect(detectLangFromCountry('BR')).toBe('PT');
-    expect(detectLangFromCountry('PT')).toBe('PT');
-    expect(detectLangFromCountry('CN')).toBe('ZH');
-    expect(detectLangFromCountry('TW')).toBe('ZH');
-    expect(detectLangFromCountry('HK')).toBe('ZH');
+    expect(detectLangFromCountry('SG')).toBe('EN');
   });
 
   it('handles bilingual countries using browser preference', () => {
     expect(detectLangFromCountry('CA', ['fr-CA', 'en-CA'])).toBe('FR');
     expect(detectLangFromCountry('CA', ['en-CA'])).toBe('EN');
-    expect(detectLangFromCountry('SG', ['zh-SG', 'en-SG'])).toBe('ZH');
+    expect(detectLangFromCountry('SG', ['zh-SG', 'en-SG'])).toBe('EN');
     expect(detectLangFromCountry('SG', ['en-SG'])).toBe('EN');
   });
 
-  it('falls back to browser language when country is missing or unsupported', () => {
-    expect(detectLangFromBrowser(['ar-EG', 'en-US'])).toBe('AR');
-    expect(detectLangFromBrowser(['es-AR'])).toBe('ES');
-    expect(detectLangFromBrowser(['pt-BR'])).toBe('PT');
-    expect(detectLangFromBrowser(['zh-Hans-CN'])).toBe('ZH');
-    expect(resolveVisitorLocale({ countryCode: 'DE', browserLanguages: ['ar-SA'] })).toEqual({
-      lang: 'AR',
+  it('falls back to browser language when country is missing or unsupported, defaulting to FR', () => {
+    expect(detectLangFromBrowser(['en-US', 'fr-FR'])).toBe('EN');
+    expect(detectLangFromBrowser(['fr-FR', 'en-US'])).toBe('FR');
+    expect(detectLangFromBrowser(['ar-EG', 'en-US'])).toBe('EN');
+    expect(detectLangFromBrowser(['es-AR'])).toBeNull();
+    expect(detectLangFromBrowser(['pt-BR'])).toBeNull();
+    expect(detectLangFromBrowser(['zh-Hans-CN'])).toBeNull();
+    expect(resolveVisitorLocale({ countryCode: 'DE', browserLanguages: ['en-GB'] })).toEqual({
+      lang: 'EN',
       source: 'browser',
       countryCode: 'DE',
     });
@@ -62,13 +62,13 @@ describe('localeDetect', () => {
     expect(
       resolveVisitorLocale({
         routeLang: 'EN',
-        countryCode: 'MA',
-        browserLanguages: ['ar-MA'],
+        countryCode: 'FR',
+        browserLanguages: ['fr-FR'],
       })
     ).toEqual({
       lang: 'EN',
       source: 'url',
-      countryCode: 'MA',
+      countryCode: 'FR',
     });
   });
 });

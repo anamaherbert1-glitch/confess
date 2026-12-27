@@ -168,11 +168,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
       const displayAuthor = isAnonymous
         ? finalLangCode === 'EN'
           ? 'Anonymous'
-          : finalLangCode === 'ES'
-            ? 'Anónimo'
-            : finalLangCode === 'PT'
-              ? 'Anônimo'
-              : 'Anonyme'
+          : 'Anonyme'
         : customPseudo.trim() || 'Anonyme';
 
       const newStory: Story = {
@@ -295,7 +291,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
                 className="mt-1.5 w-full resize-none rounded-[16px] border border-[#EED8E3] bg-[#FFF9FB] px-4 py-3 text-[16px] leading-relaxed text-[#0A0A0A] placeholder:text-[#7D6E76] focus:border-[#FF2E7A] focus:outline-none sm:text-[14.5px] dark:border-white/15 dark:bg-[#0B090D] dark:text-white dark:placeholder:text-zinc-500"
               />
               {!text.trim() && (
-                <div className="mt-2 space-y-1.5" dir={defaultLang === 'AR' ? 'rtl' : 'ltr'}>
+                <div className="mt-2 space-y-1.5" dir="ltr">
                   <p className="text-[11.5px] font-semibold text-[#6B5F66] dark:text-zinc-400">
                     {firstCopy.ideasLabel}
                   </p>

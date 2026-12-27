@@ -56,14 +56,7 @@ function toMs(val: unknown): number {
 
 export function mapFirestoreActu(docId: string, data: DocumentData): ActuArticle {
   const rawLang = String(data.lang || 'FR').toUpperCase();
-  const lang: LanguageCode =
-    rawLang === 'EN' ||
-    rawLang === 'ES' ||
-    rawLang === 'PT' ||
-    rawLang === 'AR' ||
-    rawLang === 'ZH'
-      ? rawLang
-      : 'FR';
+  const lang: LanguageCode = rawLang === 'EN' ? 'EN' : 'FR';
 
   return {
     slug: String(data.slug || docId),

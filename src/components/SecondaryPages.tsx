@@ -759,7 +759,7 @@ export const LegalPage: React.FC<{
   const [submitError, setSubmitError] = useState<string | null>(null);
 
   const locale = LEGAL_CONTENT[lang] || LEGAL_CONTENT.FR;
-  const dir = lang === 'AR' ? 'rtl' : 'ltr';
+  const dir = 'ltr';
 
   return (
     <div dir={dir} className="mx-auto max-w-[780px] px-4 py-6 md:px-6 md:py-10">

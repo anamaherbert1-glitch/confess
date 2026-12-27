@@ -27,7 +27,7 @@ export function hydrateSeedStories(items: CompactSeedStory[]): Story[] {
     text: item.text,
     lang: item.lang,
     category: item.category,
-    author: item.author ?? (item.lang === 'EN' ? 'Anonymous' : item.lang === 'ES' ? 'Anónimo' : item.lang === 'PT' ? 'Anônimo' : item.lang === 'AR' ? 'مجهول' : item.lang === 'ZH' ? '匿名' : 'Anonyme'),
+    author: item.author ?? (item.lang === 'EN' ? 'Anonymous' : 'Anonyme'),
     isAnonymous: item.isAnonymous ?? true,
     avatarGradient: AVATAR_GRADIENTS[item.gradIdx % AVATAR_GRADIENTS.length],
     createdAtMinutesAgo: item.createdAtMinutesAgo,

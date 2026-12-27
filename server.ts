@@ -51,7 +51,7 @@ try {
   // Keep defaults
 }
 
-type LangCode = 'FR' | 'EN' | 'ES' | 'PT' | 'AR' | 'ZH';
+type LangCode = 'FR' | 'EN';
 type StoryCat =
   | 'amour'
   | 'drole'
@@ -62,7 +62,7 @@ type StoryCat =
   | 'argent'
   | 'travail';
 
-const LANG_SLUGS = ['fr', 'en', 'es', 'pt', 'ar', 'zh'] as const;
+const LANG_SLUGS = ['fr', 'en'] as const;
 
 const CATEGORY_SLUGS_BY_LANG: Record<LangCode, Record<StoryCat, string>> = {
   FR: {
@@ -76,46 +76,6 @@ const CATEGORY_SLUGS_BY_LANG: Record<LangCode, Record<StoryCat, string>> = {
     travail: 'travail',
   },
   EN: {
-    amour: 'love',
-    drole: 'funny',
-    triste: 'sad',
-    famille: 'family',
-    secrets: 'secrets',
-    nuit: 'night',
-    argent: 'money',
-    travail: 'work',
-  },
-  ES: {
-    amour: 'amor',
-    drole: 'gracioso',
-    triste: 'triste',
-    famille: 'familia',
-    secrets: 'secretos',
-    nuit: 'noche',
-    argent: 'dinero',
-    travail: 'trabajo',
-  },
-  PT: {
-    amour: 'amor',
-    drole: 'engracado',
-    triste: 'triste',
-    famille: 'familia',
-    secrets: 'segredos',
-    nuit: 'noite',
-    argent: 'dinheiro',
-    travail: 'trabalho',
-  },
-  AR: {
-    amour: 'amour',
-    drole: 'drole',
-    triste: 'triste',
-    famille: 'famille',
-    secrets: 'secrets',
-    nuit: 'nuit',
-    argent: 'argent',
-    travail: 'travail',
-  },
-  ZH: {
     amour: 'love',
     drole: 'funny',
     triste: 'sad',
@@ -148,46 +108,6 @@ const CATEGORY_LABELS: Record<LangCode, Record<StoryCat, string>> = {
     argent: 'money',
     travail: 'work',
   },
-  ES: {
-    amour: 'amor',
-    drole: 'divertidas',
-    triste: 'tristes',
-    famille: 'familia',
-    secrets: 'secretos',
-    nuit: 'noche',
-    argent: 'dinero',
-    travail: 'trabajo',
-  },
-  PT: {
-    amour: 'amor',
-    drole: 'engraçadas',
-    triste: 'tristes',
-    famille: 'família',
-    secrets: 'segredos',
-    nuit: 'noite',
-    argent: 'dinheiro',
-    travail: 'trabalho',
-  },
-  AR: {
-    amour: 'الحب',
-    drole: 'مضحكة',
-    triste: 'حزينة',
-    famille: 'العائلة',
-    secrets: 'أسرار',
-    nuit: 'الليل',
-    argent: 'المال',
-    travail: 'العمل',
-  },
-  ZH: {
-    amour: '爱情',
-    drole: '搞笑',
-    triste: '伤感',
-    famille: '家庭',
-    secrets: '秘密',
-    nuit: '深夜',
-    argent: '金钱',
-    travail: '工作',
-  },
 };
 
 const HOME_SEO_COPY: Record<
@@ -210,38 +130,6 @@ const HOME_SEO_COPY: Record<
     intro:
       'Explore authentic anonymous confessions written by the English-speaking community. Share love, family, secrets, money, or work stories safely and without judgment.',
   },
-  ES: {
-    title: 'confess. - Confesiones anónimas e historias reales',
-    description:
-      'Lee confesiones anónimas e historias de vida. Amor, familia, secretos y humor, sin registro ni juicios.',
-    heading: 'Confesiones anónimas e historias de vida en español',
-    intro:
-      'Descubre confesiones reales compartidas de forma anónima por la comunidad hispanohablante. Habla de amor, familia, secretos, trabajo o dinero en un espacio respetuoso.',
-  },
-  PT: {
-    title: 'confess. - Confissões anônimas e histórias reais',
-    description:
-      'Leia confissões anônimas e histórias de vida. Amor, família, segredos e humor, sem cadastro e sem julgamentos.',
-    heading: 'Confissões anônimas e histórias de vida em português',
-    intro:
-      'Encontre confissões verdadeiras compartilhadas anonimamente pela comunidade lusófona. Compartilhe sentimentos sobre amor, família, segredos, dinheiro ou trabalho com empatia.',
-  },
-  AR: {
-    title: 'confess. - اعترافات مجهولة وقصص حياة حقيقية',
-    description:
-      'اقرأ اعترافات مجهولة وقصص حياة حقيقية. حب، عائلة، أسرار ولحظات صادقة بدون تسجيل وبدون أحكام.',
-    heading: 'اعترافات مجهولة وقصص حياة بالعربية',
-    intro:
-      'مساحة آمنة ومجهولة لقراءة ومشاركة القصص والاعترافات الحقيقية حول الحب والعائلة والأسرار والعمل والحياة اليومية دون أحكام مسبقة.',
-  },
-  ZH: {
-    title: 'confess. - 匿名树洞与真实生活故事',
-    description:
-      '阅读和分享匿名倾诉和真实人生故事。爱情、家庭、秘密与职场，无需注册，安心倾吐。',
-    heading: '中文匿名倾诉与真实生活故事',
-    intro:
-      '在 confess. 匿名阅读与分享来自中文社区的真实故事。无论关于爱情、家庭、秘密、金钱还是工作，这里都是安全、无评判的倾诉空间。',
-  },
 };
 
 function getCategorySeoCopy(
@@ -255,38 +143,6 @@ function getCategorySeoCopy(
       description: `Read anonymous ${label} confessions and true stories on confess. Safe, honest, judgment-free.`,
       heading: `Anonymous ${label} confessions`,
       intro: `Browse real anonymous ${label} confessions. React with empathy or share your own anonymously.`,
-    };
-  }
-  if (lang === 'ES') {
-    return {
-      title: `Confesiones de ${label} anónimas | confess.`,
-      description: `Lee confesiones de ${label} anónimas e historias reales en confess.`,
-      heading: `Confesiones de ${label} anónimas`,
-      intro: `Explora historias reales y confesiones de ${label} escritas de forma anónima.`,
-    };
-  }
-  if (lang === 'PT') {
-    return {
-      title: `Confissões de ${label} anônimas | confess.`,
-      description: `Leia confissões de ${label} anônimas e histórias reais no confess.`,
-      heading: `Confissões de ${label} anônimas`,
-      intro: `Descubra histórias verdadeiras e confissões de ${label}, sem cadastro e com respeito.`,
-    };
-  }
-  if (lang === 'AR') {
-    return {
-      title: `اعترافات ${label} مجهولة | confess.`,
-      description: `اقرأ اعترافات وقصص ${label} مجهولة وحقيقية على confess.`,
-      heading: `اعترافات ${label} مجهولة`,
-      intro: `مجموعة من القصص والاعترافات الحقيقية حول ${label} مكتوبة بشكل مجهول في بيئة آمنة.`,
-    };
-  }
-  if (lang === 'ZH') {
-    return {
-      title: `匿名${label}倾诉 | confess.`,
-      description: `在 confess. 阅读匿名${label}故事与真实倾诉，无需注册。`,
-      heading: `匿名${label}倾诉`,
-      intro: `浏览由社区成员匿名分享的真实${label}故事。`,
     };
   }
   return {
@@ -455,7 +311,7 @@ function buildStoryPath(storyId: string, _title?: string): string {
 
 function slugToLang(slug: string): LangCode | null {
   const up = slug.toUpperCase();
-  if (up === 'FR' || up === 'EN' || up === 'ES' || up === 'PT' || up === 'AR' || up === 'ZH') {
+  if (up === 'FR' || up === 'EN') {
     return up;
   }
   return null;
@@ -518,7 +374,7 @@ function mapDocToStorySeo(id: string, fields: FirestoreFields): DynamicStorySeo 
     id,
     title: readStringField(fields, 'title') || 'Confession anonyme',
     snippet: rawText.slice(0, 180),
-    lang: (readStringField(fields, 'lang') || 'FR').toLowerCase(),
+    lang: (readStringField(fields, 'lang') || 'FR').toUpperCase() === 'EN' ? 'en' : 'fr',
     category: readStringField(fields, 'category') || 'secrets',
     detectedCategory:
       readStringField(fields, 'detectedCategory') ||
@@ -680,7 +536,7 @@ function buildBaseJsonLd(baseUrl: string): string {
       '@type': 'WebSite',
       name: 'confess.',
       url: baseUrl,
-      inLanguage: ['fr', 'en', 'es', 'pt', 'ar', 'zh'],
+      inLanguage: ['fr', 'en'],
       potentialAction: {
         '@type': 'SearchAction',
         target: `${baseUrl}/?q={search_term_string}`,
@@ -834,7 +690,7 @@ async function injectSeo(
       status: 200,
       html: applyHeadMeta(html, {
         lang: article.lang,
-        dir: article.lang === 'ar' ? 'rtl' : 'ltr',
+        dir: 'ltr',
         title,
         description,
         robots: 'index,follow',
@@ -939,7 +795,7 @@ async function injectSeo(
       status: 200,
       html: applyHeadMeta(html, {
         lang: found.lang,
-        dir: found.lang === 'ar' ? 'rtl' : 'ltr',
+        dir: 'ltr',
         title,
         description,
         robots: 'index,follow',
@@ -957,7 +813,7 @@ async function injectSeo(
   const isAdminPath =
     lowerPath === '/admin' ||
     lowerPath.startsWith('/admin/') ||
-    /^\/(fr|en|es|pt|ar|zh)\/admin(?:\/|$)/.test(lowerPath);
+    /^\/(fr|en)\/admin(?:\/|$)/.test(lowerPath);
   if (isAdminPath || lowerPath === '/profil') {
     const isAdminRoute = isAdminPath;
     return {
@@ -980,7 +836,7 @@ async function injectSeo(
   }
 
   // 3. Language + Category routes: /:lang or /:lang/:catSlug
-  const langCatMatch = cleanPath.match(/^\/(fr|en|es|pt|ar|zh)(?:\/([a-z-]+))?$/i);
+  const langCatMatch = cleanPath.match(/^\/(fr|en)(?:\/([a-z-]+))?$/i);
   if (langCatMatch) {
     const lang = slugToLang(langCatMatch[1]);
     const catSlug = langCatMatch[2];
@@ -994,7 +850,7 @@ async function injectSeo(
             status: 200,
             html: applyHeadMeta(html, {
               lang: lang.toLowerCase(),
-              dir: lang === 'AR' ? 'rtl' : 'ltr',
+              dir: 'ltr',
               title: copy.title,
               description: copy.description,
               robots: 'index,follow',
@@ -1013,7 +869,7 @@ async function injectSeo(
           status: 200,
           html: applyHeadMeta(html, {
             lang: lang.toLowerCase(),
-            dir: lang === 'AR' ? 'rtl' : 'ltr',
+            dir: 'ltr',
             title: copy.title,
             description: copy.description,
             robots: 'index,follow',
@@ -1062,9 +918,9 @@ async function injectSeo(
     },
     '/a-propos': {
       title: 'À propos — confess.',
-      description: 'Présentation de confess., plateforme multilingue de confessions et histoires anonymes.',
+      description: 'Présentation de confess., plateforme bilingue de confessions et histoires anonymes.',
       heading: 'À propos de confess.',
-      body: 'confess. permet de lire et partager des histoires de vie anonymes dans 6 langues.',
+      body: 'confess. permet de lire et partager des histoires de vie anonymes en français et en anglais.',
     },
     '/contact': {
       title: 'Contact — confess.',

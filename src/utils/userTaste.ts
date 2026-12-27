@@ -1,7 +1,7 @@
 import { CategoryId, LanguageCode, Story, StoryCategory } from '../types';
 import { classifyConfession } from './classifier';
 
-export type TasteLanguage = 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+export type TasteLanguage = 'fr' | 'en';
 export type TasteIntention = 'pleurer' | 'rire' | 'vider' | 'lire' | 'ecouter';
 export type TasteMood = 'triste' | 'detendu' | 'pensif' | 'secret' | 'curieux';
 
@@ -285,7 +285,7 @@ export function normalizeUserTaste(raw: Partial<UserTaste> | null | undefined): 
     return out.length > max ? out.slice(out.length - max) : out;
   };
 
-  const validLangs: TasteLanguage[] = ['fr', 'en', 'es', 'pt', 'ar', 'zh'];
+  const validLangs: TasteLanguage[] = ['fr', 'en'];
   const validIntentions: TasteIntention[] = ['pleurer', 'rire', 'vider', 'lire', 'ecouter'];
   const validMoods: TasteMood[] = ['triste', 'detendu', 'pensif', 'secret', 'curieux'];
 

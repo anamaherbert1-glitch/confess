@@ -166,7 +166,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
     <article
       ref={cardRef}
       id={`story-${story.id}`}
-      dir={langInfo.dir === 'rtl' ? 'rtl' : 'ltr'}
+      dir="ltr"
       className="animate-fade-up rounded-[18px] border border-[#F3E4EC] bg-white p-3.5 shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_38px_-14px_rgba(255,46,122,0.2)] sm:rounded-[20px] sm:p-5 dark:border-white/10 dark:bg-[#141018]"
     >
       {/* Subtle transparent recommendation badge */}

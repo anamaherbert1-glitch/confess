@@ -28,14 +28,14 @@ describe('classifyConfession', () => {
     expect(loveF.category).toBe('Amour');
   });
 
-  it('13. detects Arabic and Chinese scripts and classifies core keywords', () => {
+  it('13. does not classify removed scripts as AR/ZH and keeps EN classification working', () => {
     const ar = classifyConfession('سر', 'أحب عائلتي وأمي كثيراً');
-    expect(ar.lang).toBe('AR');
-    expect(['Famille', 'Amour', 'Secret']).toContain(ar.category);
+    expect(ar.lang).not.toBe('AR');
+    expect(ar.lang).not.toBe('ZH');
 
-    const zh = classifyConfession('秘密', '我爱我的男朋友但是我们分手了');
-    expect(zh.lang).toBe('ZH');
-    expect(['Amour', 'Secret']).toContain(zh.category);
+    const en = classifyConfession('Secret', 'I miss my family and my mother so much');
+    expect(en.lang).toBe('EN');
+    expect(['Famille', 'Amour', 'Secret']).toContain(en.category);
   });
 
   it('14. returns the complete JSON schema with suggested title, intensity, and sub-category', () => {

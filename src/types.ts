@@ -1,4 +1,4 @@
-export type LanguageCode = 'FR' | 'EN' | 'ES' | 'PT' | 'AR' | 'ZH';
+export type LanguageCode = 'FR' | 'EN';
 
 export type CategoryId =
   | 'tout'
@@ -55,7 +55,7 @@ export interface Story {
   isHidden?: boolean;
   detectedCategory?: string;
   categorie?: string;
-  langue?: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+  langue?: 'fr' | 'en';
   subCategory?: string;
   sousCategorie?: string;
   emotion?: string;
@@ -127,8 +127,8 @@ export type AppRoute =
   | { page: 'contact' }
   | { page: 'not-found'; path: string };
 
-export const HEADER_LANGUAGES: LanguageCode[] = ['FR', 'EN', 'ES', 'PT'];
-export const ALL_LANGUAGES: LanguageCode[] = ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'];
+export const HEADER_LANGUAGES: LanguageCode[] = ['FR', 'EN'];
+export const ALL_LANGUAGES: LanguageCode[] = ['FR', 'EN'];
 
 export const LANGUAGE_META: Record<
   LanguageCode,
@@ -138,15 +138,10 @@ export const LANGUAGE_META: Record<
     flag: string;
     storyCountDisplay: string;
     unitLabel: string;
-    dir?: 'rtl' | 'ltr';
   }
 > = {
   FR: { code: 'FR', name: 'Français', flag: '🇫🇷', storyCountDisplay: '48 210', unitLabel: 'histoires' },
   EN: { code: 'EN', name: 'English', flag: '🇬🇧', storyCountDisplay: '32 190', unitLabel: 'stories' },
-  ES: { code: 'ES', name: 'Español', flag: '🇪🇸', storyCountDisplay: '21 480', unitLabel: 'historias' },
-  PT: { code: 'PT', name: 'Português', flag: '🇧🇷', storyCountDisplay: '14 302', unitLabel: 'histórias' },
-  AR: { code: 'AR', name: 'العربية', flag: '🌙', storyCountDisplay: '7 840', unitLabel: 'قصص', dir: 'rtl' },
-  ZH: { code: 'ZH', name: '中文', flag: '🏮', storyCountDisplay: '4 451', unitLabel: '故事' },
 };
 
 export const CATEGORIES: Array<{

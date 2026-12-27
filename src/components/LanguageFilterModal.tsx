@@ -66,7 +66,7 @@ export const LanguageFilterModal: React.FC<LanguageFilterModalProps> = ({
                 Toutes les langues
               </p>
               <p className="text-[12px] text-[#6B5F66] dark:text-zinc-400">
-                FR, EN, ES, PT, AR, ZH — {formatNumberFR(totalStories ?? 0)} histoires
+                FR, EN — {formatNumberFR(totalStories ?? 0)} histoires
               </p>
             </div>
             {selectedLang === 'ALL' && <Check className="h-4.5 w-4.5 text-[#FF2E7A]" />}

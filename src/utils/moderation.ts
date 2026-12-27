@@ -81,51 +81,6 @@ export const VERIFIED_SUPPORT_RESOURCES: Record<LanguageCode, SupportResources> 
       { country: 'UK', label: 'NHS Mental Health', number: '111', note: '24/7' },
     ],
   },
-  ES: {
-    heading: 'No estás solo/a — hay ayuda gratuita y confidencial',
-    message:
-      'Tu mensaje expresa mucho dolor y se ha mantenido en privado por tu seguridad. Hay personas preparadas para escucharte ahora mismo.',
-    emergencyNote: 'En caso de peligro inmediato, llama al 112 (Europa) o al servicio de emergencias local.',
-    directoryUrl: 'https://findahelpline.com/',
-    directoryLabel: 'Buscar una línea de ayuda en tu país (findahelpline.com)',
-    lines: [
-      { country: 'España', label: 'Línea de atención a la conducta suicida', number: '024', note: 'Gratuita · 24/7' },
-    ],
-  },
-  PT: {
-    heading: 'Você não está sozinho(a) — existe ajuda gratuita e sigilosa',
-    message:
-      'Sua mensagem expressa sofrimento intenso e foi mantida em privado para sua segurança. Há pessoas prontas para ouvir você agora.',
-    emergencyNote: 'Em caso de perigo imediato, ligue para o serviço de emergência local (112 na Europa).',
-    directoryUrl: 'https://findahelpline.com/',
-    directoryLabel: 'Encontre ajuda no seu país (findahelpline.com)',
-    lines: [
-      { country: 'Brasil', label: 'CVV — Apoio Emocional', number: '188', note: 'Gratuito · 24h' },
-      { country: 'Portugal', label: 'SNS 24', number: '808 24 24 24', note: '24h' },
-    ],
-  },
-  AR: {
-    heading: 'لست وحدك — تتوفر مساعدة مجانية وسرية الآن',
-    message:
-      'تُعبّر رسالتك عن ألم كبير، لذلك احتُفظ بها بشكل خاص حفاظاً على سلامتك. هناك مختصون مستعدون للاستماع إليك الآن.',
-    emergencyNote: 'في حال الخطر الفوري، اتصل بخدمة الطوارئ المحلية (123 للإسعاف في مصر أو 112 في أوروبا).',
-    directoryUrl: 'https://findahelpline.com/',
-    directoryLabel: 'ابحث عن خط مساعدة موثوق في بلدك (findahelpline.com)',
-    lines: [
-      { country: 'مصر / Egypt', label: 'الخط الساخن للصحة النفسية', number: '16328', note: 'مجاني · 24/7' },
-    ],
-  },
-  ZH: {
-    heading: '你不是一个人——现在就能获得免费且保密的帮助',
-    message:
-      '你的文字表达了很大的痛苦，出于安全考虑该内容未被公开。专业倾听者随时愿意陪你聊聊。',
-    emergencyNote: '如遇紧急危险，请立即联系当地急救服务。',
-    directoryUrl: 'https://findahelpline.com/',
-    directoryLabel: '查找你所在国家的求助热线 (findahelpline.com)',
-    lines: [
-      { country: '中国 / China', label: '全国统一心理援助热线', number: '12356', note: '公益 · 官方' },
-    ],
-  },
 };
 
 // Language-specific blocklists so "retard" (FR: late) is never blocked in French!
@@ -133,10 +88,6 @@ export const DEFAULT_FORBIDDEN_WORDS_BY_LANG: Record<LanguageCode | 'common', st
   common: ['hitler', 'nazi', 'doxx', 'crypto scam'],
   FR: ['connard', 'salope', 'encule', 'fdp', 'ntm', 'terroriste', 'merde de chien'],
   EN: ['nigger', 'faggot', 'retard', 'terrorist'],
-  ES: ['maricon', 'puta'],
-  PT: ['caralho', 'puta'],
-  AR: [],
-  ZH: [],
 };
 
 // Kept exported for admin config defaults/compatibility (excludes suicide & bare app names)
@@ -189,24 +140,13 @@ function normalizeText(raw: string): string {
 }
 
 function detectModerationLang(text: string, hint?: LanguageCode): LanguageCode {
-  if (/[\u0600-\u06FF]/.test(text)) return 'AR';
-  if (/[\u4E00-\u9FFF]/.test(text)) return 'ZH';
   const norm = normalizeText(text);
-  const scores: Record<'FR' | 'EN' | 'ES' | 'PT', number> = {
+  const scores: Record<LanguageCode, number> = {
     FR: (norm.match(new RegExp(FRENCH_HINT_WORDS.source, 'gi')) || []).length,
     EN: (norm.match(new RegExp(ENGLISH_HINT_WORDS.source, 'gi')) || []).length,
-    ES: (norm.match(new RegExp(SPANISH_HINT_WORDS.source, 'gi')) || []).length,
-    PT: (norm.match(new RegExp(PORTUGUESE_HINT_WORDS.source, 'gi')) || []).length,
   };
-  const top = (['FR', 'EN', 'ES', 'PT'] as Array<'FR' | 'EN' | 'ES' | 'PT'>).sort(
-    (a, b) => scores[b] - scores[a]
-  )[0];
-  if (scores[top] > 0) {
-    if (hint && hint in scores && scores[hint as 'FR' | 'EN' | 'ES' | 'PT'] === scores[top]) {
-      return hint;
-    }
-    return top;
-  }
+  if (scores.EN > scores.FR) return 'EN';
+  if (scores.FR > scores.EN) return 'FR';
   return hint || 'FR';
 }
 
@@ -258,7 +198,7 @@ function matchesForbiddenWord(normalizedText: string, rawBad: string): boolean {
   const cleanBad = normalizeText(rawBad).trim();
   if (!cleanBad) return false;
 
-  // 1. Direct word + optional French/EN/ES/PT plural suffix ('s' or 'x' only for words >= 4 chars)
+  // 1. Direct word + optional French/EN plural suffix ('s' or 'x' only for words >= 4 chars)
   const suffix = !cleanBad.includes(' ') && cleanBad.length >= 4 ? '(?:s|x)?' : '';
   const directRegex = new RegExp(
     `(^|[^a-z0-9])${escapeRegExp(cleanBad)}${suffix}([^a-z0-9]|$)`,

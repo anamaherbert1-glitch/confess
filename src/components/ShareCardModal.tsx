@@ -112,7 +112,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   if (!story || !theme) return null;
 
   const fileName = `confess-${story.id}-${format === 'story' ? '1080x1920' : '1080x1080'}.png`;
-  const maxSummaryLen = lang === 'ZH' ? 110 : 180;
+  const maxSummaryLen = 180;
 
   const getPngBlob = async (): Promise<Blob | null> => {
     if (pngBlobRef.current) return pngBlobRef.current;

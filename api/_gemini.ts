@@ -31,7 +31,7 @@ function getAudioAiClient(): GoogleGenAI | null {
 }
 
 export interface GeminiClassificationOutput {
-  langue: 'fr' | 'en' | 'es' | 'pt' | 'ar' | 'zh';
+  langue: 'fr' | 'en';
   categorie:
     | 'Amour'
     | 'Famille'
@@ -58,7 +58,7 @@ const SYSTEM_INSTRUCTION = `Tu es l'algorithme de classification automatique et 
 Analyse le texte fourni (titre optionnel + histoire/transcription) et retourne UNIQUEMENT un objet JSON conforme au schéma.
 
 Règles de classification :
-- Détecte automatiquement la langue : "fr", "en", "es", "pt", "ar", ou "zh".
+- Détecte automatiquement la langue : "fr" ou "en".
 - Mère, père, parents, famille, enfant, frère, sœur -> "Famille".
 - Copain, copine, ex, amour, rupture, mariage, crush -> "Amour".
 - Rire, honte drôle, gaffe, malaise amusant -> "Drôle".
@@ -81,7 +81,7 @@ const RESPONSE_SCHEMA = {
   properties: {
     langue: {
       type: 'string',
-      enum: ['fr', 'en', 'es', 'pt', 'ar', 'zh'],
+      enum: ['fr', 'en'],
     },
     categorie: {
       type: 'string',

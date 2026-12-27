@@ -31,19 +31,21 @@ const baseStory: Story = {
 };
 
 describe('shareCard localization & canonical links', () => {
-  it('supports all 6 languages cleanly with RTL only on Arabic', () => {
-    const langs = ['FR', 'EN', 'ES', 'PT', 'AR', 'ZH'] as const;
+  it('supports FR and EN cleanly with LTR layout and normalizes legacy languages to FR', () => {
+    const langs = ['FR', 'EN'] as const;
     for (const lang of langs) {
       const ui = getShareUiStrings(lang);
       expect(ui.lang).toBe(lang);
       expect(ui.replyCta.length).toBeGreaterThan(2);
       expect(ui.anonymous.length).toBeGreaterThan(1);
-      expect(ui.isRtl).toBe(lang === 'AR');
+      expect(ui.isRtl).toBe(false);
       expect(getShareThemeLabel('tristesse', lang).length).toBeGreaterThan(0);
       expect(getShareThemeLabel('famille', lang).length).toBeGreaterThan(0);
       expect(getShareThemeLabel('drole', lang).length).toBeGreaterThan(0);
     }
-    expect(normalizeShareLang('ar')).toBe('AR');
+    expect(normalizeShareLang('en')).toBe('EN');
+    expect(normalizeShareLang('ar')).toBe('FR');
+    expect(normalizeShareLang('es')).toBe('FR');
     expect(normalizeShareLang('xx')).toBe('FR');
   });
 
@@ -60,24 +62,21 @@ describe('shareCard localization & canonical links', () => {
     expect(getShareActionUrl(baseStory)).not.toContain('confess.site');
   });
 
-  it('localizes author fallback label', () => {
+  it('localizes author fallback label for FR and EN', () => {
     expect(getShareAuthorLabel(baseStory, 'FR')).toBe('anonyme');
     expect(getShareAuthorLabel(baseStory, 'EN')).toBe('anonymous');
-    expect(getShareAuthorLabel(baseStory, 'AR')).toBe('مجهول');
-    expect(getShareAuthorLabel(baseStory, 'ZH')).toBe('匿名');
   });
 
-  it('truncates Latin and Chinese summaries cleanly without mid-word breaks', () => {
+  it('truncates long FR and EN summaries cleanly without mid-word breaks', () => {
     const longFr =
       'Aujourd’hui j’ai décidé de tout raconter parce que ça fait des années que je garde ce secret en moi. Je ne pensais pas que quelqu’un comprendrait un jour ce que j’ai vécu pendant tout ce temps là-bas.';
     const frSummary = buildShareSummary(longFr, '', 'FR');
     expect(frSummary.length).toBeLessThanOrEqual(180);
 
-    const longZh =
-      '今天我终于鼓起勇气把埋藏在心底很多年的秘密说出来，其实每天晚上我都会想起那件事。以前我一直害怕被人误解和嘲笑，所以选择一个人默默承受。现在我只想把这段真实的心情写下来，希望有人能懂我的感受，也希望明天会更好一点。';
-    const zhSummary = buildShareSummary(longZh, '', 'ZH');
-    expect(zhSummary.length).toBeLessThanOrEqual(110);
-    expect(zhSummary.endsWith('。') || zhSummary.endsWith('…')).toBe(true);
+    const longEn =
+      'Today I finally decided to share everything because I have been keeping this secret to myself for years. I never thought anyone would truly understand what I went through back then and why it still hurts.';
+    const enSummary = buildShareSummary(longEn, '', 'EN');
+    expect(enSummary.length).toBeLessThanOrEqual(180);
   });
 
   it('resolves expected visual themes for sadness, family, and funny stories', () => {

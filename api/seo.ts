@@ -64,7 +64,7 @@ function buildBaseJsonLd(baseUrl: string): string {
       '@type': 'WebSite',
       name: 'confess.',
       url: baseUrl,
-      inLanguage: ['fr', 'en', 'es', 'pt', 'ar', 'zh'],
+      inLanguage: ['fr', 'en'],
       potentialAction: {
         '@type': 'SearchAction',
         target: `${baseUrl}/?q={search_term_string}`,
@@ -89,10 +89,6 @@ function renderStoryListHtml(stories: DynamicStorySeo[], heading: string): strin
 const LANG_LABELS: Record<LangCode, string> = {
   FR: 'Français',
   EN: 'English',
-  ES: 'Español',
-  PT: 'Português',
-  AR: 'العربية',
-  ZH: '中文',
 };
 
 function renderShellHtml(opts: {
@@ -480,7 +476,7 @@ export default async function handler(
       'public, s-maxage=120, stale-while-revalidate=600',
       applyHeadMeta(template, {
         lang: article.lang,
-        dir: article.lang === 'ar' ? 'rtl' : 'ltr',
+        dir: 'ltr',
         title,
         description,
         robots: 'index,follow',
@@ -616,7 +612,7 @@ export default async function handler(
       'public, s-maxage=60, stale-while-revalidate=300',
       applyHeadMeta(template, {
         lang: found.lang,
-        dir: found.lang === 'ar' ? 'rtl' : 'ltr',
+        dir: 'ltr',
         title,
         description,
         robots: 'index,follow',
@@ -671,7 +667,7 @@ export default async function handler(
   }
 
   // 3. Language & category pages (/:lang and /:lang/:cat)
-  const langCatMatch = routePath.match(/^\/(fr|en|es|pt|ar|zh)(?:\/([a-z-]+))?$/i);
+  const langCatMatch = routePath.match(/^\/(fr|en)(?:\/([a-z-]+))?$/i);
   if (langCatMatch) {
     const lang = slugToLang(langCatMatch[1]);
     const catSlug = langCatMatch[2];
@@ -690,7 +686,7 @@ export default async function handler(
           'public, s-maxage=120, stale-while-revalidate=600',
           applyHeadMeta(template, {
             lang: lang.toLowerCase(),
-            dir: lang === 'AR' ? 'rtl' : 'ltr',
+            dir: 'ltr',
             title: copy.title,
             description: copy.description,
             robots: 'index,follow',
@@ -724,7 +720,7 @@ export default async function handler(
         'public, s-maxage=120, stale-while-revalidate=600',
         applyHeadMeta(template, {
           lang: lang.toLowerCase(),
-          dir: lang === 'AR' ? 'rtl' : 'ltr',
+          dir: 'ltr',
           title: copy.title,
           description: copy.description,
           robots: 'index,follow',

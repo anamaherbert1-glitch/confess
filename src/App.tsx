@@ -233,7 +233,7 @@ function parseRoute(pathname: string, hash = ''): AppRoute {
   if (
     lower === '/herbert' ||
     lower.startsWith('/herbert/') ||
-    /^\/(fr|en|es|pt|ar|zh)\/herbert(?:\/|$)/.test(lower) ||
+    /^\/(fr|en)\/herbert(?:\/|$)/.test(lower) ||
     lowerHash === '/herbert' ||
     lowerHash.startsWith('/herbert/')
   ) {
@@ -259,7 +259,7 @@ function parseRoute(pathname: string, hash = ''): AppRoute {
     const seg = storyMatch[1];
     return { page: 'histoire', id: parseStoryIdFromSegment(seg), slug: seg };
   }
-  const langCatMatch = clean.match(/^\/(fr|en|es|pt|ar|zh)(?:\/([a-z-]+))?$/i);
+  const langCatMatch = clean.match(/^\/(fr|en)(?:\/([a-z-]+))?$/i);
   if (langCatMatch) {
     const lang = slugToLangCode(langCatMatch[1]);
     if (lang) {
@@ -920,7 +920,7 @@ export default function App() {
     };
   }, [shouldLoadFeed]);
 
-  // Lazy-load the full 184-story multilingual library (FR: 10/cat, EN/ES/PT: 3/cat, AR/ZH: 2/cat)
+  // Lazy-load the FR & EN story library
   useEffect(() => {
     if (!shouldLoadFeed) return;
     let cancelled = false;
@@ -929,19 +929,13 @@ export default function App() {
       import('./data/storiesExtraFrPart1'),
       import('./data/storiesExtraFrPart2'),
       import('./data/storiesExtraEn'),
-      import('./data/storiesExtraEs'),
-      import('./data/storiesExtraPt'),
-      import('./data/storiesExtraArZh'),
     ])
-      .then(([helper, fr1, fr2, en, es, pt, arZh]) => {
+      .then(([helper, fr1, fr2, en]) => {
         if (cancelled) return;
         const hydrated = helper.hydrateSeedStories([
           ...fr1.EXTRA_FR_PART_1,
           ...fr2.EXTRA_FR_PART_2,
           ...en.EXTRA_EN_STORIES,
-          ...es.EXTRA_ES_STORIES,
-          ...pt.EXTRA_PT_STORIES,
-          ...arZh.EXTRA_AR_ZH_STORIES,
         ]);
         setLocalSampleStories((prev) => {
           const seen = new Set(prev.map((s) => s.id));
@@ -2173,7 +2167,7 @@ export default function App() {
               <div className="min-w-0">
                 {/* Quiet read-only detected region & language banner */}
                 <div
-                  dir={activeLang === 'AR' ? 'rtl' : 'ltr'}
+                  dir="ltr"
                   className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F3E4EC] bg-white px-3 py-1.5 text-[11.5px] shadow-pink-soft md:mb-4 md:rounded-[16px] md:px-4 md:py-2.5 md:text-[12.5px] dark:border-white/10 dark:bg-[#141018]"
                 >
                   <span className="inline-flex items-center gap-1.5 font-semibold text-[#0A0A0A] md:gap-2 dark:text-white">
@@ -2300,7 +2294,7 @@ export default function App() {
 
                 {/* Visible SEO intro section in active language/category */}
                 <section
-                  dir={activeLang === 'AR' ? 'rtl' : 'ltr'}
+                  dir="ltr"
                   className="mt-6 rounded-[20px] border border-[#F3E4EC] bg-white/80 px-5 py-4 text-left dark:border-white/10 dark:bg-[#141018]/75"
                 >
                   <h2 className="font-display text-[15px] font-extrabold text-[#0A0A0A] dark:text-white">

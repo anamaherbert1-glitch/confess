@@ -72,19 +72,18 @@ describe('userTaste & feed recommendations', () => {
     expect(feed.slice(0, 2).map((item) => item.story.lang)).toEqual(['FR', 'FR']);
     expect(feed.length).toBe(4);
 
-    // Strict mode never leaks stories from other languages (e.g. Arab visitors only see AR posts)
-    const arTaste: UserTaste = { ...DEFAULT_USER_TASTE, langue: 'ar', onboardingCompleted: true };
+    // Strict mode never leaks stories from the other language (e.g. EN visitors only see EN posts)
+    const enTaste: UserTaste = { ...DEFAULT_USER_TASTE, langue: 'en', onboardingCompleted: true };
     const strictPool = [
       makeStory({ id: 'fr-only', lang: 'FR', views: 9000 }),
-      makeStory({ id: 'en-only', lang: 'EN', views: 8000 }),
-      makeStory({ id: 'ar-only', lang: 'AR', views: 10 }),
+      makeStory({ id: 'en-only', lang: 'EN', views: 10 }),
     ];
-    const strictFeed = buildPersonalizedHomeFeed(strictPool, arTaste, {
+    const strictFeed = buildPersonalizedHomeFeed(strictPool, enTaste, {
       maxItems: 10,
       strictLanguage: true,
     });
-    expect(strictFeed.map((item) => item.story.id)).toEqual(['ar-only']);
-    expect(strictFeed.every((item) => item.story.lang === 'AR')).toBe(true);
+    expect(strictFeed.map((item) => item.story.id)).toEqual(['en-only']);
+    expect(strictFeed.every((item) => item.story.lang === 'EN')).toBe(true);
   });
 
   it('7. computeTrendingScore applies time decay so fresh engaging stories beat stale ones', () => {
