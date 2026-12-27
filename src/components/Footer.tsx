@@ -149,6 +149,14 @@ export const Footer: React.FC<{
             RSS
           </a>
           <a
+            href="/sitemap.xml"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-[#D01057]"
+          >
+            Sitemap
+          </a>
+          <a
             href="/contact"
             onClick={(e) => {
               e.preventDefault();

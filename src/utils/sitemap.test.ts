@@ -1,64 +1,75 @@
 import { describe, expect, it } from 'vitest';
-import { buildSitemapXml } from '../../api/_sitemap';
+import {
+  buildActusSitemapXml,
+  buildCategoriesSitemapXml,
+  buildPagesSitemapXml,
+  buildSitemapIndexXml,
+  buildSitemapXml,
+  buildStoriesSitemapXml,
+} from '../../api/_sitemap';
+
+const SAMPLE_STORIES = [
+  {
+    id: 's_1798137971438_nbigw',
+    lang: 'fr',
+    category: 'amour',
+    lastmodIso: '2026-12-24T12:00:00.000Z',
+  },
+  {
+    id: 's_1797947089790_dya2l',
+    lang: 'ar',
+    category: 'secrets',
+    lastmodIso: '2026-12-22T08:30:00.000Z',
+  },
+  // Duplicate ID must be deduplicated
+  {
+    id: 's_1798137971438_nbigw',
+    lang: 'fr',
+    category: 'amour',
+    lastmodIso: '2026-12-24T12:00:00.000Z',
+  },
+];
+
+const SAMPLE_ACTUS = [
+  {
+    slug: 'mon-article-publie',
+    title: 'Mon article publié',
+    excerpt: 'Résumé',
+    content: 'Contenu complet de l article publié.',
+    coverImageUrl: 'https://www.confess.website/actus/cover.jpg',
+    author: 'La rédaction confess.',
+    storyId: 's_1798137971438_nbigw',
+    storyTitle: 'Titre histoire',
+    storyCategory: 'amour',
+    lang: 'fr',
+    isPublished: true,
+    publishedAtIso: '2026-12-24T14:00:00.000Z',
+    updatedAtIso: '2026-12-24T14:00:00.000Z',
+    lastmodIso: '2026-12-24T14:00:00.000Z',
+  },
+  {
+    slug: 'brouillon-non-publie',
+    title: 'Brouillon',
+    excerpt: 'Résumé',
+    content: 'Texte brouillon',
+    coverImageUrl: '',
+    author: 'Admin',
+    storyId: 's_1798137971438_nbigw',
+    storyTitle: '',
+    storyCategory: '',
+    lang: 'fr',
+    isPublished: false,
+    publishedAtIso: '2026-12-24T15:00:00.000Z',
+    updatedAtIso: '2026-12-24T15:00:00.000Z',
+    lastmodIso: '2026-12-24T15:00:00.000Z',
+  },
+];
 
 describe('buildSitemapXml', () => {
   it('starts strictly with XML declaration and contains canonical URLs only', () => {
     const { xml, urlCount, storyCount, actuCount } = buildSitemapXml(
-      [
-        {
-          id: 's_1798137971438_nbigw',
-          lang: 'fr',
-          category: 'amour',
-          lastmodIso: '2026-12-24T12:00:00.000Z',
-        },
-        {
-          id: 's_1797947089790_dya2l',
-          lang: 'ar',
-          category: 'secrets',
-          lastmodIso: '2026-12-22T08:30:00.000Z',
-        },
-        // Duplicate ID must be deduplicated
-        {
-          id: 's_1798137971438_nbigw',
-          lang: 'fr',
-          category: 'amour',
-          lastmodIso: '2026-12-24T12:00:00.000Z',
-        },
-      ],
-      [
-        {
-          slug: 'mon-article-publie',
-          title: 'Mon article publié',
-          excerpt: 'Résumé',
-          content: 'Contenu complet de l article publié.',
-          coverImageUrl: 'https://www.confess.website/actus/cover.jpg',
-          author: 'La rédaction confess.',
-          storyId: 's_1798137971438_nbigw',
-          storyTitle: 'Titre histoire',
-          storyCategory: 'amour',
-          lang: 'fr',
-          isPublished: true,
-          publishedAtIso: '2026-12-24T14:00:00.000Z',
-          updatedAtIso: '2026-12-24T14:00:00.000Z',
-          lastmodIso: '2026-12-24T14:00:00.000Z',
-        },
-        {
-          slug: 'brouillon-non-publie',
-          title: 'Brouillon',
-          excerpt: 'Résumé',
-          content: 'Texte brouillon',
-          coverImageUrl: '',
-          author: 'Admin',
-          storyId: 's_1798137971438_nbigw',
-          storyTitle: '',
-          storyCategory: '',
-          lang: 'fr',
-          isPublished: false,
-          publishedAtIso: '2026-12-24T15:00:00.000Z',
-          updatedAtIso: '2026-12-24T15:00:00.000Z',
-          lastmodIso: '2026-12-24T15:00:00.000Z',
-        },
-      ]
+      SAMPLE_STORIES,
+      SAMPLE_ACTUS
     );
 
     expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?><urlset ')).toBe(true);
@@ -77,5 +88,66 @@ describe('buildSitemapXml', () => {
 
     const locs = Array.from(xml.matchAll(/<loc>([^<]+)<\/loc>/g)).map((m) => m[1]);
     expect(new Set(locs).size).toBe(locs.length);
+  });
+});
+
+describe('sitemap index and section sitemaps', () => {
+  it('builds a valid sitemapindex pointing to all 4 child sitemaps', () => {
+    const { xml, sitemapCount } = buildSitemapIndexXml(SAMPLE_STORIES, SAMPLE_ACTUS);
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<sitemapindex ')).toBe(true);
+    expect(xml.endsWith('</sitemapindex>')).toBe(true);
+    expect(sitemapCount).toBe(4);
+    expect(xml).toContain('<loc>https://www.confess.website/sitemap-pages.xml</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/sitemap-categories.xml</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/sitemap-actus.xml</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/sitemap-stories.xml</loc>');
+    expect(xml).toContain('<lastmod>2026-12-24</lastmod>');
+  });
+
+  it('builds sitemap-pages.xml with all 9 core pages and homepage hreflang links', () => {
+    const { xml, urlCount } = buildPagesSitemapXml(SAMPLE_STORIES, SAMPLE_ACTUS);
+    expect(xml.startsWith('<?xml version="1.0" encoding="UTF-8"?>\n<urlset ')).toBe(true);
+    expect(urlCount).toBe(9);
+    expect(xml).toContain('<loc>https://www.confess.website/</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/actus</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/tendances</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/communaute</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/a-propos</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/contact</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/regles</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/confidentialite</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/conditions</loc>');
+    expect(xml).toContain('hreflang="x-default"');
+    expect(xml).toContain('hreflang="ar"');
+  });
+
+  it('builds sitemap-categories.xml with 54 language/category pages and hreflang alternates', () => {
+    const { xml, urlCount } = buildCategoriesSitemapXml(SAMPLE_STORIES);
+    expect(urlCount).toBe(54); // 6 langs * (1 hub + 8 categories)
+    expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+    expect(xml).toContain('<loc>https://www.confess.website/fr</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/zh</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/fr/amour</loc>');
+    expect(xml).toContain('hreflang="en" href="https://www.confess.website/en/love"');
+    expect(xml).toContain('hreflang="x-default" href="https://www.confess.website/fr/amour"');
+  });
+
+  it('builds sitemap-actus.xml with published articles and image:image metadata', () => {
+    const { xml, urlCount } = buildActusSitemapXml(SAMPLE_ACTUS);
+    expect(urlCount).toBe(1);
+    expect(xml).toContain('xmlns:image="http://www.google.com/schemas/sitemap-image/1.1"');
+    expect(xml).toContain('<loc>https://www.confess.website/actus/mon-article-publie</loc>');
+    expect(xml).toContain('<image:loc>https://www.confess.website/actus/cover.jpg</image:loc>');
+    expect(xml).toContain('<image:title>Mon article publié</image:title>');
+    expect(xml).not.toContain('brouillon-non-publie');
+  });
+
+  it('builds sitemap-stories.xml deduplicated by story id', () => {
+    const { xml, urlCount } = buildStoriesSitemapXml(SAMPLE_STORIES);
+    expect(urlCount).toBe(2);
+    expect(xml).toContain('<loc>https://www.confess.website/histoire/s_1798137971438_nbigw</loc>');
+    expect(xml).toContain('<loc>https://www.confess.website/histoire/s_1797947089790_dya2l</loc>');
+    expect(xml).toContain('<lastmod>2026-12-24</lastmod>');
+    expect(xml).toContain('<lastmod>2026-12-22</lastmod>');
   });
 });

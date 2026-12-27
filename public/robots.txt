@@ -2,3 +2,7 @@ User-agent: *
 Allow: /
 
 Sitemap: https://www.confess.website/sitemap.xml
+Sitemap: https://www.confess.website/sitemap-pages.xml
+Sitemap: https://www.confess.website/sitemap-categories.xml
+Sitemap: https://www.confess.website/sitemap-actus.xml
+Sitemap: https://www.confess.website/sitemap-stories.xml

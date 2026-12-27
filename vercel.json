@@ -55,6 +55,38 @@
       "destination": "/api/seo?action=sitemap"
     },
     {
+      "source": "/sitemap-pages.xml",
+      "destination": "/api/seo?action=sitemap-pages"
+    },
+    {
+      "source": "/sitemap-pages.xml/",
+      "destination": "/api/seo?action=sitemap-pages"
+    },
+    {
+      "source": "/sitemap-categories.xml",
+      "destination": "/api/seo?action=sitemap-categories"
+    },
+    {
+      "source": "/sitemap-categories.xml/",
+      "destination": "/api/seo?action=sitemap-categories"
+    },
+    {
+      "source": "/sitemap-actus.xml",
+      "destination": "/api/seo?action=sitemap-actus"
+    },
+    {
+      "source": "/sitemap-actus.xml/",
+      "destination": "/api/seo?action=sitemap-actus"
+    },
+    {
+      "source": "/sitemap-stories.xml",
+      "destination": "/api/seo?action=sitemap-stories"
+    },
+    {
+      "source": "/sitemap-stories.xml/",
+      "destination": "/api/seo?action=sitemap-stories"
+    },
+    {
       "source": "/rss.xml",
       "destination": "/api/seo?action=rss"
     },

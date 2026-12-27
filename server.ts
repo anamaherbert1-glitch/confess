@@ -13,9 +13,10 @@ import {
   handleHeroAudioUpload,
 } from './api/_heroAudio';
 import {
-  getCachedSitemapResponse,
+  getCachedSitemapSectionResponse,
   handleSitemapRefresh,
 } from './api/_sitemap';
+import type { SitemapSection } from './api/_sitemap';
 import { handleActuImageUpload } from './api/_actusImage';
 import { getCachedRssResponse } from './api/_rss';
 import {
@@ -1269,19 +1270,28 @@ async function startServer() {
     res.type('image/svg+xml; charset=utf-8').send(svg);
   });
 
-  // Cached server-side /sitemap.xml regenerated on publish/hide/delete via /api/sitemap-refresh
-  app.get('/sitemap.xml', async (req, res) => {
-    const result = await getCachedSitemapResponse({
-      method: req.method,
-      ifNoneMatch: req.get('if-none-match'),
-      ifModifiedSince: req.get('if-modified-since'),
+  // Cached server-side sitemap index + 4 section sitemaps regenerated on publish/hide/delete via /api/sitemap-refresh
+  const sitemapRoutes: Array<{ paths: string[]; section: SitemapSection }> = [
+    { paths: ['/sitemap.xml', '/sitemap.xml/'], section: 'index' },
+    { paths: ['/sitemap-pages.xml', '/sitemap-pages.xml/'], section: 'pages' },
+    { paths: ['/sitemap-categories.xml', '/sitemap-categories.xml/'], section: 'categories' },
+    { paths: ['/sitemap-actus.xml', '/sitemap-actus.xml/'], section: 'actus' },
+    { paths: ['/sitemap-stories.xml', '/sitemap-stories.xml/'], section: 'stories' },
+  ];
+  for (const route of sitemapRoutes) {
+    app.get(route.paths, async (req, res) => {
+      const result = await getCachedSitemapSectionResponse(route.section, {
+        method: req.method,
+        ifNoneMatch: req.get('if-none-match'),
+        ifModifiedSince: req.get('if-modified-since'),
+      });
+      res.status(result.status);
+      for (const [key, value] of Object.entries(result.headers)) {
+        res.set(key, value);
+      }
+      res.end(result.body);
     });
-    res.status(result.status);
-    for (const [key, value] of Object.entries(result.headers)) {
-      res.set(key, value);
-    }
-    res.end(result.body);
-  });
+  }
 
   // Cached server-side RSS 2.0 feed at /rss.xml (50 latest published Actus articles ONLY)
   app.get(['/rss.xml', '/rss.xml/'], async (req, res) => {

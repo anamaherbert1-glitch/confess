@@ -23,7 +23,8 @@ import {
   STATIC_ROUTE_SEO,
 } from './_shared.js';
 import { getCachedRssResponse } from './_rss.js';
-import { getCachedSitemapResponse } from './_sitemap.js';
+import { getCachedSitemapSectionResponse } from './_sitemap.js';
+import type { SitemapSection } from './_sitemap.js';
 import type {
   DynamicActuSeo,
   DynamicStorySeo,
@@ -85,19 +86,35 @@ function renderStoryListHtml(stories: DynamicStorySeo[], heading: string): strin
   return `<section style="margin-top:28px"><h2 style="font-size:21px;font-weight:800;margin:0 0 14px">${escapeHtml(heading)}</h2>${items}</section>`;
 }
 
+const LANG_LABELS: Record<LangCode, string> = {
+  FR: 'Français',
+  EN: 'English',
+  ES: 'Español',
+  PT: 'Português',
+  AR: 'العربية',
+  ZH: '中文',
+};
+
 function renderShellHtml(opts: {
   heading: string;
   intro: string;
   paragraphs?: string[];
   extraHtml?: string;
+  lang?: LangCode;
 }): string {
+  const activeLang: LangCode = opts.lang || 'FR';
+  const activeLangSlug = activeLang.toLowerCase();
   const paras = (opts.paragraphs || [])
     .map((p) => `<p style="font-size:15px;max-width:740px;margin:0 0 14px;opacity:0.86">${escapeHtml(p)}</p>`)
     .join('');
   const catLinks = ALL_STORY_CATS.map(
     (c) =>
-      `<a href="/fr/${CATEGORY_SLUGS_BY_LANG.FR[c]}" style="color:#FF5E96;text-decoration:none">${escapeHtml(CATEGORY_LABELS.FR[c])}</a>`
+      `<a href="/${activeLangSlug}/${CATEGORY_SLUGS_BY_LANG[activeLang][c]}" style="color:#FF5E96;text-decoration:none">${escapeHtml(CATEGORY_LABELS[activeLang][c])}</a>`
   ).join(' · ');
+  const langLinks = LANG_SLUGS.map((slug) => {
+    const lc = slug.toUpperCase() as LangCode;
+    return `<a href="/${slug}" style="color:#FF5E96;text-decoration:none">${escapeHtml(LANG_LABELS[lc])}</a>`;
+  }).join(' · ');
 
   return `<div style="max-width:980px;margin:0 auto;padding:32px 20px 64px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65">
     <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,0.08)">
@@ -117,7 +134,9 @@ function renderShellHtml(opts: {
       ${opts.extraHtml || ''}
       <section style="margin-top:28px">
         <h2 style="font-size:20px;font-weight:800;margin:0 0 10px">Rubriques</h2>
-        <p style="font-size:14.5px;margin:0">${catLinks}</p>
+        <p style="font-size:14.5px;margin:0 0 14px">${catLinks}</p>
+        <h2 style="font-size:18px;font-weight:800;margin:0 0 8px">Langues</h2>
+        <p style="font-size:14px;margin:0">${langLinks}</p>
       </section>
     </main>
     <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.08);font-size:13.5px;opacity:0.82">
@@ -126,6 +145,9 @@ function renderShellHtml(opts: {
         <a href="/conditions" style="color:inherit">Conditions d'utilisation</a>
         <a href="/regles" style="color:inherit">Règles de la communauté</a>
         <a href="/a-propos" style="color:inherit">À propos</a>
+        <a href="/actus" style="color:inherit">Actus</a>
+        <a href="/rss.xml" style="color:inherit">RSS</a>
+        <a href="/sitemap.xml" style="color:inherit">Sitemap</a>
         <a href="/contact" style="color:inherit">Contact</a>
       </nav>
     </footer>
@@ -197,7 +219,10 @@ function applyHeadMeta(
       /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
       `<meta property="og:url" content="${escapeHtml(opts.canonical)}" />`
     )
-    .replace('</head>', `${opts.extraHead}</head>`);
+    .replace(
+      '</head>',
+      `${/<link\s+rel="sitemap"/i.test(html) ? '' : `<link rel="sitemap" type="application/xml" title="Sitemap" href="${CANONICAL_SITE_URL}/sitemap.xml" />`}${opts.extraHead}</head>`
+    );
 
   if (opts.bodyHtml) {
     out = out.replace(
@@ -234,11 +259,22 @@ async function loadIndexHtml(baseUrl: string): Promise<string> {
 function sendHtml(res: VercelRes, status: number, cacheControl: string, html: string): void {
   res.statusCode = status;
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('X-Robots-Tag', status >= 400 ? 'noindex, nofollow' : 'index, follow');
   res.setHeader('Cache-Control', cacheControl);
   res.end(html);
 }
 
-const ROBOTS_BODY = `User-agent: *\nAllow: /\n\nSitemap: ${CANONICAL_SITE_URL}/sitemap.xml\n`;
+const ROBOTS_BODY = [
+  'User-agent: *',
+  'Allow: /',
+  '',
+  `Sitemap: ${CANONICAL_SITE_URL}/sitemap.xml`,
+  `Sitemap: ${CANONICAL_SITE_URL}/sitemap-pages.xml`,
+  `Sitemap: ${CANONICAL_SITE_URL}/sitemap-categories.xml`,
+  `Sitemap: ${CANONICAL_SITE_URL}/sitemap-actus.xml`,
+  `Sitemap: ${CANONICAL_SITE_URL}/sitemap-stories.xml`,
+  '',
+].join('\n');
 
 function loadNotFoundTemplate(): string {
   const candidates = [
@@ -267,8 +303,24 @@ export default async function handler(
   const action = (rawAction || '').trim().toLowerCase();
   const method = (req.method || 'GET').toUpperCase();
 
-  // Consolidated SEO resource endpoints (sitemap.xml, rss.xml, robots.txt, ads.txt, 404)
-  if (action === 'sitemap' || reqPathOnly === '/sitemap.xml') {
+  const sitemapActionMap: Record<string, SitemapSection> = {
+    sitemap: 'index',
+    'sitemap-pages': 'pages',
+    'sitemap-categories': 'categories',
+    'sitemap-actus': 'actus',
+    'sitemap-stories': 'stories',
+  };
+  const sitemapPathMap: Record<string, SitemapSection> = {
+    '/sitemap.xml': 'index',
+    '/sitemap-pages.xml': 'pages',
+    '/sitemap-categories.xml': 'categories',
+    '/sitemap-actus.xml': 'actus',
+    '/sitemap-stories.xml': 'stories',
+  };
+  const targetSitemapSection = sitemapActionMap[action] || sitemapPathMap[reqPathOnly];
+
+  // Consolidated SEO resource endpoints (sitemap index + 4 section sitemaps, rss.xml, robots.txt, ads.txt, 404)
+  if (targetSitemapSection) {
     if (method !== 'GET' && method !== 'HEAD') {
       res.statusCode = 405;
       res.setHeader('Content-Type', 'text/plain; charset=utf-8');
@@ -278,7 +330,7 @@ export default async function handler(
     }
     const rawInm = req.headers['if-none-match'];
     const rawIms = req.headers['if-modified-since'];
-    const result = await getCachedSitemapResponse({
+    const result = await getCachedSitemapSectionResponse(targetSitemapSection, {
       method,
       ifNoneMatch: Array.isArray(rawInm) ? rawInm[0] : rawInm,
       ifModifiedSince: Array.isArray(rawIms) ? rawIms[0] : rawIms,
@@ -441,6 +493,7 @@ export default async function handler(
           intro: `Par ${article.author}${article.publishedAtIso ? ` · ${article.publishedAtIso.slice(0, 10)}` : ''}`,
           paragraphs,
           extraHtml: `${coverHtml}${sourceHtml}`,
+          lang: (article.lang.toUpperCase() as LangCode) || 'FR',
         }),
       })
     );
@@ -576,6 +629,7 @@ export default async function handler(
           intro: `Confession anonyme · ${found.detectedCategory} · ${found.lang.toUpperCase()}`,
           paragraphs: storyParagraphs,
           extraHtml: `<p style="font-size:13.5px;opacity:0.75">Publiée par ${escapeHtml(found.isAnonymous ? 'Anonyme' : found.author)}${found.createdAtIso ? ` le ${escapeHtml(found.createdAtIso.slice(0, 10))}` : ''}.</p>`,
+          lang: (found.lang.toUpperCase() as LangCode) || 'FR',
         }),
       })
     );
@@ -647,6 +701,7 @@ export default async function handler(
             bodyHtml: renderShellHtml({
               heading: copy.heading,
               intro: copy.intro,
+              lang,
               extraHtml: renderStoryListHtml(
                 catStories.length > 0 ? catStories : allStories.slice(0, 6),
                 catStories.length > 0
@@ -680,6 +735,7 @@ export default async function handler(
           bodyHtml: renderShellHtml({
             heading: copy.heading,
             intro: copy.intro,
+            lang,
             extraHtml: renderStoryListHtml(
               langStories.length > 0 ? langStories : allStories.slice(0, 8),
               'Dernières confessions anonymes'
