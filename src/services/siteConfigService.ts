@@ -57,8 +57,8 @@ export const DEFAULT_SITE_CONFIG: SiteConfig = {
   adFeedFrequency: 5,
   adsEnabled: true,
   adsensePubId: 'ca-pub-4287025061262732',
-  adsenseSlotFeed: '',
-  adsenseSlotSidebar: '',
+  adsenseSlotFeed: '6696907187',
+  adsenseSlotSidebar: '2072788978',
   adsTxt: 'google.com, pub-4287025061262732, DIRECT, f08c47fec0942fa0',
   ga4MeasurementId: '',
   publishCooldownSec: 30,
@@ -127,11 +127,18 @@ export function normalizeSiteConfig(raw?: Partial<SiteConfig> | null): SiteConfi
     maxTextLength: clampInt(raw.maxTextLength, 5000, 200, 10000),
     adFeedFrequency: clampInt(raw.adFeedFrequency, 5, 1, 50),
     adsEnabled: Boolean(raw.adsEnabled),
-    adsensePubId: typeof raw.adsensePubId === 'string' ? raw.adsensePubId.trim().slice(0, 64) : '',
+    adsensePubId:
+      typeof raw.adsensePubId === 'string' && raw.adsensePubId.trim()
+        ? raw.adsensePubId.trim().slice(0, 64)
+        : DEFAULT_SITE_CONFIG.adsensePubId,
     adsenseSlotFeed:
-      typeof raw.adsenseSlotFeed === 'string' ? raw.adsenseSlotFeed.trim().slice(0, 64) : '',
+      typeof raw.adsenseSlotFeed === 'string' && raw.adsenseSlotFeed.trim()
+        ? raw.adsenseSlotFeed.trim().slice(0, 64)
+        : DEFAULT_SITE_CONFIG.adsenseSlotFeed,
     adsenseSlotSidebar:
-      typeof raw.adsenseSlotSidebar === 'string' ? raw.adsenseSlotSidebar.trim().slice(0, 64) : '',
+      typeof raw.adsenseSlotSidebar === 'string' && raw.adsenseSlotSidebar.trim()
+        ? raw.adsenseSlotSidebar.trim().slice(0, 64)
+        : DEFAULT_SITE_CONFIG.adsenseSlotSidebar,
     adsTxt: typeof raw.adsTxt === 'string' ? raw.adsTxt.slice(0, 4000) : '',
     ga4MeasurementId:
       typeof raw.ga4MeasurementId === 'string' ? raw.ga4MeasurementId.trim().slice(0, 40) : '',

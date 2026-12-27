@@ -51,13 +51,29 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
   }, [canInjectScript, cleanPubId]);
 
   useEffect(() => {
-    if (!hasRealUnit || !insRef.current) return;
-    if (insRef.current.dataset.adsbygoogleStatus) return;
-    try {
-      (window.adsbygoogle = window.adsbygoogle || []).push({});
-    } catch {
-      // AdSense may skip duplicate pushes in strict mode or before script loads
-    }
+    if (!hasRealUnit) return;
+    let rafId = 0;
+    let attempts = 0;
+
+    const pushAd = () => {
+      const el = insRef.current;
+      if (!el || el.dataset.adsbygoogleStatus) return;
+      if (el.getBoundingClientRect().width <= 0) {
+        if (attempts < 10) {
+          attempts += 1;
+          rafId = window.requestAnimationFrame(pushAd);
+        }
+        return;
+      }
+      try {
+        (window.adsbygoogle = window.adsbygoogle || []).push({});
+      } catch {
+        // AdSense may skip duplicate pushes in strict mode or before script loads
+      }
+    };
+
+    rafId = window.requestAnimationFrame(pushAd);
+    return () => window.cancelAnimationFrame(rafId);
   }, [hasRealUnit, cleanPubId, cleanSlot]);
 
   // Do not display empty placeholder boxes when disabled, before consent, or when only Auto Ads are used (no manual slot)
@@ -78,7 +94,7 @@ export const AdPlaceholder: React.FC<AdPlaceholderProps> = ({
       <ins
         ref={insRef}
         className="adsbygoogle"
-        style={{ display: 'block', minHeight: variant === 'sidebar' ? '220px' : '72px' }}
+        style={{ display: 'block', width: '100%' }}
         data-ad-client={cleanPubId}
         data-ad-slot={cleanSlot}
         data-ad-format="auto"
