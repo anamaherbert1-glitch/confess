@@ -13,6 +13,7 @@ import {
 import { ActuArticle } from '../types';
 import { buildActuPath, buildStoryPath } from '../utils/seo';
 import { AdPlaceholder, PageAdConfig } from './AdPlaceholder';
+import { ConfessLoader } from './ConfessLoader';
 
 function formatArticleDate(ms: number): string {
   if (!ms || !Number.isFinite(ms)) return '';
@@ -75,21 +76,7 @@ export const ActusListPage: React.FC<{
       </div>
 
       {loading && articles.length === 0 ? (
-        <div className="grid gap-6 md:grid-cols-2">
-          {[0, 1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="overflow-hidden rounded-[22px] border border-[#F2E3EB] bg-white dark:border-white/10 dark:bg-[#16121B]"
-            >
-              <div className="aspect-[16/9] animate-pulse bg-[#FCEEF4] dark:bg-white/5" />
-              <div className="space-y-2.5 p-5">
-                <div className="h-4 w-24 animate-pulse rounded bg-[#FCEEF4] dark:bg-white/5" />
-                <div className="h-6 w-4/5 animate-pulse rounded bg-[#FCEEF4] dark:bg-white/5" />
-                <div className="h-4 w-full animate-pulse rounded bg-[#FCEEF4] dark:bg-white/5" />
-              </div>
-            </div>
-          ))}
-        </div>
+        <ConfessLoader variant="page" label="Chargement des articles…" />
       ) : !featured ? (
         <div className="rounded-[24px] border border-[#F2E3EB] bg-white px-6 py-16 text-center shadow-pink-soft dark:border-white/10 dark:bg-[#16121B]">
           <Newspaper className="mx-auto mb-3 h-9 w-9 text-[#FF2E7A]" />
@@ -274,13 +261,7 @@ export const ActuDetailPage: React.FC<{
   };
 
   if (loading && !article) {
-    return (
-      <div className="mx-auto w-full max-w-[780px] px-4 py-10">
-        <div className="mb-4 h-4 w-28 animate-pulse rounded bg-[#FCEEF4] dark:bg-white/5" />
-        <div className="mb-4 h-10 w-4/5 animate-pulse rounded bg-[#FCEEF4] dark:bg-white/5" />
-        <div className="aspect-[16/9] animate-pulse rounded-[22px] bg-[#FCEEF4] dark:bg-white/5" />
-      </div>
-    );
+    return <ConfessLoader variant="page" label="Chargement de l’article…" />;
   }
 
   if (!article) {

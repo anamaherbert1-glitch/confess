@@ -155,6 +155,58 @@
   animation: waPopupSlideIn 0.42s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+@keyframes confessLoaderGlow {
+  0%, 100% { transform: scale(0.92); opacity: 0.6; }
+  50% { transform: scale(1.18); opacity: 1; }
+}
+
+@keyframes confessLoaderBreath {
+  0%, 100% { transform: translateY(0) scale(1); }
+  50% { transform: translateY(-4px) scale(1.04); }
+}
+
+@keyframes confessLoaderEye {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(0.75); opacity: 0.8; }
+}
+
+@keyframes confessLoaderDot {
+  0%, 100% { transform: translateY(0); }
+  45% { transform: translateY(-4px); }
+}
+
+@keyframes confessLoaderSlide {
+  0% { transform: translateX(-105%); }
+  100% { transform: translateX(205%); }
+}
+
+.confess-loader-glow {
+  width: 108px;
+  height: 108px;
+  background: radial-gradient(circle, rgba(255, 46, 122, 0.34) 0%, rgba(255, 46, 122, 0) 70%);
+  animation: confessLoaderGlow 1.8s ease-in-out infinite;
+}
+
+.confess-loader-ring {
+  animation: confessLoaderBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+
+.confess-loader-eye {
+  animation: confessLoaderEye 1.8s ease-in-out infinite;
+}
+
+.confess-loader-eye-delay {
+  animation-delay: 0.16s;
+}
+
+.confess-loader-dot {
+  animation: confessLoaderDot 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+}
+
+.confess-loader-bar {
+  animation: confessLoaderSlide 1.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pop,
   .animate-wave-bar,
@@ -163,8 +215,16 @@
   .animate-ticker-in,
   .animate-wa-popup-in,
   .animate-pulse,
-  .animate-ping {
+  .animate-ping,
+  .confess-loader-glow,
+  .confess-loader-ring,
+  .confess-loader-eye,
+  .confess-loader-dot,
+  .confess-loader-bar {
     animation: none !important;
+  }
+  .confess-loader-bar {
+    transform: translateX(46%);
   }
 }
 

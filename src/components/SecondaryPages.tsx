@@ -28,6 +28,7 @@ import {
 import { formatCompact, formatNumberFR } from '../utils/audio';
 import { computeTrendingScore } from '../utils/userTaste';
 import { AdPlaceholder, PageAdConfig } from './AdPlaceholder';
+import { ConfessLoader } from './ConfessLoader';
 import { StoryCard } from './StoryCard';
 
 interface CommonStoryHandlers {
@@ -431,6 +432,7 @@ export const ProfilePage: React.FC<{
 
 export const StoryDetailPage: React.FC<{
   story: Story | undefined;
+  loading?: boolean;
   related: Story[];
   currentUid?: string | null;
   isAdmin?: boolean;
@@ -441,6 +443,7 @@ export const StoryDetailPage: React.FC<{
   adConfig?: PageAdConfig;
 }> = ({
   story,
+  loading = false,
   related,
   currentUid,
   isAdmin = false,
@@ -512,6 +515,10 @@ export const StoryDetailPage: React.FC<{
     handlers.onAddComment(story.id, clean);
     setCommentInput('');
   };
+
+  if (!story && loading) {
+    return <ConfessLoader variant="page" label="Chargement de l’histoire…" />;
+  }
 
   if (!story) {
     return (

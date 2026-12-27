@@ -11,6 +11,7 @@ import {
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
 import { MapPin, Search, Sparkles } from 'lucide-react';
 import { AdPlaceholder, PageAdConfig } from './components/AdPlaceholder';
+import { ConfessLoader } from './components/ConfessLoader';
 import { ErrorPage } from './components/ErrorPage';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
@@ -1054,6 +1055,28 @@ export default function App() {
         window.clearTimeout(tasteSyncTimerRef.current);
       }
     };
+  }, []);
+
+  // Preload secondary route chunks during browser idle time so page transitions feel instant
+  useEffect(() => {
+    const win = window as Window & {
+      requestIdleCallback?: (cb: () => void, opts?: { timeout: number }) => number;
+      cancelIdleCallback?: (id: number) => void;
+    };
+    const preload = () => {
+      void import('./components/SecondaryPages');
+      void import('./components/ActusPages');
+    };
+    if (typeof win.requestIdleCallback === 'function') {
+      const id = win.requestIdleCallback(preload, { timeout: 2500 });
+      return () => {
+        if (typeof win.cancelIdleCallback === 'function') {
+          win.cancelIdleCallback(id);
+        }
+      };
+    }
+    const timer = window.setTimeout(preload, 1200);
+    return () => window.clearTimeout(timer);
   }, []);
 
   // Browser back/forward routing (keeps auto-detected language when URL has no explicit /:lang)
@@ -2309,7 +2332,7 @@ export default function App() {
           </>
         )}
 
-        <Suspense fallback={null}>
+        <Suspense fallback={<ConfessLoader variant="page" label="Chargement…" />}>
           {route.page === 'tendances' && !isOnboardingActive && (
             <TrendingPage stories={langStories} handlers={commonHandlers} adConfig={pageAdConfig} />
           )}
@@ -2386,6 +2409,7 @@ export default function App() {
             return (
               <StoryDetailPage
                 story={currentDetailStory}
+                loading={!currentDetailStory && missingStoryId !== route.id}
                 related={filterStoriesByLanguage(visibleStories, detailLang).filter(
                   (s) => s.id !== route.id
                 )}

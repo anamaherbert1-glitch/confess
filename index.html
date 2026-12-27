@@ -79,10 +79,157 @@
         var savedTheme = window.localStorage.getItem('confess_dark_v1');
         var useDark = !isAdmin && savedTheme !== '0';
         document.documentElement.classList.toggle('dark', useDark);
+        if (!isAdmin) {
+          document.documentElement.classList.add('confess-js-boot');
+          window.setTimeout(function () {
+            document.documentElement.classList.remove('confess-js-boot');
+            var s = document.getElementById('confess-splash');
+            if (s && s.parentNode) s.parentNode.removeChild(s);
+          }, 5000);
+        }
       } catch (e) {
         document.documentElement.classList.add('dark');
       }
     </script>
+    <style>
+      #confess-splash {
+        display: none;
+      }
+      html.confess-js-boot body {
+        overflow: hidden;
+      }
+      html.confess-js-boot #root {
+        visibility: hidden;
+        height: 0;
+        overflow: hidden;
+      }
+      html.confess-js-boot #confess-splash {
+        display: flex;
+      }
+      #confess-splash {
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: #FFF9FB;
+        color: #0A0A0A;
+        font-family: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        transition: opacity 0.24s cubic-bezier(0.16, 1, 0.3, 1), transform 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      html.dark #confess-splash {
+        background: #0B090D;
+        color: #FFFFFF;
+      }
+      #confess-splash.is-hiding {
+        opacity: 0;
+        transform: scale(1.015);
+        pointer-events: none;
+      }
+      #confess-splash .cs-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #confess-splash .cs-glow {
+        position: absolute;
+        width: 112px;
+        height: 112px;
+        border-radius: 9999px;
+        background: radial-gradient(circle, rgba(255, 46, 122, 0.34) 0%, rgba(255, 46, 122, 0) 70%);
+        animation: csGlow 1.8s ease-in-out infinite;
+      }
+      #confess-splash .cs-mark {
+        position: relative;
+        width: 58px;
+        height: 58px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        border-radius: 19px 19px 19px 6px;
+        background: linear-gradient(135deg, #FF2E7A 0%, #FF6B9D 100%);
+        box-shadow: 0 14px 34px -10px rgba(255, 46, 122, 0.65);
+        animation: csBreath 1.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+      }
+      #confess-splash .cs-eye {
+        width: 7px;
+        height: 7px;
+        border-radius: 9999px;
+        background: #FFFFFF;
+        animation: csBlink 1.8s ease-in-out infinite;
+      }
+      #confess-splash .cs-eye:last-child {
+        animation-delay: 0.16s;
+      }
+      #confess-splash .cs-word {
+        margin-top: 16px;
+        font-size: 30px;
+        font-weight: 800;
+        line-height: 1;
+        letter-spacing: -0.04em;
+      }
+      #confess-splash .cs-dot {
+        display: inline-block;
+        color: #FF2E7A;
+        animation: csDot 1.2s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+      }
+      #confess-splash .cs-track {
+        margin-top: 18px;
+        width: 132px;
+        height: 3px;
+        border-radius: 9999px;
+        overflow: hidden;
+        background: rgba(255, 46, 122, 0.16);
+      }
+      #confess-splash .cs-bar {
+        width: 52%;
+        height: 100%;
+        border-radius: 9999px;
+        background: linear-gradient(90deg, #FF2E7A 0%, #FF6B9D 100%);
+        animation: csSlide 1.15s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+      }
+      @keyframes csGlow {
+        0%, 100% { transform: scale(0.92); opacity: 0.65; }
+        50% { transform: scale(1.16); opacity: 1; }
+      }
+      @keyframes csBreath {
+        0%, 100% { transform: translateY(0) scale(1); }
+        50% { transform: translateY(-4px) scale(1.04); }
+      }
+      @keyframes csBlink {
+        0%, 100% { transform: scale(1); opacity: 1; }
+        50% { transform: scale(0.75); opacity: 0.8; }
+      }
+      @keyframes csDot {
+        0%, 100% { transform: translateY(0); }
+        45% { transform: translateY(-4px); }
+      }
+      @keyframes csSlide {
+        0% { transform: translateX(-105%); }
+        100% { transform: translateX(205%); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #confess-splash .cs-glow,
+        #confess-splash .cs-mark,
+        #confess-splash .cs-eye,
+        #confess-splash .cs-dot,
+        #confess-splash .cs-bar {
+          animation: none;
+        }
+        #confess-splash .cs-bar {
+          transform: translateX(46%);
+        }
+      }
+    </style>
+    <noscript>
+      <style>
+        #confess-splash { display: none !important; }
+        html.confess-js-boot #root { visibility: visible !important; height: auto !important; overflow: visible !important; }
+      </style>
+    </noscript>
     <meta name="google-adsense-account" content="ca-pub-9797090889551041" />
     <script
       id="confess-adsense-script"
@@ -117,6 +264,10 @@
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin />
+    <link rel="preconnect" href="https://firebase.googleapis.com" crossorigin />
+    <link rel="dns-prefetch" href="https://firestore.googleapis.com" />
+    <link rel="dns-prefetch" href="https://pagead2.googlesyndication.com" />
     <link
       rel="preload"
       as="style"
@@ -136,6 +287,17 @@
     </noscript>
   </head>
   <body class="bg-[#FFF9FB] text-[#0A0A0A] antialiased selection:bg-[#FF2E7A]/25 selection:text-white dark:bg-[#0B090D] dark:text-white">
+    <div id="confess-splash" role="status" aria-live="polite" aria-label="Chargement de confess.">
+      <div class="cs-wrap">
+        <div class="cs-glow" aria-hidden="true"></div>
+        <div class="cs-mark" aria-hidden="true">
+          <span class="cs-eye"></span>
+          <span class="cs-eye"></span>
+        </div>
+      </div>
+      <div class="cs-word">confess<span class="cs-dot">.</span></div>
+      <div class="cs-track" aria-hidden="true"><div class="cs-bar"></div></div>
+    </div>
     <div id="root">
       <div style="max-width:980px;margin:0 auto;padding:32px 20px 64px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65">
         <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,0.08)">
