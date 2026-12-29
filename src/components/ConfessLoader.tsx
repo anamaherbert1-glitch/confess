@@ -7,14 +7,14 @@ interface ConfessLoaderProps {
 }
 
 function getConnectionBarDuration(): string {
-  if (typeof navigator === 'undefined') return '2.1s';
+  if (typeof navigator === 'undefined') return '1.1s';
   const nav = navigator as Navigator & {
     connection?: { effectiveType?: string; saveData?: boolean };
   };
   const eff = (nav.connection?.effectiveType || '').toLowerCase();
-  if (eff === 'slow-2g' || eff === '2g' || nav.connection?.saveData) return '3.1s';
-  if (eff === '3g') return '2.6s';
-  return '2.1s';
+  if (eff === 'slow-2g' || eff === '2g' || nav.connection?.saveData) return '1.8s';
+  if (eff === '3g') return '1.4s';
+  return '1.1s';
 }
 
 export const ConfessLoader: React.FC<ConfessLoaderProps> = ({

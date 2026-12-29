@@ -3,9 +3,11 @@ import type { Story } from '../types';
 import {
   buildPersonalizedHomeFeed,
   computeTrendingScore,
+  dedupeStories,
   DEFAULT_USER_TASTE,
   getStoryTasteMeta,
   mergeLiveStories,
+  pickStrongestFirstStory,
   scoreStoryForUser,
   stabilizeFeedOrder,
   UserTaste,
@@ -63,10 +65,10 @@ describe('userTaste & feed recommendations', () => {
 
     // Feed shows user's language FIRST, backfilling with other languages only when insufficient
     const pool = [
-      makeStory({ id: 'en-a', lang: 'EN', views: 5000, category: 'amour', createdAtMs: now - 600_000 }),
-      makeStory({ id: 'en-b', lang: 'EN', views: 4000, category: 'drole', createdAtMs: now - 600_000 }),
-      makeStory({ id: 'fr-a', lang: 'FR', views: 20, category: 'triste', createdAtMs: now - 3600_000 }),
-      makeStory({ id: 'fr-b', lang: 'FR', views: 10, category: 'famille', createdAtMs: now - 3600_000 }),
+      makeStory({ id: 'en-a', title: 'English story A', lang: 'EN', views: 5000, category: 'amour', createdAtMs: now - 600_000 }),
+      makeStory({ id: 'en-b', title: 'English story B', lang: 'EN', views: 4000, category: 'drole', createdAtMs: now - 600_000 }),
+      makeStory({ id: 'fr-a', title: 'Histoire française A', lang: 'FR', views: 20, category: 'triste', createdAtMs: now - 3600_000 }),
+      makeStory({ id: 'fr-b', title: 'Histoire française B', lang: 'FR', views: 10, category: 'famille', createdAtMs: now - 3600_000 }),
     ];
     const feed = buildPersonalizedHomeFeed(pool, taste, { maxItems: 4 });
     expect(feed.slice(0, 2).map((item) => item.story.lang)).toEqual(['FR', 'FR']);
@@ -138,5 +140,56 @@ describe('userTaste & feed recommendations', () => {
     expect(items[0].story.views).toBe(101);
     expect(items[1].story.views).toBe(999);
     expect(orderIds).toEqual(['a', 'c', 'd']);
+  });
+
+  it('15. deduplicates stories by ID/content and skips weak/empty posts for the opening slot', () => {
+    const now = Date.now();
+    const weak = makeStory({
+      id: 'weak',
+      title: 'Hi',
+      text: 'Trop court',
+      reactions: { love: 500, laugh: 0, sad: 0, hug: 0 },
+      commentsCount: 50,
+    });
+    const dupLow = makeStory({
+      id: 'dup-1',
+      title: 'Mon plus gros secret',
+      text: 'Je cache cette vérité depuis cinq ans à toute ma famille et je ne sais plus quoi faire.',
+      reactions: { love: 4, laugh: 0, sad: 0, hug: 0 },
+      commentsCount: 1,
+    });
+    const dupHigh = makeStory({
+      id: 'dup-2',
+      title: 'Mon plus gros secret',
+      text: 'Je cache cette vérité depuis cinq ans à toute ma famille et je ne sais plus quoi faire.',
+      reactions: { love: 80, laugh: 10, sad: 5, hug: 12 },
+      commentsCount: 24,
+      meTooCount: 30,
+    });
+    const freshLow = makeStory({
+      id: 'fresh-low',
+      title: 'Une histoire récente sans réactions',
+      text: 'Je viens tout juste de publier cette histoire mais personne ne l a encore lue ou aimée.',
+      createdAtMs: now - 60_000,
+      reactions: { love: 0, laugh: 0, sad: 0, hug: 0 },
+      commentsCount: 0,
+      meTooCount: 0,
+      views: 3,
+    });
+
+    const deduped = dedupeStories([weak, dupLow, dupHigh, freshLow]);
+    expect(deduped.map((s) => s.id)).toEqual(['weak', 'dup-2', 'fresh-low']);
+
+    const hook = pickStrongestFirstStory([weak, dupLow, dupHigh, freshLow]);
+    expect(hook?.id).toBe('dup-2');
+
+    const taste: UserTaste = { ...DEFAULT_USER_TASTE, langue: 'fr', onboardingCompleted: false };
+    const feed = buildPersonalizedHomeFeed([weak, dupLow, dupHigh, freshLow], taste, {
+      strictLanguage: true,
+      excludeIds: ['fresh-low'],
+    });
+    expect(feed[0]?.story.id).toBe('dup-2');
+    expect(feed.some((item) => item.story.id === 'dup-1')).toBe(false);
+    expect(feed.some((item) => item.story.id === 'fresh-low')).toBe(false);
   });
 });

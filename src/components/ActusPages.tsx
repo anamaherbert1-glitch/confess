@@ -106,6 +106,8 @@ export const ActusListPage: React.FC<{
               <img
                 src={resolveCover(featured.coverImageUrl)}
                 alt={featured.title}
+                loading="lazy"
+                decoding="async"
                 className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
               />
             </div>
@@ -185,6 +187,7 @@ export const ActusListPage: React.FC<{
                       src={resolveCover(article.coverImageUrl)}
                       alt={article.title}
                       loading="lazy"
+                      decoding="async"
                       className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.04]"
                     />
                   </div>
@@ -366,6 +369,8 @@ export const ActuDetailPage: React.FC<{
         <img
           src={resolveCover(article.coverImageUrl)}
           alt={article.title}
+          loading="lazy"
+          decoding="async"
           className="aspect-[16/9] w-full object-cover"
         />
       </figure>
@@ -435,6 +440,7 @@ export const ActuDetailPage: React.FC<{
                   src={resolveCover(item.coverImageUrl)}
                   alt={item.title}
                   loading="lazy"
+                  decoding="async"
                   className="h-16 w-24 shrink-0 rounded-[12px] object-cover"
                 />
                 <div className="min-w-0">

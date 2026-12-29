@@ -301,10 +301,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
           </span>
         </div>
 
-        <div className="flex items-center gap-3">
-          <span className="text-[12.5px] font-extrabold tabular-nums text-[#8A7B83]">
-            {step + 1} / 5
-          </span>
+        <div className="flex items-center gap-2.5">
           {step > 0 && (
             <button
               type="button"
@@ -315,6 +312,16 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
               <ArrowLeft className="h-4 w-4" />
             </button>
           )}
+          <span className="text-[12.5px] font-extrabold tabular-nums text-[#8A7B83]">
+            {step + 1} / 5
+          </span>
+          <button
+            type="button"
+            onClick={onSkipReturn}
+            className="rounded-full border border-[#F0DFE8] bg-white px-4 py-1.5 text-[13px] font-bold text-[#0A0A0A] transition-colors hover:border-[#FF2E7A] hover:bg-[#FFF0F6] hover:text-[#D8155E]"
+          >
+            Passer
+          </button>
         </div>
       </header>
 

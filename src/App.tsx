@@ -24,6 +24,7 @@ import {
   FirstConfessionInFeedCard,
   FirstConfessionPopup,
 } from './components/FirstConfessionPrompt';
+import { WhatWouldYouDoFeed } from './components/WhatWouldYouDoFeed';
 import { INITIAL_STORIES } from './data/stories';
 import { ADMIN_EMAIL, auth, googleProvider } from './firebase';
 import {
@@ -128,12 +129,14 @@ import {
   buildInitialTasteFromOnboarding,
   buildPersonalizedHomeFeed,
   computeTrendingScore,
+  dedupeStories,
   filterStoriesByLanguage,
   loadUserTasteLocal,
   mapLangCodeToTaste,
   mapStoryCategoryToTaste,
   mergeLiveStories,
   mergeUserTaste,
+  pickStrongestFirstStory,
   recordTasteAction,
   sanitizeTasteForFirestore,
   saveUserTasteLocal,
@@ -162,6 +165,14 @@ import {
   markFirstConfessionDismissed,
   markFirstConfessionPublished,
 } from './utils/firstConfession';
+import {
+  buildHookFeedStories,
+  markWwydDismissed,
+  readLocalPollVotes,
+  readWwydDismissed,
+  WWYD_MIN_READS_FOR_POPUP,
+  WWYD_MIN_VOTES_FOR_POPUP,
+} from './utils/whatWouldYouDo';
 
 // Lazy-loaded heavy modules & modals not needed on first paint
 const AdminPage = lazy(() =>
@@ -424,12 +435,29 @@ export default function App() {
   const firstPostDismissedThisSessionRef = useRef(false);
   const engagedStoriesCountRef = useRef(0);
 
-  // Cookie consent state (Consent Mode v2 — gates GA4 & AdSense)
+  // Cookie consent state (Consent Mode v2 — gates GA4 & AdSense; never pops up in first 25s)
   const [cookieConsent, setCookieConsent] = useState<ConsentStatus>(() => getCookieConsent());
   const [cookieBannerOpen, setCookieBannerOpen] = useState<boolean>(
     () => getCookieConsent() === null
   );
-  // WhatsApp channel popup (never on arrival; 25s, story read to bottom, or "Moi aussi")
+  const [cookieManuallyOpened, setCookieManuallyOpened] = useState(false);
+  // Zero-popup grace period: nothing interrupts a new visitor during the first 25+ seconds
+  const [popupGraceElapsed, setPopupGraceElapsed] = useState(false);
+  // Onboarding only surfaces after the visitor has read their first story (never blocks entry)
+  const [hasReadFirstStory, setHasReadFirstStory] = useState<boolean>(
+    () => loadStoredProfile().readStoryIds.length > 0
+  );
+  const [onboardingDeferredShown, setOnboardingDeferredShown] = useState(false);
+  // "Tu aurais fait quoi ?" full-screen welcome experience for new visitors
+  const [wwydDismissed, setWwydDismissed] = useState<boolean>(() => readWwydDismissed());
+  const wwydReadIdsRef = useRef<Set<string>>(new Set());
+  const wwydVoteIdsRef = useRef<Set<string>>(new Set(Object.keys(readLocalPollVotes())));
+  const wwydOrderRef = useRef<{ lang: LanguageCode; ids: string[] }>({ lang: 'FR', ids: [] });
+  const [wwydReadCount, setWwydReadCount] = useState<number>(0);
+  const [wwydVotesCount, setWwydVotesCount] = useState<number>(
+    () => Object.keys(readLocalPollVotes()).length
+  );
+  // WhatsApp channel popup (never on arrival; >= 3rd story read or 2nd vote)
   const [waPopupEligible, setWaPopupEligible] = useState(false);
   const [waPopupOpen, setWaPopupOpen] = useState(false);
   const waDismissedThisSessionRef = useRef(false);
@@ -616,12 +644,44 @@ export default function App() {
     }
   }, [activeLang]);
 
-  // Real-time presence/{uid} heartbeat: every 20s while visible, pauses if hidden >60s, sets online:false on leave
-  const isOnboardingActive =
+  // Enforce a strict 26s zero-popup grace period on arrival (no cookie banner, onboarding, WhatsApp, or prompts)
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setPopupGraceElapsed(true);
+    }, 26_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  // Entry is never blocked by onboarding: visitors immediately land on a strong full-screen story
+  const isOnboardingActive = false;
+
+  // Popup unlock rule: ZERO popups during the first 3 stories.
+  // WhatsApp unlocks only after the 3rd story read OR the 2nd vote (when in WWYD mode or not yet read).
+  const hasPassedWwydGate =
+    wwydReadCount >= WWYD_MIN_READS_FOR_POPUP || wwydVotesCount >= WWYD_MIN_VOTES_FOR_POPUP;
+  const popupGateOpen = wwydDismissed ? popupGraceElapsed : hasPassedWwydGate;
+
+  const isWwydViewCandidate =
+    route.page === 'home' &&
+    selectedCategory === 'tout' &&
+    searchQuery.trim() === '' &&
+    !wwydDismissed;
+
+  const isDeferredOnboardingVisible =
     route.page !== 'admin' &&
     route.page !== 'not-found' &&
     !isLegalPage(route.page) &&
-    !userTaste.onboardingCompleted;
+    !isWwydViewCandidate &&
+    popupGraceElapsed &&
+    hasReadFirstStory &&
+    !onboardingDeferredShown &&
+    (!userTaste.onboardingCompleted || returnPromptOpen);
+
+  const isCookieBannerVisible =
+    route.page !== 'admin' &&
+    cookieBannerOpen &&
+    (cookieManuallyOpened ||
+      (popupGateOpen && !isWwydViewCandidate && (isLegalPage(route.page) || !isDeferredOnboardingVisible)));
 
   const openConfessWithDraft = useCallback((draft?: string) => {
     setConfessInitialDraft(draft || '');
@@ -630,25 +690,28 @@ export default function App() {
   }, []);
 
   const firstPostPopupBlocked =
+    !popupGateOpen ||
+    isWwydViewCandidate ||
     route.page === 'admin' ||
     route.page === 'not-found' ||
-    isOnboardingActive ||
-    returnPromptOpen ||
+    isDeferredOnboardingVisible ||
     confessOpen ||
     Boolean(shareStory) ||
-    cookieBannerOpen ||
+    isCookieBannerVisible ||
     firstPostDone ||
     profile.myStoryIds.length > 0;
 
   const waPopupBlocked =
-    route.page === 'admin' ||
-    route.page === 'not-found' ||
-    isOnboardingActive ||
-    returnPromptOpen ||
-    confessOpen ||
-    Boolean(shareStory) ||
-    cookieBannerOpen ||
-    firstPostPopupOpen;
+    !hasPassedWwydGate && !wwydDismissed
+      ? true
+      : !popupGateOpen ||
+        route.page === 'admin' ||
+        route.page === 'not-found' ||
+        isDeferredOnboardingVisible ||
+        confessOpen ||
+        Boolean(shareStory) ||
+        isCookieBannerVisible ||
+        firstPostPopupOpen;
 
   const triggerFirstPostPopup = useCallback(() => {
     if (
@@ -709,16 +772,23 @@ export default function App() {
     setFirstPostPopupOpen(false);
   }, []);
 
-  // Trigger 1: 25 seconds spent on the site
+  // Trigger WhatsApp only after the 3rd story read or 2nd vote for new visitors,
+  // or after the 25s timer for returning visitors who already exited WWYD.
   useEffect(() => {
+    if (!wwydDismissed) {
+      if (hasPassedWwydGate && !waDismissedThisSessionRef.current && canShowWhatsAppPopup()) {
+        setWaPopupEligible(true);
+      }
+      return;
+    }
     if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) return;
     const timer = window.setTimeout(() => {
       setWaPopupEligible(true);
     }, WHATSAPP_POPUP_DELAY_MS);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [wwydDismissed, hasPassedWwydGate]);
 
-  // Show/hide cleanly respecting onboarding, composer, first-post prompt, and other overlays
+  // Show/hide cleanly respecting WWYD gate, onboarding, composer, first-post prompt, and other overlays
   useEffect(() => {
     if (!waPopupEligible) return;
     if (waDismissedThisSessionRef.current || !canShowWhatsAppPopup()) {
@@ -1266,13 +1336,17 @@ export default function App() {
     return () => window.clearInterval(id);
   }, []);
 
-  // Featured story helper (strictly in activeLang)
+  // Featured story helper (strictly in activeLang, always picking the strongest high-engagement story when not pinned)
   const featuredStory = useMemo(() => {
-    return siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId
-      ? langStories.find((s) => s.id === siteConfig.heroStoryId) ||
-          langStories[0] ||
-          INITIAL_STORIES[4]
-      : langStories[0] || INITIAL_STORIES[4];
+    if (siteConfig.heroMode === 'pinned' && siteConfig.heroStoryId) {
+      const pinned = langStories.find((s) => s.id === siteConfig.heroStoryId);
+      if (pinned) return pinned;
+    }
+    return (
+      pickStrongestFirstStory(langStories) ||
+      langStories[0] ||
+      INITIAL_STORIES[4]
+    );
   }, [siteConfig.heroMode, siteConfig.heroStoryId, langStories]);
 
   const trackView = useCallback((story: Story) => {
@@ -1715,6 +1789,11 @@ export default function App() {
   const handleStoryFullRead = useCallback(
     (story: Story) => {
       learnTaste('readFull', story);
+      setHasReadFirstStory(true);
+      if (!wwydReadIdsRef.current.has(story.id)) {
+        wwydReadIdsRef.current.add(story.id);
+        setWwydReadCount(wwydReadIdsRef.current.size);
+      }
       engagedStoriesCountRef.current += 1;
       if (engagedStoriesCountRef.current >= 2) {
         triggerFirstPostPopup();
@@ -1729,6 +1808,11 @@ export default function App() {
 
   const handleMarkRead = useCallback(
     (storyId: string) => {
+      setHasReadFirstStory(true);
+      if (!wwydReadIdsRef.current.has(storyId)) {
+        wwydReadIdsRef.current.add(storyId);
+        setWwydReadCount(wwydReadIdsRef.current.size);
+      }
       const target = stories.find((s) => s.id === storyId);
       if (target) {
         trackView(target);
@@ -1745,6 +1829,18 @@ export default function App() {
     },
     [stories, trackView, learnTaste, pushToast]
   );
+
+  const handleWwydVote = useCallback((storyId: string) => {
+    if (!wwydVoteIdsRef.current.has(storyId)) {
+      wwydVoteIdsRef.current.add(storyId);
+      setWwydVotesCount(wwydVoteIdsRef.current.size);
+    }
+  }, []);
+
+  const handleExitWwyd = useCallback(() => {
+    markWwydDismissed();
+    setWwydDismissed(true);
+  }, []);
 
   // Register Service Worker softly on load (supports mobile & desktop Web Push)
   useEffect(() => {
@@ -2041,6 +2137,7 @@ export default function App() {
       maxItems: Math.max(visibleCount, 20),
       searchQuery,
       strictLanguage: true,
+      excludeIds: langStories.length > 1 && featuredStory?.id ? [featuredStory.id] : [],
       algoWeights: {
         personalizedPct: siteConfig.algoPersonalizedPct,
         discoveryPct: siteConfig.algoDiscoveryPct,
@@ -2051,6 +2148,7 @@ export default function App() {
   }, [
     isPersonalizedHome,
     langStories,
+    featuredStory?.id,
     activeLang,
     feedTasteSnapshot,
     userTaste.dislikedIds,
@@ -2106,7 +2204,7 @@ export default function App() {
       }
       return true;
     });
-    return sortFreeRubriqueStories(matched);
+    return sortFreeRubriqueStories(dedupeStories(matched));
   }, [langStories, selectedCategory, searchQuery]);
 
   // Feed items (locked order while reading so view increments & pagination never jump cards around)
@@ -2197,7 +2295,7 @@ export default function App() {
           }, 260);
         }
       },
-      { rootMargin: '260px' }
+      { rootMargin: '450px' }
     );
     observer.observe(node);
     return () => observer.disconnect();
@@ -2243,6 +2341,33 @@ export default function App() {
 
   const isAdminRoute = route.page === 'admin';
 
+  // Ranked, deduplicated, high-engagement stories for the full-screen "Tu aurais fait quoi ?" arrival feed
+  const wwydStories = useMemo(() => {
+    const ranked = buildHookFeedStories(langStories, activeLang);
+    if (ranked.length === 0) return [];
+    const prevIds = wwydOrderRef.current.lang === activeLang ? wwydOrderRef.current.ids : [];
+    const map = new Map(ranked.map((s) => [s.id, s]));
+    const ordered: Story[] = [];
+    const seen = new Set<string>();
+    for (const id of prevIds) {
+      const s = map.get(id);
+      if (s && !seen.has(id)) {
+        ordered.push(s);
+        seen.add(id);
+      }
+    }
+    for (const s of ranked) {
+      if (!seen.has(s.id)) {
+        ordered.push(s);
+        seen.add(s.id);
+      }
+    }
+    wwydOrderRef.current = { lang: activeLang, ids: ordered.map((s) => s.id) };
+    return ordered;
+  }, [langStories, activeLang]);
+
+  const isWwydActive = isWwydViewCandidate && wwydStories.length > 0;
+
   return (
     <div
       className={
@@ -2251,7 +2376,25 @@ export default function App() {
           : 'min-h-screen bg-[#FFF9FB] text-[#0A0A0A] transition-colors duration-200 dark:bg-[#0B090D] dark:text-[#F8F5F7]'
       }
     >
-      {!isAdminRoute && !isOnboardingActive && (
+      {isWwydActive && (
+        <WhatWouldYouDoFeed
+          stories={wwydStories}
+          lang={activeLang}
+          likedReactions={profile.likedReactions}
+          meTooIds={profile.meTooIds}
+          onReact={(id, type) => void handleReact(id, type)}
+          onMeToo={(id) => void handleMeToo(id)}
+          onOpenDetail={(id) => {
+            handleExitWwyd();
+            openStoryDetail(id);
+          }}
+          onStoryRead={handleMarkRead}
+          onVoteCast={(storyId) => handleWwydVote(storyId)}
+          onExitToSite={handleExitWwyd}
+        />
+      )}
+
+      {!isAdminRoute && !isOnboardingActive && !isWwydActive && (
         <Header
           route={route}
           onNavigate={navigate}
@@ -2282,7 +2425,8 @@ export default function App() {
       {siteConfig.announcementEnabled &&
         siteConfig.announcementText.trim() &&
         !isAdminRoute &&
-        !isOnboardingActive && (
+        !isOnboardingActive &&
+        !isWwydActive && (
           <div className="bg-pink-gradient px-4 py-2 text-center text-[12.5px] font-semibold text-white">
             <span>{siteConfig.announcementText}</span>
             {siteConfig.announcementLink.trim() && (
@@ -2303,8 +2447,8 @@ export default function App() {
           </div>
         )}
 
-      <main className={isAdminRoute || isOnboardingActive ? '' : 'pb-[82px] md:pb-6'}>
-        {route.page === 'home' && !isOnboardingActive && (
+      <main className={isAdminRoute || isOnboardingActive || isWwydActive ? '' : 'pb-[82px] md:pb-6'}>
+        {route.page === 'home' && !isOnboardingActive && !isWwydActive && (
           <>
             <Hero
               featuredStory={featuredStory}
@@ -2369,25 +2513,27 @@ export default function App() {
 
             <div className="mx-auto mt-2.5 grid max-w-[1260px] grid-cols-1 gap-4 px-3 md:mt-5 md:gap-6 md:px-6 lg:grid-cols-[1fr_336px]">
               <div className="min-w-0">
-                {/* Quiet read-only detected region & language banner */}
+                {/* Clear 1-line value proposition visible on both mobile & desktop */}
                 <div
                   dir="ltr"
-                  className="mb-2.5 flex flex-wrap items-center justify-between gap-2 rounded-[14px] border border-[#F3E4EC] bg-white px-3 py-1.5 text-[11.5px] shadow-pink-soft md:mb-4 md:rounded-[16px] md:px-4 md:py-2.5 md:text-[12.5px] dark:border-white/10 dark:bg-[#141018]"
+                  className="mb-2.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 rounded-[14px] border border-[#F3E4EC] bg-white px-3 py-2 text-[12px] shadow-pink-soft md:mb-4 md:rounded-[16px] md:px-4 md:py-2.5 md:text-[13px] dark:border-white/10 dark:bg-[#141018]"
                 >
-                  <span className="inline-flex items-center gap-1.5 font-semibold text-[#0A0A0A] md:gap-2 dark:text-white">
-                    <span aria-hidden="true" className="text-[14px] md:text-[16px]">
-                      {LANGUAGE_META[activeLang].flag}
-                    </span>
+                  <p className="font-semibold leading-snug text-[#0A0A0A] dark:text-zinc-100">
+                    {activeLang === 'EN'
+                      ? 'Real, 100% anonymous confessions — read freely, react, or share your own.'
+                      : 'Confessions vraies et 100 % anonymes — lis sans compte, réagis ou raconte la tienne.'}
+                  </p>
+                  <span className="hidden shrink-0 items-center gap-1.5 text-[11.5px] font-medium text-[#6B5F66] sm:inline-flex dark:text-zinc-400">
+                    <span aria-hidden="true">{LANGUAGE_META[activeLang].flag}</span>
                     <span>{LANGUAGE_META[activeLang].name}</span>
                     {detectedCountryLabel && (
-                      <span className="inline-flex items-center gap-1 font-normal text-[#6B5F66] dark:text-zinc-400">
-                        <MapPin className="h-3 w-3 text-[#FF2E7A] md:h-3.5 md:w-3.5" />
+                      <span className="inline-flex items-center gap-0.5">
+                        <MapPin className="h-3 w-3 text-[#FF2E7A]" />
                         {detectedCountryLabel}
                       </span>
                     )}
-                  </span>
-                  <span className="hidden text-[12px] font-medium text-[#6B5F66] sm:inline dark:text-zinc-400">
-                    {getAutoFeedHint(activeLang)}
+                    <span aria-hidden="true">·</span>
+                    <span>{getAutoFeedHint(activeLang)}</span>
                   </span>
                 </div>
 
@@ -2610,8 +2756,10 @@ export default function App() {
               <StoryDetailPage
                 story={currentDetailStory}
                 loading={!currentDetailStory && missingStoryId !== route.id}
-                related={filterStoriesByLanguage(visibleStories, detailLang).filter(
-                  (s) => s.id !== route.id
+                related={dedupeStories(
+                  filterStoriesByLanguage(visibleStories, detailLang).filter(
+                    (s) => s.id !== route.id
+                  )
                 )}
                 currentUid={authUser?.uid || null}
                 isAdmin={Boolean(
@@ -2656,15 +2804,18 @@ export default function App() {
         </Suspense>
       </main>
 
-      {route.page !== 'admin' && !isOnboardingActive && (
+      {route.page !== 'admin' && !isOnboardingActive && !isWwydActive && (
         <Footer
           lang={activeLang}
           onNavigate={navigate}
-          onOpenCookies={() => setCookieBannerOpen(true)}
+          onOpenCookies={() => {
+            setCookieManuallyOpened(true);
+            setCookieBannerOpen(true);
+          }}
         />
       )}
 
-      {!isAdminRoute && !isOnboardingActive && (
+      {!isAdminRoute && !isOnboardingActive && !isWwydActive && (
         <MobileNav
           route={route}
           onNavigate={navigate}
@@ -2714,101 +2865,104 @@ export default function App() {
         </Suspense>
       )}
 
-      {route.page !== 'admin' &&
-        route.page !== 'not-found' &&
-        !isLegalPage(route.page) &&
-        (!userTaste.onboardingCompleted || returnPromptOpen) && (
-          <Suspense fallback={null}>
-            <OnboardingModal
-              mode={!userTaste.onboardingCompleted ? 'onboarding' : 'return'}
-              initialTaste={userTaste}
-              detectedLang={activeLang}
-              detectedCountryLabel={detectedCountryLabel}
-              onCompleteOnboarding={(data: {
-                langue: TasteLanguage;
-                intention: TasteIntention;
-                humeur: TasteMood;
-                categories: TasteCategory[];
-                prefereVocal: boolean;
-              }) => {
-                const nextTaste = buildInitialTasteFromOnboarding(data);
-                setUserTaste(nextTaste);
-                setFeedTasteSnapshot(nextTaste);
-                setReturnPromptOpen(false);
-                persistTaste(nextTaste, true);
-                trackGA4Event('onboarding_complete', {
-                  lang: data.langue.toUpperCase(),
-                  intention: data.intention,
-                  mood: data.humeur,
-                });
-                pushToast('Ton fil est prêt !', 'Personnalisé selon tes envies', 'pink');
-              }}
-              onCompleteReturn={(update) => {
-                const nextTaste = applyReturnQuestionAnswer(userTaste, update);
-                setUserTaste(nextTaste);
-                setFeedTasteSnapshot(nextTaste);
-                setReturnPromptOpen(false);
-                persistTaste(nextTaste, true);
-                pushToast('Fil mis à jour', 'Adapté à ton mood du jour', 'pink');
-              }}
-              onSkipReturn={() => {
-                const nextTaste: UserTaste = {
-                  ...userTaste,
-                  lastReturnPromptAt: Date.now(),
-                  lastActiveAt: Date.now(),
-                  returnPromptCount: userTaste.returnPromptCount + 1,
-                };
-                setUserTaste(nextTaste);
-                setReturnPromptOpen(false);
-                persistTaste(nextTaste, true);
-              }}
-              onStartFirstConfession={(data: {
-                langue: TasteLanguage;
-                intention: TasteIntention;
-                humeur: TasteMood;
-                categories: TasteCategory[];
-                prefereVocal: boolean;
-              }) => {
-                const nextTaste = buildInitialTasteFromOnboarding(data);
-                setUserTaste(nextTaste);
-                setFeedTasteSnapshot(nextTaste);
-                setReturnPromptOpen(false);
-                persistTaste(nextTaste, true);
-                trackGA4Event('onboarding_complete', {
-                  lang: data.langue.toUpperCase(),
-                  intention: data.intention,
-                  mood: data.humeur,
-                });
-                openConfessWithDraft();
-              }}
-            />
-          </Suspense>
-        )}
+      {isDeferredOnboardingVisible && (
+        <Suspense fallback={null}>
+          <OnboardingModal
+            mode={!userTaste.onboardingCompleted ? 'onboarding' : 'return'}
+            initialTaste={userTaste}
+            detectedLang={activeLang}
+            detectedCountryLabel={detectedCountryLabel}
+            onCompleteOnboarding={(data: {
+              langue: TasteLanguage;
+              intention: TasteIntention;
+              humeur: TasteMood;
+              categories: TasteCategory[];
+              prefereVocal: boolean;
+            }) => {
+              const nextTaste = buildInitialTasteFromOnboarding(data);
+              setUserTaste(nextTaste);
+              setFeedTasteSnapshot(nextTaste);
+              setReturnPromptOpen(false);
+              setOnboardingDeferredShown(true);
+              persistTaste(nextTaste, true);
+              trackGA4Event('onboarding_complete', {
+                lang: data.langue.toUpperCase(),
+                intention: data.intention,
+                mood: data.humeur,
+              });
+              pushToast('Ton fil est prêt !', 'Personnalisé selon tes envies', 'pink');
+            }}
+            onCompleteReturn={(update) => {
+              const nextTaste = applyReturnQuestionAnswer(userTaste, update);
+              setUserTaste(nextTaste);
+              setFeedTasteSnapshot(nextTaste);
+              setReturnPromptOpen(false);
+              setOnboardingDeferredShown(true);
+              persistTaste(nextTaste, true);
+              pushToast('Fil mis à jour', 'Adapté à ton mood du jour', 'pink');
+            }}
+            onSkipReturn={() => {
+              const nextTaste: UserTaste = {
+                ...userTaste,
+                onboardingCompleted: true,
+                lastReturnPromptAt: Date.now(),
+                lastActiveAt: Date.now(),
+                returnPromptCount: userTaste.returnPromptCount + 1,
+              };
+              setUserTaste(nextTaste);
+              setReturnPromptOpen(false);
+              setOnboardingDeferredShown(true);
+              persistTaste(nextTaste, true);
+            }}
+            onStartFirstConfession={(data: {
+              langue: TasteLanguage;
+              intention: TasteIntention;
+              humeur: TasteMood;
+              categories: TasteCategory[];
+              prefereVocal: boolean;
+            }) => {
+              const nextTaste = buildInitialTasteFromOnboarding(data);
+              setUserTaste(nextTaste);
+              setFeedTasteSnapshot(nextTaste);
+              setReturnPromptOpen(false);
+              setOnboardingDeferredShown(true);
+              persistTaste(nextTaste, true);
+              trackGA4Event('onboarding_complete', {
+                lang: data.langue.toUpperCase(),
+                intention: data.intention,
+                mood: data.humeur,
+              });
+              openConfessWithDraft();
+            }}
+          />
+        </Suspense>
+      )}
 
-      {route.page !== 'admin' &&
-        cookieBannerOpen &&
-        (isLegalPage(route.page) || (userTaste.onboardingCompleted && !returnPromptOpen)) && (
-          <Suspense fallback={null}>
-            <CookieBanner
-              isOpen
-              lang={activeLang}
-              onAccept={() => {
-                saveCookieConsent('accepted');
-                setCookieConsent('accepted');
-                setCookieBannerOpen(false);
-              }}
-              onRefuse={() => {
-                saveCookieConsent('refused');
-                setCookieConsent('refused');
-                setCookieBannerOpen(false);
-              }}
-              onOpenPrivacy={() => {
-                setCookieBannerOpen(false);
-                navigate('/confidentialite');
-              }}
-            />
-          </Suspense>
-        )}
+      {isCookieBannerVisible && (
+        <Suspense fallback={null}>
+          <CookieBanner
+            isOpen
+            lang={activeLang}
+            onAccept={() => {
+              saveCookieConsent('accepted');
+              setCookieConsent('accepted');
+              setCookieBannerOpen(false);
+              setCookieManuallyOpened(false);
+            }}
+            onRefuse={() => {
+              saveCookieConsent('refused');
+              setCookieConsent('refused');
+              setCookieBannerOpen(false);
+              setCookieManuallyOpened(false);
+            }}
+            onOpenPrivacy={() => {
+              setCookieBannerOpen(false);
+              setCookieManuallyOpened(false);
+              navigate('/confidentialite');
+            }}
+          />
+        </Suspense>
+      )}
 
       {firstPostPopupOpen && !firstPostPopupBlocked && (
         <FirstConfessionPopup

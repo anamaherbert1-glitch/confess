@@ -2,7 +2,7 @@ import { LanguageCode } from '../types';
 
 export const FIRST_CONFESSION_STORAGE_KEY = 'confess_first_post_prompt_v1';
 export const FIRST_CONFESSION_COOLDOWN_MS = 3 * 24 * 60 * 60 * 1000; // 3 jours
-export const FIRST_CONFESSION_DELAY_MS = 12 * 1000; // 12 secondes
+export const FIRST_CONFESSION_DELAY_MS = 35 * 1000; // 35 secondes
 
 export type FirstConfessionState =
   | { status: 'published'; publishedAt: number }

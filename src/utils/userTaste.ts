@@ -816,6 +816,94 @@ export function filterStoriesByLanguage(stories: Story[], lang: LanguageCode): S
   });
 }
 
+function getStoryFingerprint(story: Story): string {
+  const normTitle = (story.title || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+  const normText = (story.text || '')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 90);
+  return `${normTitle}|${normText}`;
+}
+
+/**
+ * Remove hidden items and duplicates (by ID or normalized title+opening snippet),
+ * keeping the copy with the strongest engagement score.
+ */
+export function dedupeStories(stories: Story[]): Story[] {
+  const byId = new Set<string>();
+  const bestByFp = new Map<string, Story>();
+
+  for (const s of stories) {
+    if (!s || s.isHidden) continue;
+    if (byId.has(s.id)) continue;
+    byId.add(s.id);
+    const fp = getStoryFingerprint(s);
+    const existing = bestByFp.get(fp);
+    if (!existing) {
+      bestByFp.set(fp, s);
+    } else if (computeEngagementHookScore(s) > computeEngagementHookScore(existing)) {
+      bestByFp.set(fp, s);
+    }
+  }
+
+  return Array.from(bestByFp.values());
+}
+
+/**
+ * A story qualifies as a strong opening hook when it has real substance
+ * (enough title/body text) so visitors never land on an empty or weak post.
+ */
+export function isStrongFirstStoryCandidate(story: Story): boolean {
+  if (!story || story.isHidden) return false;
+  const textLen = (story.text || '').trim().length;
+  const titleLen = (story.title || '').trim().length;
+  return titleLen >= 3 && textLen >= 40;
+}
+
+/**
+ * Engagement-first score used to guarantee the very first visible story has
+ * lots of reactions, comments, and "Moi aussi" signals.
+ */
+export function computeEngagementHookScore(story: Story): number {
+  const reactions = Math.max(0, getTotalReactions(story));
+  const commentsCount = Math.max(
+    0,
+    typeof story.commentsCount === 'number' ? story.commentsCount : story.comments?.length || 0
+  );
+  const meToo = Math.max(0, story.meTooCount || 0);
+  const views = Math.max(0, story.views || 0);
+  return reactions * 6 + commentsCount * 12 + meToo * 10 + Math.min(views, 10000) * 0.25;
+}
+
+/**
+ * Return the strongest, non-empty, high-engagement story from a list.
+ * Falls back gracefully to the highest-engagement non-hidden story if all are short.
+ */
+export function pickStrongestFirstStory(
+  stories: Story[],
+  excludeIds?: Set<string>
+): Story | null {
+  const deduped = dedupeStories(stories).filter((s) => !excludeIds?.has(s.id));
+  if (deduped.length === 0) return null;
+  const strong = deduped.filter(isStrongFirstStoryCandidate);
+  const pool = strong.length > 0 ? strong : deduped;
+  let best = pool[0];
+  let bestScore = computeEngagementHookScore(best);
+  for (let i = 1; i < pool.length; i += 1) {
+    const candidate = pool[i];
+    const score = computeEngagementHookScore(candidate);
+    if (score > bestScore) {
+      best = candidate;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
 export function buildPersonalizedHomeFeed(
   allStories: Story[],
   taste: UserTaste,
@@ -823,6 +911,7 @@ export function buildPersonalizedHomeFeed(
     maxItems?: number;
     searchQuery?: string;
     strictLanguage?: boolean;
+    excludeIds?: string[];
     algoWeights?: {
       personalizedPct?: number;
       discoveryPct?: number;
@@ -834,6 +923,7 @@ export function buildPersonalizedHomeFeed(
   const now = Date.now();
   const q = (options?.searchQuery || '').trim().toLowerCase();
   const dislikedSet = new Set(taste.dislikedIds);
+  const excludeSet = new Set(options?.excludeIds || []);
   const seenSet = new Set(taste.histoiresVues);
   const likedTagsSet = new Set(taste.likedTags.map((t) => t.toLowerCase()));
   const vocalBonusWeight = options?.algoWeights?.vocalBonus ?? 15;
@@ -844,20 +934,22 @@ export function buildPersonalizedHomeFeed(
   const userLangCode = mapTasteLangToCode(taste.langue);
   const strictLanguage = Boolean(options?.strictLanguage);
 
-  // Base visible pool excluding hidden, disliked, and (in strict mode) foreign-language stories
-  const visiblePool = allStories.filter((s) => {
-    if (s.isHidden || dislikedSet.has(s.id)) return false;
-    if (strictLanguage) {
-      const primary = (s.lang || '').toUpperCase();
-      const secondary = (s.langue || '').toUpperCase();
-      if (primary !== userLangCode && secondary !== userLangCode) return false;
-    }
-    if (q) {
-      const hay = `${s.title} ${s.text} ${s.author} ${s.category} ${s.lang}`.toLowerCase();
-      if (!hay.includes(q)) return false;
-    }
-    return true;
-  });
+  // Filter by visibility, language, and search BEFORE deduplicating so a foreign-language post never shadows a same-language post
+  const visiblePool = dedupeStories(
+    allStories.filter((s) => {
+      if (s.isHidden || dislikedSet.has(s.id) || excludeSet.has(s.id)) return false;
+      if (strictLanguage) {
+        const primary = (s.lang || '').toUpperCase();
+        const secondary = (s.langue || '').toUpperCase();
+        if (primary !== userLangCode && secondary !== userLangCode) return false;
+      }
+      if (q) {
+        const hay = `${s.title} ${s.text} ${s.author} ${s.category} ${s.lang}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    })
+  );
 
   if (visiblePool.length === 0) return [];
 
@@ -994,8 +1086,38 @@ export function buildPersonalizedHomeFeed(
   const backfill = remainingCount > 0 ? buildBucketSlice(otherLangPool, remainingCount) : [];
   const combined = [...primary, ...backfill];
 
+  // Guarantee slot 0 is ALWAYS a strong, high-engagement story (never weak, empty, or low-reaction)
+  const hookPool = sameLangPool.length > 0 ? sameLangPool : workingPool;
+  const bestHook = q ? null : pickStrongestFirstStory(hookPool);
+  let orderedCombined = combined;
+  if (bestHook) {
+    const existingIdx = combined.findIndex((item) => item.story.id === bestHook.id);
+    if (existingIdx > 0) {
+      const [hookItem] = combined.splice(existingIdx, 1);
+      orderedCombined = [
+        {
+          ...hookItem,
+          bucket: 'trending',
+          reasonBadge: hookItem.reasonBadge || `Tendance en ${hookItem.story.lang}`,
+        },
+        ...combined,
+      ];
+    } else if (existingIdx === -1) {
+      orderedCombined = [
+        {
+          key: bestHook.id,
+          story: bestHook,
+          bucket: 'trending',
+          score: computeEngagementHookScore(bestHook),
+          reasonBadge: `Tendance en ${bestHook.lang}`,
+        },
+        ...combined.slice(0, Math.max(0, targetCount - 1)),
+      ];
+    }
+  }
+
   let lastBadgedIdx = -2;
-  return combined.map((item, idx) => {
+  return orderedCombined.map((item, idx) => {
     const allowBadge =
       Boolean(item.reasonBadge) &&
       (item.bucket === 'trending' || idx - lastBadgedIdx >= 2 || idx === 0);

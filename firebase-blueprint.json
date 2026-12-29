@@ -358,6 +358,28 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["title", "body", "url", "targetMode", "targetCategory", "recipientCount", "pushSentCount", "pushFailedCount", "sentBy", "createdAt"]
+    },
+    "StoryPoll": {
+      "title": "StoryPoll",
+      "description": "Public aggregate vote counts for the 2-choice 'Tu aurais fait quoi ?' dilemma attached to each story.",
+      "type": "object",
+      "properties": {
+        "countA": { "type": "number" },
+        "countB": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["countA", "countB", "updatedAt"]
+    },
+    "StoryPollVote": {
+      "title": "StoryPollVote",
+      "description": "Tracks one dilemma vote per signed-in user per story.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "choice": { "type": "string", "enum": ["A", "B"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "choice", "createdAt"]
     }
   },
   "firestore": {
@@ -424,6 +446,14 @@
     "/pushCampaigns/{campaignId}": {
       "schema": { "$ref": "#/entities/PushCampaign" },
       "description": "Non-PII admin notification broadcasts; public read for online inbox, admin create/update/delete."
+    },
+    "/storyPolls/{storyId}": {
+      "schema": { "$ref": "#/entities/StoryPoll" },
+      "description": "Public 2-choice dilemma vote aggregates per story."
+    },
+    "/storyPolls/{storyId}/votes/{userId}": {
+      "schema": { "$ref": "#/entities/StoryPollVote" },
+      "description": "One dilemma vote per user per story, synced atomically with parent poll counts."
     }
   }
 }

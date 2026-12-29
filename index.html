@@ -85,29 +85,29 @@
             var saveData = Boolean(conn && conn.saveData);
 
             var profile = {
-              creep: 0.00046,
-              settleLerp: 0.055,
-              finishLerp: 0.095,
-              minDuration: 1150,
-              safetyTimeout: 7500,
+              creep: 0.0022,
+              settleLerp: 0.16,
+              finishLerp: 0.28,
+              minDuration: 120,
+              safetyTimeout: 2500,
               label: '',
             };
             if (eff === 'slow-2g' || eff === '2g' || saveData || (downlink > 0 && downlink < 1.2) || rtt > 550) {
               profile = {
-                creep: 0.00016,
-                settleLerp: 0.032,
-                finishLerp: 0.06,
-                minDuration: 1650,
-                safetyTimeout: 11000,
+                creep: 0.0012,
+                settleLerp: 0.12,
+                finishLerp: 0.2,
+                minDuration: 280,
+                safetyTimeout: 4500,
                 label: 'Connexion lente · chargement…',
               };
             } else if (eff === '3g' || (downlink > 0 && downlink < 4.5) || rtt > 180) {
               profile = {
-                creep: 0.00028,
-                settleLerp: 0.042,
-                finishLerp: 0.075,
-                minDuration: 1400,
-                safetyTimeout: 9000,
+                creep: 0.0016,
+                settleLerp: 0.14,
+                finishLerp: 0.24,
+                minDuration: 200,
+                safetyTimeout: 3500,
                 label: 'Chargement…',
               };
             }
@@ -151,29 +151,29 @@
               splash.classList.add('is-hiding');
               window.setTimeout(function () {
                 if (splash.parentNode) splash.parentNode.removeChild(splash);
-              }, 440);
+              }, 240);
             }
 
             function tick() {
               if (finished) return;
               var elapsed = Date.now() - startedAt;
-              var ceiling = 0.36;
-              if (domReady) ceiling = 0.62;
-              if (reactReady) ceiling = 0.86;
+              var ceiling = 0.42;
+              if (domReady) ceiling = 0.72;
+              if (reactReady) ceiling = 0.94;
               if (winLoaded && reactReady) ceiling = 1;
 
-              var canComplete = winLoaded && reactReady && elapsed >= profile.minDuration;
+              var canComplete = reactReady && elapsed >= profile.minDuration;
               var stepLerp = canComplete ? profile.finishLerp : profile.settleLerp;
-              var next = progress + Math.max(0.0005, (ceiling - progress) * stepLerp);
+              var next = progress + Math.max(0.004, (ceiling - progress) * stepLerp);
               var cappedByTime = 0.06 + elapsed * profile.creep;
-              if (!canComplete && next > cappedByTime && progress < 0.88) {
-                next = Math.min(next, Math.max(progress + 0.0012, cappedByTime));
+              if (!canComplete && next > cappedByTime && progress < 0.9) {
+                next = Math.min(next, Math.max(progress + 0.004, cappedByTime));
               }
               progress = Math.min(ceiling, next);
               render();
 
-              if (canComplete && progress >= 0.992) {
-                window.setTimeout(hideSplash, 140);
+              if (canComplete && progress >= 0.95) {
+                window.setTimeout(hideSplash, 40);
                 return;
               }
               rafId = window.requestAnimationFrame(tick);
@@ -231,7 +231,7 @@
         background: #FFF9FB;
         color: #0A0A0A;
         font-family: 'Bricolage Grotesque', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        transition: opacity 0.42s cubic-bezier(0.22, 1, 0.36, 1), transform 0.42s cubic-bezier(0.22, 1, 0.36, 1);
+        transition: opacity 0.22s cubic-bezier(0.22, 1, 0.36, 1), transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
       }
       html.dark #confess-splash {
         background: #0B090D;

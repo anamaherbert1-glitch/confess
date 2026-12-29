@@ -1,4 +1,4 @@
-import webpush from 'web-push';
+import { sendNotification, setVapidDetails, type PushSubscription } from 'web-push';
 import { verifyAdminIdToken } from './_actusImage.js';
 
 export interface PushSubscriptionInput {
@@ -92,10 +92,10 @@ export function isAllowedPushEndpoint(rawUrl: string): boolean {
   return ALLOWED_PUSH_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
-function normalizeSubscriptions(raw: unknown): Array<{ docId?: string; sub: webpush.PushSubscription }> {
+function normalizeSubscriptions(raw: unknown): Array<{ docId?: string; sub: PushSubscription }> {
   if (!Array.isArray(raw)) return [];
   const seen = new Set<string>();
-  const out: Array<{ docId?: string; sub: webpush.PushSubscription }> = [];
+  const out: Array<{ docId?: string; sub: PushSubscription }> = [];
 
   for (const item of raw) {
     if (out.length >= MAX_BATCH_SIZE) break;
@@ -166,7 +166,7 @@ export async function handlePushBroadcast(params: {
   }
 
   try {
-    webpush.setVapidDetails(subject, publicKey, privateKey);
+    setVapidDetails(subject, publicKey, privateKey);
   } catch {
     return {
       status: 500,
@@ -205,7 +205,7 @@ export async function handlePushBroadcast(params: {
     const chunk = targets.slice(i, i + CONCURRENCY);
     const results = await Promise.allSettled(
       chunk.map((target) =>
-        webpush.sendNotification(target.sub, payloadStr, {
+        sendNotification(target.sub, payloadStr, {
           TTL: 60 * 60 * 24,
           urgency: 'normal',
         })

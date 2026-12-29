@@ -462,8 +462,31 @@ export const StoryDetailPage: React.FC<{
   const [liveComments, setLiveComments] = useState<StoryComment[]>(story?.comments || []);
   const [loadingComments, setLoadingComments] = useState(false);
   const [commentInput, setCommentInput] = useState('');
+  const [visibleRelatedCount, setVisibleRelatedCount] = useState(1);
   const storyEndRef = useRef<HTMLDivElement | null>(null);
+  const nextSentinelRef = useRef<HTMLDivElement | null>(null);
   const firedEndForRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    setVisibleRelatedCount(1);
+  }, [story?.id]);
+
+  useEffect(() => {
+    if (related.length <= visibleRelatedCount) return;
+    if (typeof IntersectionObserver === 'undefined') return;
+    const node = nextSentinelRef.current;
+    if (!node) return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisibleRelatedCount((prev) => Math.min(related.length, prev + 1));
+        }
+      },
+      { rootMargin: '420px 0px' }
+    );
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [related.length, visibleRelatedCount]);
 
   useEffect(() => {
     if (!story?.id || !onStoryReadToEnd) return;
@@ -751,40 +774,44 @@ export const StoryDetailPage: React.FC<{
           )}
 
           {related.length > 0 && (
-            <section>
-              <h2 className="font-display text-[17px] font-extrabold text-[#0A0A0A] dark:text-white">
-                À lire aussi
-              </h2>
-              <div className="mt-3 space-y-3">
-                {related.slice(0, 3).map((rel) => {
-                  const relCat = CATEGORY_MAP[rel.category];
-                  return (
-                    <button
-                      key={rel.id}
-                      type="button"
-                      onClick={() => handlers.onOpenDetail(rel.id)}
-                      className="block w-full rounded-[18px] border border-[#F3E4EC] bg-white p-4 text-left shadow-pink-soft transition-all duration-200 hover:-translate-y-0.5 hover:border-[#FF2E7A] dark:border-white/10 dark:bg-[#141018]"
-                    >
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`inline-block rounded-full px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide ${relCat.badgeClasses} ${relCat.darkBadgeClasses}`}
-                        >
-                          {relCat.badgeText}
-                        </span>
-                        <span className="text-[11.5px] font-semibold text-[#7A6B73] dark:text-zinc-400">
-                          {rel.createdAtLabel} • {rel.lang}
-                        </span>
-                      </div>
-                      <p className="mt-1.5 font-display text-[15px] font-bold leading-snug text-[#0A0A0A] dark:text-white">
-                        {rel.title}
-                      </p>
-                      <p className="mt-0.5 line-clamp-2 text-[13px] leading-relaxed text-[#6B5F66] dark:text-zinc-400">
-                        {rel.text}
-                      </p>
-                    </button>
-                  );
-                })}
-              </div>
+            <section aria-label="Histoires suivantes en continu" className="space-y-6 pt-2">
+              {related.slice(0, visibleRelatedCount).map((rel, relIdx) => (
+                <div key={rel.id} className="space-y-3">
+                  <div className="flex items-center gap-3">
+                    <span className="h-px flex-1 bg-[#F0DCE6] dark:bg-white/10" aria-hidden="true" />
+                    <span className="text-[11px] font-extrabold uppercase tracking-[0.08em] text-[#FF2E7A]">
+                      {relIdx === 0 ? 'Histoire suivante' : 'À la suite'}
+                    </span>
+                    <span className="h-px flex-1 bg-[#F0DCE6] dark:bg-white/10" aria-hidden="true" />
+                  </div>
+                  <StoryCard
+                    story={rel}
+                    defaultExpanded
+                    userReactions={handlers.profile.likedReactions[rel.id] || {}}
+                    isMeToo={handlers.profile.meTooIds.includes(rel.id)}
+                    isReported={handlers.profile.reportedIds.includes(rel.id)}
+                    isFollowed={handlers.isStoryFollowed ? handlers.isStoryFollowed(rel) : false}
+                    onReact={handlers.onReact}
+                    onMeToo={handlers.onMeToo}
+                    onAddComment={handlers.onAddComment}
+                    onLoadComments={handlers.onLoadComments}
+                    onReport={handlers.onReport}
+                    onShare={handlers.onShare}
+                    onToggleFollow={handlers.onToggleFollow}
+                    onOpenDetail={handlers.onOpenDetail}
+                    onMarkRead={handlers.onMarkRead}
+                  />
+                </div>
+              ))}
+              {visibleRelatedCount < related.length && (
+                <div
+                  ref={nextSentinelRef}
+                  aria-hidden="true"
+                  className="flex items-center justify-center py-4 text-[12px] font-semibold text-[#7A6B73] dark:text-zinc-400"
+                >
+                  <span>↓ L&apos;histoire suivante commence automatiquement...</span>
+                </div>
+              )}
             </section>
           )}
         </div>

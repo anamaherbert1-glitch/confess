@@ -816,5 +816,60 @@ service cloud.firestore {
         && incoming().pushFailedCount is number && incoming().pushFailedCount >= 0;
       allow delete: if isAdmin() && isValidId(campaignId);
     }
+
+    // ─── Story Dilemma Polls ("Tu aurais fait quoi ?") ──────────────────────
+    function isValidStoryPollFields(data) {
+      return data.keys().hasAll(['countA', 'countB', 'updatedAt'])
+        && data.keys().hasOnly(['countA', 'countB', 'updatedAt'])
+        && data.countA is number && data.countA >= 0
+        && data.countB is number && data.countB >= 0
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStoryPollVoteCreate(data, userId) {
+      return data.keys().hasAll(['userId', 'choice', 'createdAt'])
+        && data.keys().hasOnly(['userId', 'choice', 'createdAt'])
+        && userId == request.auth.uid && isValidId(userId)
+        && data.userId == request.auth.uid
+        && data.choice in ['A', 'B']
+        && data.createdAt == request.time;
+    }
+
+    function pollCounterMovesForChoice(storyId, choice) {
+      let pollPath = /databases/$(database)/documents/storyPolls/$(storyId);
+      let afterData = getAfter(pollPath).data;
+      return !exists(pollPath)
+        ? ((choice == 'A' && afterData.countA == 1 && afterData.countB == 0)
+          || (choice == 'B' && afterData.countA == 0 && afterData.countB == 1))
+        : ((choice == 'A' && afterData.countA == get(pollPath).data.countA + 1 && afterData.countB == get(pollPath).data.countB)
+          || (choice == 'B' && afterData.countB == get(pollPath).data.countB + 1 && afterData.countA == get(pollPath).data.countA));
+    }
+
+    match /storyPolls/{storyId} {
+      allow get, list: if true;
+      allow create: if isValidId(storyId) && isSignedIn()
+        && isValidStoryPollFields(incoming())
+        && ((incoming().countA == 1 && incoming().countB == 0)
+          || (incoming().countA == 0 && incoming().countB == 1))
+        && !exists(/databases/$(database)/documents/storyPolls/$(storyId)/votes/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/storyPolls/$(storyId)/votes/$(request.auth.uid));
+      allow update: if isValidId(storyId) && isSignedIn()
+        && isValidStoryPollFields(incoming())
+        && ((incoming().countA == existing().countA + 1 && incoming().countB == existing().countB)
+          || (incoming().countB == existing().countB + 1 && incoming().countA == existing().countA))
+        && !exists(/databases/$(database)/documents/storyPolls/$(storyId)/votes/$(request.auth.uid))
+        && existsAfter(/databases/$(database)/documents/storyPolls/$(storyId)/votes/$(request.auth.uid));
+      allow delete: if isAdmin() && isValidId(storyId);
+
+      match /votes/{userId} {
+        allow get: if isValidId(storyId) && isValidId(userId) && (isOwner(userId) || isAdmin());
+        allow list: if isAdmin();
+        allow create: if isValidId(storyId) && isValidId(userId) && isSignedIn()
+          && isValidStoryPollVoteCreate(incoming(), userId)
+          && existsAfter(/databases/$(database)/documents/storyPolls/$(storyId))
+          && pollCounterMovesForChoice(storyId, incoming().choice);
+        allow delete: if isAdmin() && isValidId(storyId) && isValidId(userId);
+      }
+    }
   }
 }
