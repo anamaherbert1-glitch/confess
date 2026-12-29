@@ -3,8 +3,10 @@ import {
   ArrowDown,
   ArrowRight,
   ChevronDown,
+  Flame,
   Heart,
   MessageCircle,
+  PenLine,
   Sparkles,
 } from 'lucide-react';
 import { CATEGORY_MAP, LanguageCode, ReactionType, Story } from '../types';
@@ -36,7 +38,11 @@ interface WhatWouldYouDoFeedProps {
   onOpenDetail: (storyId: string) => void;
   onStoryRead: (storyId: string) => void;
   onVoteCast: (storyId: string, choice: PollChoice) => void;
+  onOpenConfess: () => void;
   onExitToSite: () => void;
+  onlineCount?: number;
+  trendingIds?: Set<string>;
+  latestEventText?: string | null;
 }
 
 const CATEGORY_GLOW: Record<string, string> = {
@@ -60,7 +66,11 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
   onOpenDetail,
   onStoryRead,
   onVoteCast,
+  onOpenConfess,
   onExitToSite,
+  onlineCount = 1,
+  trendingIds,
+  latestEventText = null,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLElement | null>>([]);
@@ -249,25 +259,40 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
           </span>
         </button>
 
-        <div className="flex items-center gap-1.5" aria-hidden="true">
-          {activeIndex < 3 ? (
-            [0, 1, 2].map((dot) => (
-              <span
-                key={dot}
-                className={`h-1.5 rounded-full transition-all duration-300 ${
-                  dot === activeIndex
-                    ? 'w-6 bg-[#FF2E7A]'
-                    : dot < activeIndex
-                      ? 'w-3 bg-white/55'
-                      : 'w-3 bg-white/20'
-                }`}
-              />
-            ))
-          ) : (
-            <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-zinc-400">
-              {lang === 'EN' ? 'What would you do?' : 'Tu aurais fait quoi ?'}
+        <div className="flex items-center gap-2" aria-hidden="true">
+          {onlineCount > 0 && (
+            <span className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-zinc-200">
+              <span className="relative flex h-1.5 w-1.5">
+                <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#FF2E7A] opacity-75" />
+                <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-[#FF2E7A]" />
+              </span>
+              <span className="tabular-nums">{onlineCount}</span>
+              <span className="hidden text-zinc-400 sm:inline">
+                {lang === 'EN' ? 'online' : 'en ligne'}
+              </span>
             </span>
           )}
+          <span className="h-3 w-px bg-white/15" />
+          <div className="flex items-center gap-1">
+            {activeIndex < 3 ? (
+              [0, 1, 2].map((dot) => (
+                <span
+                  key={dot}
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    dot === activeIndex
+                      ? 'w-5 bg-[#FF2E7A]'
+                      : dot < activeIndex
+                        ? 'w-2.5 bg-white/55'
+                        : 'w-2.5 bg-white/20'
+                  }`}
+                />
+              ))
+            ) : (
+              <span className="text-[11px] font-bold uppercase tracking-[0.08em] text-zinc-400">
+                {lang === 'EN' ? 'Vote' : 'Vote'}
+              </span>
+            )}
+          </div>
         </div>
 
         <button
@@ -324,7 +349,7 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
 
               {/* Centered story stage */}
               <div className="relative mx-auto flex min-h-0 w-full max-w-[620px] flex-1 flex-col justify-center overflow-y-auto no-scrollbar py-2">
-                {/* Category + Meta */}
+                {/* Category + Meta + Trending flame */}
                 <div className="mb-3 flex flex-wrap items-center gap-2">
                   <span
                     className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-wide ${catMeta?.badgeClasses || 'bg-[#FF2E7A] text-white'}`}
@@ -332,10 +357,21 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
                     {catMeta?.emoji && <span aria-hidden="true">{catMeta.emoji}</span>}
                     <span>{catMeta?.badgeText || story.category.toUpperCase()}</span>
                   </span>
+                  {trendingIds?.has(story.id) && (
+                    <span className="inline-flex items-center gap-0.5 text-[11.5px] font-bold text-[#FF8BB4]">
+                      <Flame className="h-3.5 w-3.5 text-[#FF2E7A]" aria-hidden="true" />
+                      <span>{lang === 'EN' ? 'Trending' : 'Tendance'}</span>
+                    </span>
+                  )}
                   <span className="text-[12px] font-medium text-zinc-400">
                     {story.author} · {story.createdAtLabel}
                   </span>
                 </div>
+                {latestEventText && idx === activeIndex && (
+                  <p className="mb-2 truncate text-[11.5px] font-medium text-zinc-400">
+                    {latestEventText}
+                  </p>
+                )}
 
                 {/* HUGE title */}
                 <h1 className="font-display text-[clamp(1.65rem,6.4vw,2.65rem)] font-extrabold leading-[1.07] tracking-[-0.03em] text-white">
@@ -484,6 +520,22 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
                           </div>
                         </div>
 
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearAutoAdvance();
+                            onOpenConfess();
+                          }}
+                          className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-[#FF2E7A]/40 bg-[#FF2E7A]/12 px-3.5 py-2.5 text-[12.5px] font-bold text-[#FF8BB4] transition-colors hover:bg-[#FF2E7A]/22 hover:text-white active:scale-[0.98]"
+                        >
+                          <PenLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>
+                            {lang === 'EN'
+                              ? 'Has this happened to you? Share anonymously'
+                              : 'Et toi, ça t’est déjà arrivé ? Raconte en anonyme'}
+                          </span>
+                        </button>
+
                         <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5 text-[12px] text-zinc-400">
                           <span className="tabular-nums">
                             {total} {total > 1 ? 'votes' : 'vote'}
@@ -588,6 +640,21 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
             </section>
           );
         })}
+      </div>
+
+      {/* Fixed compact bottom CTA always visible during arrival experience */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-[max(3.6rem,calc(env(safe-area-inset-bottom)+3.25rem))] z-50 flex justify-center px-4 sm:bottom-5">
+        <button
+          type="button"
+          onClick={() => {
+            clearAutoAdvance();
+            onOpenConfess();
+          }}
+          className="pointer-events-auto bg-pink-gradient shadow-pink-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-5 py-2 text-[12.5px] font-extrabold text-white transition-transform hover:scale-[1.03] active:scale-[0.96]"
+        >
+          <PenLine className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <span>{lang === 'EN' ? 'Share your secret' : 'Raconte ton secret'}</span>
+        </button>
       </div>
     </div>
   );

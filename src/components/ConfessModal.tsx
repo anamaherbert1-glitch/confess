@@ -32,6 +32,7 @@ interface ConfessModalProps {
   maintenanceMessage?: string;
   isBanned?: boolean;
   initialDraft?: string;
+  initialCategory?: StoryCategory | null;
   isFirstConfession?: boolean;
   myStories?: Story[];
   onClose: () => void;
@@ -49,6 +50,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
   maintenanceMessage = 'Les publications sont temporairement en pause pour maintenance.',
   isBanned = false,
   initialDraft = '',
+  initialCategory = null,
   isFirstConfession = false,
   myStories = [],
   onClose,
@@ -88,7 +90,12 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
 
   useEffect(() => {
     if (isOpen) {
-      setCategoryOverride(null);
+      const matched = initialCategory
+        ? (Object.entries(CATEGORY_TO_STORY_CATEGORY).find(
+            ([, storyCat]) => storyCat === initialCategory
+          )?.[0] as ClassifiedCategory | undefined) || null
+        : null;
+      setCategoryOverride(matched);
       setLangOverride(null);
       setEditingBadge(null);
       setError(null);
@@ -97,7 +104,7 @@ export const ConfessModal: React.FC<ConfessModalProps> = ({
         setText(initialDraft);
       }
     }
-  }, [isOpen, initialDraft]);
+  }, [isOpen, initialDraft, initialCategory]);
 
   useEffect(() => {
     setCustomPseudo(userPseudo);

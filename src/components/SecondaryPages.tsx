@@ -4,11 +4,17 @@ import {
   Award,
   BellPlus,
   BellRing,
+  Check,
   CheckCircle2,
+  Copy,
+  Eye,
   Flame,
   Heart,
+  KeyRound,
   Mail,
   MessageCircle,
+  PenLine,
+  Scale,
   Send,
   ShieldCheck,
   Trash2,
@@ -29,6 +35,9 @@ import {
 } from '../types';
 import { formatCompact, formatNumberFR } from '../utils/audio';
 import { computeTrendingScore } from '../utils/userTaste';
+import { formatRepublishInviteText } from '../utils/secretIdentity';
+import { computePollPercentages } from '../utils/whatWouldYouDo';
+import { StoryPollCounts } from '../services/pollService';
 import { AdPlaceholder, PageAdConfig } from './AdPlaceholder';
 import { ConfessLoader } from './ConfessLoader';
 import { StoryCard } from './StoryCard';
@@ -246,6 +255,12 @@ export const CommunityPage: React.FC<{
 export const ProfilePage: React.FC<{
   profile: UserProfile;
   stories: Story[];
+  myRemoteStories?: Story[];
+  myPollCounts?: Record<string, StoryPollCounts>;
+  trendingIds?: Set<string>;
+  secretCode?: string;
+  lang?: LanguageCode;
+  onRecoverByCode?: (code: string) => Promise<{ ok: boolean; count: number; error?: string }>;
   onUpdateProfile: (pseudo: string, avatarGradient: string) => void;
   onOpenConfess: () => void;
   handlers: CommonStoryHandlers;
@@ -253,6 +268,12 @@ export const ProfilePage: React.FC<{
 }> = ({
   profile,
   stories,
+  myRemoteStories = [],
+  myPollCounts = {},
+  trendingIds,
+  secretCode = '',
+  lang = 'FR',
+  onRecoverByCode,
   onUpdateProfile,
   onOpenConfess,
   handlers,
@@ -260,61 +281,248 @@ export const ProfilePage: React.FC<{
 }) => {
   const [tab, setTab] = useState<'mine' | 'metoo'>('mine');
   const [pseudoInput, setPseudoInput] = useState(profile.pseudo);
+  const [copiedCode, setCopiedCode] = useState(false);
+  const [recoverInput, setRecoverInput] = useState('');
+  const [recoverBusy, setRecoverBusy] = useState(false);
+  const [recoverMsg, setRecoverMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const myStories = stories.filter((s) => profile.myStoryIds.includes(s.id));
+  // Merge live Firestore "my stories" with local/cached IDs so views, hearts, comments update in real time
+  const myStories = React.useMemo(() => {
+    const map = new Map<string, Story>();
+    for (const s of stories) {
+      if (profile.myStoryIds.includes(s.id)) map.set(s.id, s);
+    }
+    for (const s of myRemoteStories) {
+      map.set(s.id, s);
+    }
+    return Array.from(map.values()).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+  }, [stories, myRemoteStories, profile.myStoryIds]);
+
   const meTooStories = stories.filter((s) => profile.meTooIds.includes(s.id));
   const shown = tab === 'mine' ? myStories : meTooStories;
   const badgeUnlocked = profile.readStoryIds.length >= 5;
 
+  const totalMyReactions = myStories.reduce(
+    (sum, s) =>
+      sum +
+      s.reactions.love +
+      s.reactions.laugh +
+      s.reactions.sad +
+      s.reactions.hug +
+      s.meTooCount,
+    0
+  );
+  const totalMyViews = myStories.reduce((sum, s) => sum + s.views, 0);
+  const totalMyComments = myStories.reduce(
+    (sum, s) => sum + (s.commentsCount ?? s.comments.length),
+    0
+  );
+  const totalMyVotes = myStories.reduce((sum, s) => {
+    const p = myPollCounts[s.id];
+    return sum + (p ? p.countA + p.countB : 0);
+  }, 0);
+
+  const handleCopySecretCode = () => {
+    if (!secretCode) return;
+    if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+      void navigator.clipboard.writeText(secretCode).catch(() => {});
+    }
+    setCopiedCode(true);
+    window.setTimeout(() => setCopiedCode(false), 1800);
+  };
+
+  const handleRecoverSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onRecoverByCode || !recoverInput.trim() || recoverBusy) return;
+    setRecoverBusy(true);
+    setRecoverMsg(null);
+    try {
+      const res = await onRecoverByCode(recoverInput.trim());
+      if (res.ok) {
+        setRecoverInput('');
+        setRecoverMsg({
+          ok: true,
+          text:
+            res.count > 0
+              ? `${res.count} histoire${res.count > 1 ? 's' : ''} retrouvée${res.count > 1 ? 's' : ''} en temps réel.`
+              : 'Code reconnu. Aucune histoire publiée pour le moment.',
+        });
+      } else {
+        setRecoverMsg({ ok: false, text: res.error || 'Code introuvable.' });
+      }
+    } finally {
+      setRecoverBusy(false);
+    }
+  };
+
   return (
     <div className="mx-auto max-w-[920px] px-4 py-6 md:px-6 md:py-8">
-      <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-6 shadow-pink-soft dark:border-white/10 dark:bg-[#141018]">
+      <div className="rounded-[24px] border border-[#F3E4EC] bg-white p-5 shadow-pink-soft sm:p-6 dark:border-white/10 dark:bg-[#141018]">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div
               style={{ background: profile.avatarGradient }}
-              className="flex h-16 w-16 items-center justify-center rounded-full text-white shadow-md"
+              className="flex h-14 w-14 items-center justify-center rounded-full text-white shadow-md sm:h-16 sm:w-16"
             >
               {profile.pseudo ? (
                 <span className="font-display text-[24px] font-extrabold">
                   {profile.pseudo.slice(0, 1).toUpperCase()}
                 </span>
               ) : (
-                <UserRound className="h-8 w-8" />
+                <UserRound className="h-7 w-7 sm:h-8 sm:w-8" />
               )}
             </div>
             <div>
               <h1 className="font-display text-[22px] font-extrabold text-[#0A0A0A] dark:text-white">
-                {profile.pseudo || 'Lecteur anonyme'}
+                {lang === 'EN' ? 'My stories' : 'Mes histoires'}
               </h1>
               <p className="text-[13px] text-[#6B5F66] dark:text-zinc-400">
-                {myStories.length} histoire{myStories.length > 1 ? 's' : ''} · {meTooStories.length}{' '}
-                &ldquo;Moi aussi&rdquo; · {profile.readStoryIds.length} lues
+                <span className="tabular-nums">{myStories.length}</span> histoire
+                {myStories.length > 1 ? 's' : ''} ·{' '}
+                <span className="tabular-nums">{meTooStories.length}</span> « Moi aussi » ·{' '}
+                <span className="tabular-nums">{profile.readStoryIds.length}</span> lues
               </p>
-              <p className="mt-0.5 text-[11.5px] font-semibold text-[#FF2E7A]">
-                Session anonyme active
+              <p className="mt-0.5 text-[11.5px] font-semibold text-[#D01057] dark:text-[#FF8BB4]">
+                Sans compte · Suivi en temps réel
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <div
-              className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] font-bold ${
-                badgeUnlocked
-                  ? 'bg-[#FFE6F0] text-[#D8155E] dark:bg-[#3A1427] dark:text-[#FF8BB4]'
-                  : 'bg-[#F5ECF0] text-[#7D6E76] dark:bg-white/10 dark:text-zinc-400'
-              }`}
-            >
-              <Award className="h-4 w-4" />
-              <span>{badgeUnlocked ? 'Auditeur fidèle ✓' : 'Badge en cours'}</span>
-            </div>
+          <div
+            className={`inline-flex items-center gap-2 rounded-full px-3.5 py-2 text-[12px] font-bold ${
+              badgeUnlocked
+                ? 'bg-[#FFE6F0] text-[#D8155E] dark:bg-[#3A1427] dark:text-[#FF8BB4]'
+                : 'bg-[#F5ECF0] text-[#7D6E76] dark:bg-white/10 dark:text-zinc-400'
+            }`}
+          >
+            <Award className="h-4 w-4" />
+            <span>{badgeUnlocked ? 'Auditeur fidèle ✓' : 'Badge en cours'}</span>
           </div>
         </div>
+
+        {/* Secret Personal Code Box */}
+        {secretCode && (
+          <div className="mt-5 rounded-[18px] border border-[#F2DCE6] bg-[#FFF8FB] p-4 dark:border-white/10 dark:bg-[#1C1523]">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0">
+                <p className="inline-flex items-center gap-1.5 text-[11.5px] font-bold uppercase tracking-[0.06em] text-[#D01057] dark:text-[#FF8BB4]">
+                  <KeyRound className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{lang === 'EN' ? 'Your secret code' : 'Ton code personnel secret'}</span>
+                </p>
+                <p className="mt-1 font-display text-[22px] font-extrabold tracking-tight tabular-nums text-[#0A0A0A] dark:text-white">
+                  {secretCode}
+                </p>
+                <p className="mt-0.5 text-[12px] text-[#5C5157] dark:text-zinc-400">
+                  {lang === 'EN'
+                    ? 'Keep it to find your stories from any device without creating an account.'
+                    : 'Garde-le pour retrouver tes histoires sur n’importe quel appareil, sans créer de compte.'}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleCopySecretCode}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border border-[#E7CFD9] bg-white px-4 py-2 text-[12.5px] font-bold text-[#0A0A0A] transition-colors hover:border-[#FF2E7A] hover:text-[#D01057] dark:border-white/15 dark:bg-[#141018] dark:text-white"
+              >
+                {copiedCode ? (
+                  <>
+                    <Check className="h-3.5 w-3.5 text-emerald-500" />
+                    <span>{lang === 'EN' ? 'Copied' : 'Copié'}</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="h-3.5 w-3.5" />
+                    <span>{lang === 'EN' ? 'Copy code' : 'Copier'}</span>
+                  </>
+                )}
+              </button>
+            </div>
+
+            {onRecoverByCode && (
+              <form
+                onSubmit={(e) => void handleRecoverSubmit(e)}
+                className="mt-3 flex flex-wrap items-center gap-2 border-t border-[#F2DCE6] pt-3 dark:border-white/10"
+              >
+                <input
+                  type="text"
+                  value={recoverInput}
+                  onChange={(e) => setRecoverInput(e.target.value)}
+                  maxLength={24}
+                  placeholder={lang === 'EN' ? 'Restore a code (e.g. confess-4821)' : 'Retrouver un code (ex. confess-4821)'}
+                  className="min-w-[200px] flex-1 rounded-full border border-[#EED8E3] bg-white px-3.5 py-2 text-[13px] text-[#0A0A0A] focus:border-[#FF2E7A] focus:outline-none dark:border-white/15 dark:bg-[#0B090D] dark:text-white"
+                />
+                <button
+                  type="submit"
+                  disabled={recoverBusy || !recoverInput.trim()}
+                  className="rounded-full bg-[#0A0A0A] px-4 py-2 text-[12px] font-bold text-white transition-opacity disabled:opacity-50 dark:bg-[#FF2E7A]"
+                >
+                  {recoverBusy
+                    ? 'Recherche…'
+                    : lang === 'EN'
+                      ? 'Restore'
+                      : 'Retrouver'}
+                </button>
+              </form>
+            )}
+            {recoverMsg && (
+              <p
+                className={`mt-2 text-[12px] font-semibold ${
+                  recoverMsg.ok
+                    ? 'text-emerald-600 dark:text-emerald-400'
+                    : 'text-[#C81255] dark:text-[#FF8BB4]'
+                }`}
+              >
+                {recoverMsg.text}
+              </p>
+            )}
+          </div>
+        )}
+
+        {/* Real-time aggregate stats row when the visitor has published at least 1 story */}
+        {myStories.length > 0 && (
+          <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <div className="rounded-[14px] border border-[#F3E4EC] bg-[#FFF9FB] px-3.5 py-2.5 dark:border-white/10 dark:bg-[#19131F]">
+              <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B5F66] dark:text-zinc-400">
+                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'EN' ? 'Views' : 'Vues'}</span>
+              </p>
+              <p className="mt-0.5 font-display text-[20px] font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
+                {formatCompact(totalMyViews)}
+              </p>
+            </div>
+            <div className="rounded-[14px] border border-[#F3E4EC] bg-[#FFF9FB] px-3.5 py-2.5 dark:border-white/10 dark:bg-[#19131F]">
+              <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B5F66] dark:text-zinc-400">
+                <Heart className="h-3.5 w-3.5 text-[#FF2E7A]" aria-hidden="true" />
+                <span>{lang === 'EN' ? 'Reactions' : 'Réactions'}</span>
+              </p>
+              <p className="mt-0.5 font-display text-[20px] font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
+                {formatCompact(totalMyReactions)}
+              </p>
+            </div>
+            <div className="rounded-[14px] border border-[#F3E4EC] bg-[#FFF9FB] px-3.5 py-2.5 dark:border-white/10 dark:bg-[#19131F]">
+              <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B5F66] dark:text-zinc-400">
+                <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>{lang === 'EN' ? 'Comments' : 'Commentaires'}</span>
+              </p>
+              <p className="mt-0.5 font-display text-[20px] font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
+                {formatCompact(totalMyComments)}
+              </p>
+            </div>
+            <div className="rounded-[14px] border border-[#F3E4EC] bg-[#FFF9FB] px-3.5 py-2.5 dark:border-white/10 dark:bg-[#19131F]">
+              <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#6B5F66] dark:text-zinc-400">
+                <Scale className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Votes</span>
+              </p>
+              <p className="mt-0.5 font-display text-[20px] font-extrabold tabular-nums text-[#0A0A0A] dark:text-white">
+                {formatCompact(totalMyVotes)}
+              </p>
+            </div>
+          </div>
+        )}
 
         <div className="mt-5 grid grid-cols-1 gap-4 border-t border-[#F4E6ED] pt-5 sm:grid-cols-2 dark:border-white/10">
           <div>
             <label className="text-[12px] font-bold text-[#0A0A0A] dark:text-zinc-200">
-              Ton pseudo (optionnel, sauvegardé localement)
+              Ton pseudo (optionnel)
             </label>
             <div className="mt-1.5 flex gap-2">
               <input
@@ -357,6 +565,23 @@ export const ProfilePage: React.FC<{
         </div>
       </div>
 
+      {/* Republish invitation after receiving reactions */}
+      {totalMyReactions > 0 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-[#F2DCE6] bg-[#FFF5F9] px-4 py-3.5 dark:border-[#FF2E7A]/25 dark:bg-[#221520]">
+          <p className="text-[13.5px] font-semibold text-[#0A0A0A] dark:text-zinc-100">
+            {formatRepublishInviteText(totalMyReactions, lang)}
+          </p>
+          <button
+            type="button"
+            onClick={onOpenConfess}
+            className="bg-pink-gradient shadow-pink-btn inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full px-4 py-2 text-[12.5px] font-bold text-white transition-transform hover:scale-[1.02] active:scale-[0.97]"
+          >
+            <PenLine className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>{lang === 'EN' ? 'Share another secret' : 'Raconte ton secret'}</span>
+          </button>
+        </div>
+      )}
+
       {/* Tabs */}
       <div className="mt-6 flex items-center gap-2">
         <button
@@ -397,28 +622,69 @@ export const ProfilePage: React.FC<{
                 onClick={onOpenConfess}
                 className="bg-pink-gradient shadow-pink-btn mt-4 rounded-full px-5 py-2.5 text-[13px] font-bold text-white"
               >
-                Écrire ma première confession
+                Raconte ton secret
               </button>
             )}
           </div>
         ) : (
-          shown.map((story) => (
-            <StoryCard
-              key={story.id}
-              story={story}
-              userReactions={handlers.profile.likedReactions[story.id] || {}}
-              isMeToo={handlers.profile.meTooIds.includes(story.id)}
-              isReported={handlers.profile.reportedIds.includes(story.id)}
-              onReact={handlers.onReact}
-              onMeToo={handlers.onMeToo}
-              onAddComment={handlers.onAddComment}
-              onLoadComments={handlers.onLoadComments}
-              onReport={handlers.onReport}
-              onShare={handlers.onShare}
-              onOpenDetail={handlers.onOpenDetail}
-              onMarkRead={handlers.onMarkRead}
-            />
-          ))
+          shown.map((story) => {
+            const poll = myPollCounts[story.id];
+            const pollPct = poll ? computePollPercentages(poll.countA, poll.countB) : null;
+            const totalReactions =
+              story.reactions.love +
+              story.reactions.laugh +
+              story.reactions.sad +
+              story.reactions.hug +
+              story.meTooCount;
+            const isHot = trendingIds?.has(story.id);
+            return (
+              <div key={story.id} className="space-y-1.5">
+                {tab === 'mine' && (
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-1 text-[12px] font-medium text-[#5C5157] dark:text-zinc-400">
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      {formatCompact(story.views)} vues
+                    </span>
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <Heart className="h-3.5 w-3.5 text-[#FF2E7A]" aria-hidden="true" />
+                      {formatCompact(totalReactions)} cœurs
+                    </span>
+                    <span className="inline-flex items-center gap-1 tabular-nums">
+                      <MessageCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                      {formatCompact(story.commentsCount ?? story.comments.length)} com.
+                    </span>
+                    {pollPct && pollPct.total > 0 && (
+                      <span className="inline-flex items-center gap-1 tabular-nums text-[#0A0A0A] dark:text-zinc-200">
+                        <Scale className="h-3.5 w-3.5 text-[#FF2E7A]" aria-hidden="true" />
+                        {pollPct.total} vote{pollPct.total > 1 ? 's' : ''} ({pollPct.pctA}% / {pollPct.pctB}%)
+                      </span>
+                    )}
+                    {isHot && (
+                      <span className="inline-flex items-center gap-0.5 font-bold text-[#D01057] dark:text-[#FF8BB4]">
+                        <Flame className="h-3.5 w-3.5" aria-hidden="true" />
+                        Tendance
+                      </span>
+                    )}
+                  </div>
+                )}
+                <StoryCard
+                  story={story}
+                  userReactions={handlers.profile.likedReactions[story.id] || {}}
+                  isMeToo={handlers.profile.meTooIds.includes(story.id)}
+                  isReported={handlers.profile.reportedIds.includes(story.id)}
+                  isTrending={isHot}
+                  onReact={handlers.onReact}
+                  onMeToo={handlers.onMeToo}
+                  onAddComment={handlers.onAddComment}
+                  onLoadComments={handlers.onLoadComments}
+                  onReport={handlers.onReport}
+                  onShare={handlers.onShare}
+                  onOpenDetail={handlers.onOpenDetail}
+                  onMarkRead={handlers.onMarkRead}
+                />
+              </div>
+            );
+          })
         )}
       </div>
 

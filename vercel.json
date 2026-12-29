@@ -63,6 +63,14 @@
       "destination": "/api/seo?action=sitemap"
     },
     {
+      "source": "/sitemap-all.xml",
+      "destination": "/api/seo?action=sitemap-all"
+    },
+    {
+      "source": "/sitemap-all.xml/",
+      "destination": "/api/seo?action=sitemap-all"
+    },
+    {
       "source": "/sitemap-pages.xml",
       "destination": "/api/seo?action=sitemap-pages"
     },

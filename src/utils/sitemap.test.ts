@@ -153,4 +153,49 @@ describe('sitemap index and section sitemaps', () => {
     expect(xml).toContain('<lastmod>2026-12-24</lastmod>');
     expect(xml).toContain('<lastmod>2026-12-22</lastmod>');
   });
+
+  it('includes valid lastmod dates on every core page and category page', () => {
+    const pages = buildPagesSitemapXml([], []);
+    const pageLastmods = Array.from(pages.xml.matchAll(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g));
+    expect(pageLastmods.length).toBe(pages.urlCount);
+
+    const cats = buildCategoriesSitemapXml([]);
+    const catLastmods = Array.from(cats.xml.matchAll(/<lastmod>\d{4}-\d{2}-\d{2}<\/lastmod>/g));
+    expect(catLastmods.length).toBe(cats.urlCount);
+  });
 });
+
+import {
+  ALL_STORY_CATS,
+  getCategorySeoCopy,
+  HOME_SEO_COPY,
+  STATIC_ROUTE_SEO,
+} from '../../api/_shared';
+
+describe('per-page SEO copy quality', () => {
+  it('provides unique, rich titles, descriptions, and multi-paragraph content for every page', () => {
+    const allPages = [
+      HOME_SEO_COPY.FR,
+      HOME_SEO_COPY.EN,
+      ...Object.values(STATIC_ROUTE_SEO),
+      ...ALL_STORY_CATS.map((c) => getCategorySeoCopy('FR', c)),
+      ...ALL_STORY_CATS.map((c) => getCategorySeoCopy('EN', c)),
+    ];
+
+    const titles = allPages.map((p) => p.title);
+    const descs = allPages.map((p) => p.description);
+
+    expect(new Set(titles).size).toBe(titles.length);
+    expect(new Set(descs).size).toBe(descs.length);
+
+    for (const p of allPages) {
+      expect(p.title.length).toBeGreaterThanOrEqual(30);
+      expect(p.title.length).toBeLessThanOrEqual(70);
+      expect(p.description.length).toBeGreaterThanOrEqual(115);
+      expect(p.description.length).toBeLessThanOrEqual(170);
+      expect(p.paragraphs.length).toBeGreaterThanOrEqual(2);
+      expect(p.faqs.length).toBeGreaterThanOrEqual(1);
+    }
+  });
+});
+

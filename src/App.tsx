@@ -9,13 +9,15 @@ import {
   User,
 } from 'firebase/auth';
 import { DocumentData, QueryDocumentSnapshot } from 'firebase/firestore';
-import { MapPin, Search, Sparkles } from 'lucide-react';
+import { MapPin, PenLine, Search, Sparkles, X } from 'lucide-react';
 import { AdPlaceholder, PageAdConfig } from './components/AdPlaceholder';
 import { ConfessLoader } from './components/ConfessLoader';
+import { DailyChallengeCard } from './components/DailyChallengeCard';
 import { ErrorPage } from './components/ErrorPage';
 import { Footer } from './components/Footer';
 import { Header } from './components/Header';
 import { Hero } from './components/Hero';
+import { LivePulseStrip } from './components/LivePulseStrip';
 import { MobileNav } from './components/MobileNav';
 import { Sidebar } from './components/Sidebar';
 import { StoryCard } from './components/StoryCard';
@@ -83,6 +85,33 @@ import {
   doesAlertMatchSubscriptions,
   FollowSubscriptionDoc,
 } from './utils/pushAudience';
+import {
+  emitLiveEvent,
+  emitStoryNotification,
+  ensureVisitorSecretCode,
+  formatLiveEventMessage,
+  LiveEventDoc,
+  markStoryNotificationsRead,
+  pingOnlinePresence,
+  recoverStoriesBySecretCode,
+  StoryNotificationDoc,
+  subscribeLiveEvents,
+  subscribeLiveOnlineCount,
+  subscribeMyPublishedStories,
+  subscribeStoryNotifications,
+  subscribeStoryPollsMap,
+  syncSecretCodeStories,
+} from './services/loopService';
+import { fetchStoryPollCounts, StoryPollCounts } from './services/pollService';
+import { DailyChallenge, getDailyChallenge } from './utils/dailyChallenge';
+import {
+  formatReturnBannerText,
+  generateSecretCode,
+  readAndBumpLastVisitAt,
+  readRecoveredStoryIds,
+  readStoredSecretCode,
+  saveStoredSecretCode,
+} from './utils/secretIdentity';
 import {
   ActuArticle,
   AppRoute,
@@ -406,7 +435,27 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   const [confessOpen, setConfessOpen] = useState(false);
   const [confessInitialDraft, setConfessInitialDraft] = useState('');
+  const [confessInitialCategory, setConfessInitialCategory] = useState<StoryCategory | null>(null);
   const [shareStory, setShareStory] = useState<Story | null>(null);
+
+  // Anonymous secret identity & real-time addictive loop state
+  const [secretCode, setSecretCode] = useState<string>(
+    () => readStoredSecretCode() || saveStoredSecretCode(generateSecretCode())
+  );
+  const [recoveredStoryIds, setRecoveredStoryIds] = useState<string[]>(() =>
+    readRecoveredStoryIds()
+  );
+  const [myRemoteStories, setMyRemoteStories] = useState<Story[]>([]);
+  const [myPollCounts, setMyPollCounts] = useState<Record<string, StoryPollCounts>>({});
+  const [internalNotifications, setInternalNotifications] = useState<StoryNotificationDoc[]>([]);
+  const [liveEvents, setLiveEvents] = useState<LiveEventDoc[]>([]);
+  const [liveOnlineCount, setLiveOnlineCount] = useState<number>(1);
+  const [returnBannerDismissed, setReturnBannerDismissed] = useState<boolean>(false);
+  const previousVisitAtRef = useRef<number | null>(null);
+  if (previousVisitAtRef.current === null && typeof window !== 'undefined') {
+    previousVisitAtRef.current = readAndBumpLastVisitAt() || 0;
+  }
+  const trendingNotifiedRef = useRef<Set<string>>(new Set());
 
   // Follow / Sequel subscriptions & real-time notification center
   const [followSubscriptions, setFollowSubscriptions] = useState<FollowSubscriptionDoc[]>(
@@ -423,6 +472,7 @@ export default function App() {
   const [enablingPush, setEnablingPush] = useState(false);
   const seenAlertIdsRef = useRef<Set<string> | null>(null);
   const seenCampaignIdsRef = useRef<Set<string> | null>(null);
+  const seenInternalNotifIdsRef = useRef<Set<string> | null>(null);
   const followSubsRef = useRef<FollowSubscriptionDoc[]>(followSubscriptions);
   followSubsRef.current = followSubscriptions;
 
@@ -683,11 +733,19 @@ export default function App() {
     (cookieManuallyOpened ||
       (popupGateOpen && !isWwydViewCandidate && (isLegalPage(route.page) || !isDeferredOnboardingVisible)));
 
-  const openConfessWithDraft = useCallback((draft?: string) => {
+  const openConfessWithDraft = useCallback((draft?: string, category?: StoryCategory | null) => {
     setConfessInitialDraft(draft || '');
+    setConfessInitialCategory(category || null);
     setFirstPostPopupOpen(false);
     setConfessOpen(true);
   }, []);
+
+  const handleStartDailyChallenge = useCallback(
+    (challenge: DailyChallenge) => {
+      openConfessWithDraft(challenge.starterDraft, challenge.category);
+    },
+    [openConfessWithDraft]
+  );
 
   const firstPostPopupBlocked =
     !popupGateOpen ||
@@ -1324,7 +1382,7 @@ export default function App() {
     const dayAgo = Date.now() - 24 * 60 * 60 * 1000;
     return langStories.filter((s) => (s.createdAtMs || 0) >= dayAgo).length;
   }, [langStories]);
-  const onlineCount = authUser ? 1 : 0;
+  const onlineCount = Math.max(liveOnlineCount, authUser ? 1 : 0);
   const storiesToday = storiesTodayReal;
 
   // Session reading timer
@@ -1524,6 +1582,26 @@ export default function App() {
         if (ok) {
           try {
             await toggleReactionInFirestore(storyId, type, already);
+            if (!already && target) {
+              void emitLiveEvent({
+                type,
+                category: target.category,
+                lang: target.lang,
+                storyId: target.id,
+                storyTitle: target.title,
+              });
+              if (target.authorId) {
+                const actorKey = (auth.currentUser?.uid || 'u').slice(0, 16);
+                void emitStoryNotification({
+                  recipientAuthorId: target.authorId,
+                  storyId: target.id,
+                  storyTitle: target.title,
+                  type: 'reaction',
+                  notifId: `react_${target.id}_${actorKey}_${type}`.slice(0, 120),
+                  message: `Quelqu’un a réagi à « ${target.title.slice(0, 80)} »`,
+                });
+              }
+            }
           } catch {
             // Keep smooth optimistic state without showing errors
           }
@@ -1579,6 +1657,26 @@ export default function App() {
         if (ok) {
           try {
             await toggleReactionInFirestore(storyId, 'moiAussi', already);
+            if (!already && target) {
+              void emitLiveEvent({
+                type: 'moiAussi',
+                category: target.category,
+                lang: target.lang,
+                storyId: target.id,
+                storyTitle: target.title,
+              });
+              if (target.authorId) {
+                const actorKey = (auth.currentUser?.uid || 'u').slice(0, 16);
+                void emitStoryNotification({
+                  recipientAuthorId: target.authorId,
+                  storyId: target.id,
+                  storyTitle: target.title,
+                  type: 'reaction',
+                  notifId: `metoo_${target.id}_${actorKey}`.slice(0, 120),
+                  message: `Quelqu’un a dit « Moi aussi » sur « ${target.title.slice(0, 80)} »`,
+                });
+              }
+            }
           } catch {
             // Keep smooth optimistic state without showing errors
           }
@@ -1704,6 +1802,23 @@ export default function App() {
             if (target) {
               learnTaste('comment', target);
               trackGA4Event('comment', { lang: target.lang, category: target.category });
+              void emitLiveEvent({
+                type: 'comment',
+                category: target.category,
+                lang: target.lang,
+                storyId: target.id,
+                storyTitle: target.title,
+              });
+              if (target.authorId) {
+                void emitStoryNotification({
+                  recipientAuthorId: target.authorId,
+                  storyId: target.id,
+                  storyTitle: target.title,
+                  type: 'comment',
+                  notifId: `com_${added.id}`.slice(0, 120),
+                  message: `Quelqu’un a commenté ton histoire « ${target.title.slice(0, 80)} »`,
+                });
+              }
             }
             pushToast('Réponse publiée anonymement', 'Merci pour ta bienveillance', 'success');
             return;
@@ -1830,12 +1945,43 @@ export default function App() {
     [stories, trackView, learnTaste, pushToast]
   );
 
-  const handleWwydVote = useCallback((storyId: string) => {
-    if (!wwydVoteIdsRef.current.has(storyId)) {
-      wwydVoteIdsRef.current.add(storyId);
-      setWwydVotesCount(wwydVoteIdsRef.current.size);
-    }
-  }, []);
+  const handleWwydVote = useCallback(
+    (storyId: string) => {
+      if (!wwydVoteIdsRef.current.has(storyId)) {
+        wwydVoteIdsRef.current.add(storyId);
+        setWwydVotesCount(wwydVoteIdsRef.current.size);
+      }
+      const target = stories.find((s) => s.id === storyId);
+      if (!target || !target.isFromFirestore) return;
+      void emitLiveEvent({
+        type: 'vote',
+        category: target.category,
+        lang: target.lang,
+        storyId: target.id,
+        storyTitle: target.title,
+      });
+      if (target.authorId) {
+        void fetchStoryPollCounts(storyId).then((counts) => {
+          if (!counts) return;
+          const total = counts.countA + counts.countB;
+          if (total < 2) return;
+          const pctAgainst = Math.round((counts.countB / total) * 100);
+          if (pctAgainst < 50) return;
+          const bucket = Math.floor(total / 3);
+          void emitStoryNotification({
+            recipientAuthorId: target.authorId || '',
+            storyId: target.id,
+            storyTitle: target.title,
+            type: 'poll_against',
+            percentAgainst: pctAgainst,
+            notifId: `poll_${target.id}_${bucket}`.slice(0, 120),
+            message: `${pctAgainst}% des gens ont voté contre toi sur « ${target.title.slice(0, 70)} »`,
+          });
+        });
+      }
+    },
+    [stories]
+  );
 
   const handleExitWwyd = useCallback(() => {
     markWwydDismissed();
@@ -1846,6 +1992,135 @@ export default function App() {
   useEffect(() => {
     void registerPushServiceWorker();
   }, []);
+
+  // Ensure anonymous secret recovery code (confess-XXXX) & sync published story IDs
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || route.page === 'admin') return;
+    let active = true;
+    void ensureVisitorSecretCode(authUser.uid, profile.myStoryIds).then((code) => {
+      if (active && code) setSecretCode(code);
+    });
+    return () => {
+      active = false;
+    };
+  }, [authReady, authUser?.uid, route.page]);
+
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || !secretCode || profile.myStoryIds.length === 0) return;
+    void syncSecretCodeStories(secretCode, profile.myStoryIds, authUser.uid);
+  }, [authReady, authUser?.uid, secretCode, profile.myStoryIds]);
+
+  // Real-time "Mes histoires" & poll counts subscriptions
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || route.page === 'admin') return;
+    return subscribeMyPublishedStories(authUser.uid, recoveredStoryIds, (list) => {
+      setMyRemoteStories(list);
+      if (list.length > 0) {
+        const ids = list.map((s) => s.id);
+        setProfile((prev) => {
+          const merged = Array.from(new Set([...ids, ...prev.myStoryIds]));
+          return merged.length === prev.myStoryIds.length ? prev : { ...prev, myStoryIds: merged };
+        });
+      }
+    });
+  }, [authReady, authUser?.uid, recoveredStoryIds, route.page]);
+
+  const myPollStoryIdsKey = useMemo(
+    () =>
+      myRemoteStories
+        .filter((s) => s.isFromFirestore)
+        .slice(0, 10)
+        .map((s) => s.id)
+        .join(','),
+    [myRemoteStories]
+  );
+
+  useEffect(() => {
+    if (!myPollStoryIdsKey || route.page === 'admin') return;
+    const ids = myPollStoryIdsKey.split(',').filter(Boolean);
+    return subscribeStoryPollsMap(ids, (countsMap) => {
+      setMyPollCounts(countsMap);
+    });
+  }, [myPollStoryIdsKey, route.page]);
+
+  // Real-time internal author notifications (comments, reactions, trending, votes against)
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || route.page === 'admin') return;
+    return subscribeStoryNotifications(authUser.uid, (list) => {
+      setInternalNotifications(list);
+      if (seenInternalNotifIdsRef.current === null) {
+        seenInternalNotifIdsRef.current = new Set(list.map((n) => n.id));
+        return;
+      }
+      for (const n of list) {
+        if (seenInternalNotifIdsRef.current.has(n.id)) continue;
+        seenInternalNotifIdsRef.current.add(n.id);
+        if (!n.read) {
+          pushToast(
+            n.type === 'comment'
+              ? 'Nouveau commentaire'
+              : n.type === 'trending'
+                ? 'En tendance !'
+                : n.type === 'poll_against'
+                  ? 'Résultat de ton dilemme'
+                  : 'Nouvelle réaction',
+            n.message,
+            'pink'
+          );
+        }
+      }
+    });
+  }, [authReady, authUser?.uid, route.page, pushToast]);
+
+  // Real-time public signs of life (zero-PII online pings + latest reactions stream)
+  useEffect(() => {
+    if (route.page === 'admin') return;
+    const unsubEvents = subscribeLiveEvents((events) => {
+      setLiveEvents(events);
+    }, 8);
+    const unsubOnline = subscribeLiveOnlineCount((count) => {
+      setLiveOnlineCount(count);
+    });
+    return () => {
+      unsubEvents();
+      unsubOnline();
+    };
+  }, [route.page]);
+
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || route.page === 'admin') return;
+    const pingIfVisible = () => {
+      if (typeof document === 'undefined' || !document.hidden) {
+        void pingOnlinePresence();
+      }
+    };
+    pingIfVisible();
+    const id = window.setInterval(pingIfVisible, 60_000);
+    return () => window.clearInterval(id);
+  }, [authReady, authUser?.uid, route.page]);
+
+  const handleRecoverByCode = useCallback(
+    async (rawCode: string): Promise<{ ok: boolean; count: number; error?: string }> => {
+      const res = await recoverStoriesBySecretCode(rawCode);
+      if (!res.ok) return { ok: false, count: 0, error: res.error };
+      setSecretCode(res.code);
+      setRecoveredStoryIds(res.storyIds);
+      if (res.stories.length > 0) {
+        setMyRemoteStories((prev) => {
+          const map = new Map<string, Story>();
+          [...res.stories, ...prev].forEach((s) => map.set(s.id, s));
+          return Array.from(map.values()).sort((a, b) => (b.createdAtMs || 0) - (a.createdAtMs || 0));
+        });
+        setProfile((prev) => ({
+          ...prev,
+          myStoryIds: Array.from(new Set([...res.storyIds, ...prev.myStoryIds])),
+        }));
+      }
+      pushToast('Code retrouvé', `${res.stories.length} histoire(s) synchronisée(s)`, 'success');
+      return { ok: true, count: res.stories.length };
+    },
+    [pushToast]
+  );
 
   // Subscribe to the signed-in reader's followed authors/stories
   useEffect(() => {
@@ -1971,12 +2246,20 @@ export default function App() {
       buildInboxItems({
         alerts: storyAlerts,
         campaigns: pushCampaigns,
+        internalNotifications,
         seenIds: seenNotificationIds,
         matchesAlert: (alert) =>
           !(authUser?.uid && alert.authorId === authUser.uid) &&
           doesAlertMatchSubscriptions(alert, followSubscriptions),
       }),
-    [storyAlerts, pushCampaigns, seenNotificationIds, followSubscriptions, authUser?.uid]
+    [
+      storyAlerts,
+      pushCampaigns,
+      internalNotifications,
+      seenNotificationIds,
+      followSubscriptions,
+      authUser?.uid,
+    ]
   );
 
   const unreadNotifications = useMemo(
@@ -1984,18 +2267,37 @@ export default function App() {
     [notificationItems]
   );
 
+  const unreadInternalCount = useMemo(
+    () => internalNotifications.filter((n) => !n.read).length,
+    [internalNotifications]
+  );
+
   const handleMarkAllNotificationsRead = useCallback(() => {
-    const next = markNotificationIdsSeen(notificationItems.map((i) => i.id));
+    const publicIds = notificationItems.filter((i) => !i.isInternal).map((i) => i.id);
+    const next = markNotificationIdsSeen(publicIds);
     setSeenNotificationIds(next);
-  }, [notificationItems]);
+    const unreadInternalIds = internalNotifications.filter((n) => !n.read).map((n) => n.id);
+    if (authUser?.uid && unreadInternalIds.length > 0) {
+      setInternalNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+      void markStoryNotificationsRead(authUser.uid, unreadInternalIds).catch(() => {});
+    }
+  }, [notificationItems, internalNotifications, authUser?.uid]);
 
   const handleOpenNotificationItem = useCallback(
     (item: NotificationInboxItem) => {
-      const next = markNotificationIdsSeen([item.id]);
-      setSeenNotificationIds(next);
+      if (item.isInternal && authUser?.uid) {
+        const rawId = item.id.replace(/^in_/, '');
+        setInternalNotifications((prev) =>
+          prev.map((n) => (n.id === rawId ? { ...n, read: true } : n))
+        );
+        void markStoryNotificationsRead(authUser.uid, [rawId]).catch(() => {});
+      } else {
+        const next = markNotificationIdsSeen([item.id]);
+        setSeenNotificationIds(next);
+      }
       navigate(item.url || '/');
     },
-    [navigate]
+    [navigate, authUser?.uid]
   );
 
   // ── Publish Story: saves remotely when signed in, seamlessly saves locally if auth isn't ready ──
@@ -2055,6 +2357,20 @@ export default function App() {
             isSequel: story.isSequel,
           });
           void createStoryAlertOnPublish(story);
+          void emitLiveEvent({
+            type: 'publish',
+            category: story.category,
+            lang: story.lang,
+            storyId: story.id,
+            storyTitle: story.title,
+          });
+          if (secretCode && auth.currentUser?.uid) {
+            void syncSecretCodeStories(
+              secretCode,
+              [story.id, ...profile.myStoryIds],
+              auth.currentUser.uid
+            );
+          }
           publishedRemotely = true;
         } catch {
           // Fall back seamlessly to local publication with zero error banner
@@ -2090,6 +2406,7 @@ export default function App() {
         myStoryIds: [story.id, ...prev.myStoryIds],
       }));
       setConfessInitialDraft('');
+      setConfessInitialCategory(null);
       setSelectedCategory('tout');
       setSearchQuery('');
       navigate('/');
@@ -2103,7 +2420,8 @@ export default function App() {
     [
       ensureSignedIn,
       firstPostDone,
-      profile.myStoryIds.length,
+      profile.myStoryIds,
+      secretCode,
       navigate,
       pushToast,
       isBanned,
@@ -2308,6 +2626,50 @@ export default function App() {
       .slice(0, 5);
   }, [langStories]);
 
+  const trendingIdSet = useMemo(
+    () => new Set(trendingStories.map((s) => s.id)),
+    [trendingStories]
+  );
+
+  // Notify author once if one of their published Firestore stories enters top trending
+  useEffect(() => {
+    if (!authReady || !authUser?.uid || route.page === 'admin') return;
+    for (const s of trendingStories.slice(0, 3)) {
+      if (!s.isFromFirestore || s.authorId !== authUser.uid) continue;
+      const totalEng =
+        s.reactions.love +
+        s.reactions.laugh +
+        s.reactions.sad +
+        s.reactions.hug +
+        s.meTooCount +
+        (s.commentsCount ?? s.comments.length);
+      if (totalEng < 2 || trendingNotifiedRef.current.has(s.id)) continue;
+      trendingNotifiedRef.current.add(s.id);
+      void emitStoryNotification({
+        recipientAuthorId: authUser.uid,
+        storyId: s.id,
+        storyTitle: s.title,
+        type: 'trending',
+        notifId: `trend_${s.id}`.slice(0, 120),
+        message: `Ton histoire « ${s.title.slice(0, 75)} » monte en tendance`,
+        reactionCount: totalEng,
+        allowSelf: true,
+      });
+    }
+  }, [authReady, authUser?.uid, trendingStories, route.page]);
+
+  const dailyChallenge = useMemo(() => getDailyChallenge(activeLang), [activeLang]);
+
+  const latestLiveEvent = useMemo(() => {
+    const match = liveEvents.find((ev) => ev.lang === activeLang) || liveEvents[0] || null;
+    return match;
+  }, [liveEvents, activeLang]);
+
+  const latestLiveEventText = useMemo(
+    () => (latestLiveEvent ? formatLiveEventMessage(latestLiveEvent, activeLang) : null),
+    [latestLiveEvent, activeLang]
+  );
+
   const pageAdConfig: PageAdConfig = {
     enabled: siteConfig.adsEnabled && userTaste.onboardingCompleted,
     consentAccepted: cookieConsent === 'accepted',
@@ -2382,6 +2744,9 @@ export default function App() {
           lang={activeLang}
           likedReactions={profile.likedReactions}
           meTooIds={profile.meTooIds}
+          onlineCount={onlineCount}
+          trendingIds={trendingIdSet}
+          latestEventText={latestLiveEventText}
           onReact={(id, type) => void handleReact(id, type)}
           onMeToo={(id) => void handleMeToo(id)}
           onOpenDetail={(id) => {
@@ -2390,6 +2755,11 @@ export default function App() {
           }}
           onStoryRead={handleMarkRead}
           onVoteCast={(storyId) => handleWwydVote(storyId)}
+          onOpenConfess={() => {
+            setConfessInitialCategory(null);
+            setConfessInitialDraft('');
+            setConfessOpen(true);
+          }}
           onExitToSite={handleExitWwyd}
         />
       )}
@@ -2421,6 +2791,43 @@ export default function App() {
           onOpenNotificationItem={handleOpenNotificationItem}
         />
       )}
+
+      {!isAdminRoute &&
+        !isOnboardingActive &&
+        !isWwydActive &&
+        !returnBannerDismissed &&
+        unreadInternalCount > 0 && (() => {
+          const copy = formatReturnBannerText(unreadInternalCount, activeLang);
+          return (
+            <div className="border-b border-[#F2DCE6] bg-[#FFF4F8] px-4 py-2 text-[12.5px] dark:border-[#FF2E7A]/20 dark:bg-[#1E1420]">
+              <div className="mx-auto flex max-w-[1260px] items-center justify-between gap-3">
+                <p className="min-w-0 truncate font-medium text-[#0A0A0A] dark:text-zinc-100">
+                  {copy.headline}
+                </p>
+                <div className="flex shrink-0 items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setReturnBannerDismissed(true);
+                      navigate('/profil');
+                    }}
+                    className="font-bold text-[#D01057] hover:underline dark:text-[#FF8BB4]"
+                  >
+                    {copy.cta}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setReturnBannerDismissed(true)}
+                    aria-label="Fermer"
+                    className="flex h-6 w-6 items-center justify-center rounded-full text-[#6B5F66] hover:bg-[#F3E2EA] dark:text-zinc-400 dark:hover:bg-white/10"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          );
+        })()}
 
       {siteConfig.announcementEnabled &&
         siteConfig.announcementText.trim() &&
@@ -2537,6 +2944,22 @@ export default function App() {
                   </span>
                 </div>
 
+                {/* Live real-time signs of life (online count, latest event, trending flame) */}
+                <LivePulseStrip
+                  onlineCount={onlineCount}
+                  latestEvent={latestLiveEvent}
+                  trendingCount={trendingStories.length}
+                  lang={activeLang}
+                  onOpenStory={openStoryDetail}
+                  onOpenTrending={() => navigate('/tendances')}
+                />
+
+                {/* Daily rotating challenge */}
+                <DailyChallengeCard
+                  challenge={dailyChallenge}
+                  onStart={handleStartDailyChallenge}
+                />
+
                 {!firstPostDone && profile.myStoryIds.length === 0 && (
                   <FirstConfessionBar lang={activeLang} onStart={openConfessWithDraft} />
                 )}
@@ -2592,6 +3015,7 @@ export default function App() {
                           isMeToo={profile.meTooIds.includes(story.id)}
                           isReported={profile.reportedIds.includes(story.id)}
                           isFollowed={isStoryFollowed(story)}
+                          isTrending={trendingIdSet.has(story.id)}
                           reasonBadge={reasonBadge}
                           onReact={(id, type) => void handleReact(id, type)}
                           onMeToo={(id) => void handleMeToo(id)}
@@ -2720,6 +3144,12 @@ export default function App() {
             <ProfilePage
               profile={profile}
               stories={stories}
+              myRemoteStories={myRemoteStories}
+              myPollCounts={myPollCounts}
+              trendingIds={trendingIdSet}
+              secretCode={secretCode}
+              lang={activeLang}
+              onRecoverByCode={handleRecoverByCode}
               onUpdateProfile={(pseudo, avatarGradient) => {
                 setProfile((prev) => ({ ...prev, pseudo, avatarGradient }));
                 if (authReady && authUser) {
@@ -2818,9 +3248,31 @@ export default function App() {
       {!isAdminRoute && !isOnboardingActive && !isWwydActive && (
         <MobileNav
           route={route}
+          lang={activeLang}
+          unreadStoriesBadge={unreadInternalCount}
           onNavigate={navigate}
-          onOpenConfess={() => setConfessOpen(true)}
+          onOpenConfess={() => {
+            setConfessInitialCategory(null);
+            setConfessInitialDraft('');
+            setConfessOpen(true);
+          }}
         />
+      )}
+
+      {/* Desktop always-visible compact bottom CTA */}
+      {!isAdminRoute && !isOnboardingActive && !isWwydActive && (
+        <button
+          type="button"
+          onClick={() => {
+            setConfessInitialCategory(null);
+            setConfessInitialDraft('');
+            setConfessOpen(true);
+          }}
+          className="bg-pink-gradient shadow-pink-btn fixed bottom-5 right-5 z-40 hidden min-h-[44px] items-center gap-2 rounded-full px-5 py-2.5 text-[13px] font-extrabold text-white transition-transform hover:scale-[1.03] active:scale-[0.97] md:inline-flex"
+        >
+          <PenLine className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{activeLang === 'EN' ? 'Share your secret' : 'Raconte ton secret'}</span>
+        </button>
       )}
 
       {confessOpen && (
@@ -2836,11 +3288,13 @@ export default function App() {
             maintenanceMessage={siteConfig.maintenanceMessage}
             isBanned={isBanned}
             initialDraft={confessInitialDraft}
+            initialCategory={confessInitialCategory}
             isFirstConfession={!firstPostDone && profile.myStoryIds.length === 0}
             myStories={stories.filter((s) => profile.myStoryIds.includes(s.id))}
             onClose={() => {
               setConfessOpen(false);
               setConfessInitialDraft('');
+              setConfessInitialCategory(null);
             }}
             onPublish={handlePublish}
           />

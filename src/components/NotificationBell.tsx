@@ -1,7 +1,19 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Bell, BellRing, CheckCheck, Smartphone, Sparkles, X } from 'lucide-react';
+import {
+  Bell,
+  BellRing,
+  CheckCheck,
+  Flame,
+  Heart,
+  MessageCircle,
+  Scale,
+  Smartphone,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { formatRelativeTimeFR } from '../services/storiesService';
 import { isIosNonStandalone, PushCampaignDoc, StoryAlertDoc } from '../services/pushService';
+import { StoryNotificationDoc } from '../services/loopService';
 import { sanitizeClientNotificationUrl } from '../utils/pushAudience';
 
 export interface NotificationInboxItem {
@@ -10,8 +22,9 @@ export interface NotificationInboxItem {
   body: string;
   url: string;
   createdAtMs: number;
-  kind: 'sequel' | 'follow' | 'broadcast';
+  kind: 'sequel' | 'follow' | 'broadcast' | 'comment' | 'reaction' | 'trending' | 'poll_against';
   isUnread: boolean;
+  isInternal?: boolean;
 }
 
 interface NotificationBellProps {
@@ -28,11 +41,33 @@ interface NotificationBellProps {
 export function buildInboxItems(params: {
   alerts: StoryAlertDoc[];
   campaigns: PushCampaignDoc[];
+  internalNotifications?: StoryNotificationDoc[];
   seenIds: Set<string>;
   matchesAlert: (alert: StoryAlertDoc) => boolean;
 }): NotificationInboxItem[] {
-  const { alerts, campaigns, seenIds, matchesAlert } = params;
+  const { alerts, campaigns, internalNotifications = [], seenIds, matchesAlert } = params;
   const list: NotificationInboxItem[] = [];
+
+  for (const notif of internalNotifications) {
+    const title =
+      notif.type === 'comment'
+        ? 'Nouveau commentaire'
+        : notif.type === 'trending'
+          ? 'En tendance'
+          : notif.type === 'poll_against'
+            ? 'Résultat de ton dilemme'
+            : 'Nouvelle réaction';
+    list.push({
+      id: `in_${notif.id}`,
+      title,
+      body: notif.message,
+      url: notif.storyId ? `/histoire/${notif.storyId}` : '/profil',
+      createdAtMs: notif.createdAtMs,
+      kind: notif.type,
+      isUnread: !notif.read,
+      isInternal: true,
+    });
+  }
 
   for (const alert of alerts) {
     if (!matchesAlert(alert)) continue;
@@ -62,7 +97,7 @@ export function buildInboxItems(params: {
   }
 
   list.sort((a, b) => b.createdAtMs - a.createdAtMs);
-  return list.slice(0, 20);
+  return list.slice(0, 25);
 }
 
 export const NotificationBell: React.FC<NotificationBellProps> = ({
@@ -112,7 +147,7 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
           <Bell className="h-[19px] w-[19px] md:h-[18px] md:w-[18px]" />
         )}
         {unreadCount > 0 ? (
-          <span className="absolute right-0.5 top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#FF2E7A] px-1 text-[10px] font-extrabold text-white shadow-sm">
+          <span className="absolute right-0.5 top-0.5 flex h-[17px] min-w-[17px] items-center justify-center rounded-full bg-[#FF2E7A] px-1 text-[10px] font-extrabold tabular-nums text-white shadow-sm">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         ) : (
@@ -218,17 +253,29 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                     item.isUnread ? 'bg-[#FFF9FB] dark:bg-[#21151E]' : ''
                   }`}
                 >
-                  <span
-                    className={`mt-1 flex h-2.5 w-2.5 shrink-0 rounded-full ${
-                      item.isUnread ? 'bg-[#FF2E7A]' : 'bg-[#E6D3DC] dark:bg-white/20'
-                    }`}
-                  />
+                  <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#FFF0F6] text-[#FF2E7A] dark:bg-[#331626] dark:text-[#FF8BB4]">
+                    {item.kind === 'comment' ? (
+                      <MessageCircle className="h-3.5 w-3.5" />
+                    ) : item.kind === 'trending' ? (
+                      <Flame className="h-3.5 w-3.5" />
+                    ) : item.kind === 'poll_against' ? (
+                      <Scale className="h-3.5 w-3.5" />
+                    ) : item.kind === 'reaction' ? (
+                      <Heart className="h-3.5 w-3.5" />
+                    ) : (
+                      <span
+                        className={`h-2 w-2 rounded-full ${
+                          item.isUnread ? 'bg-[#FF2E7A]' : 'bg-[#D7C3CD] dark:bg-white/25'
+                        }`}
+                      />
+                    )}
+                  </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
                       <span className="truncate text-[12.5px] font-extrabold text-[#0A0A0A] dark:text-white">
                         {item.title}
                       </span>
-                      <span className="shrink-0 text-[10.5px] text-[#8A7B83] dark:text-zinc-400">
+                      <span className="shrink-0 text-[10.5px] tabular-nums text-[#8A7B83] dark:text-zinc-400">
                         {formatRelativeTimeFR(new Date(item.createdAtMs))}
                       </span>
                     </div>
@@ -236,8 +283,13 @@ export const NotificationBell: React.FC<NotificationBellProps> = ({
                       {item.body}
                     </p>
                     {item.kind === 'sequel' && (
-                      <span className="mt-1 inline-block rounded-full bg-[#FFEAF2] px-2 py-0.5 text-[10px] font-extrabold text-[#D01057] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
+                      <span className="mt-1 inline-block text-[10.5px] font-bold text-[#D01057] dark:text-[#FF8BB4]">
                         Suite publiée
+                      </span>
+                    )}
+                    {item.kind === 'trending' && (
+                      <span className="mt-1 inline-block text-[10.5px] font-bold text-[#D01057] dark:text-[#FF8BB4]">
+                        Ton histoire monte
                       </span>
                     )}
                   </div>

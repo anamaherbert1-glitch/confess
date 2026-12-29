@@ -21,11 +21,17 @@ import { handleActuImageUpload } from './api/_actusImage';
 import { getVapidStatus, handlePushBroadcast } from './api/_push';
 import { getCachedRssResponse } from './api/_rss';
 import {
+  ALL_STORY_CATS,
   buildActuPath,
+  CANONICAL_SITE_URL,
   fetchPublishedActusWithStatus,
   fetchSingleActuForSeo,
+  getCategorySeoCopy as getSharedCategorySeoCopy,
+  HOME_SEO_COPY as SHARED_HOME_SEO_COPY,
   resolveAbsoluteMediaUrl,
+  STATIC_ROUTE_SEO,
 } from './api/_shared';
+import type { SeoFaqItem } from './api/_shared';
 
 dotenv.config();
 
@@ -554,6 +560,135 @@ function buildBaseJsonLd(baseUrl: string): string {
   ]);
 }
 
+function renderServerShellHtml(opts: {
+  heading: string;
+  intro: string;
+  paragraphs?: string[];
+  faqs?: SeoFaqItem[];
+  extraHtml?: string;
+  lang?: LangCode;
+}): string {
+  const activeLang: LangCode = opts.lang || 'FR';
+  const activeLangSlug = activeLang.toLowerCase();
+  const paras = (opts.paragraphs || [])
+    .map((p) => `<p style="font-size:15px;max-width:740px;margin:0 0 14px;opacity:0.86">${escapeHtml(p)}</p>`)
+    .join('');
+  const faqsHtml =
+    opts.faqs && opts.faqs.length > 0
+      ? `<section style="margin-top:28px"><h2 style="font-size:20px;font-weight:800;margin:0 0 12px">${activeLang === 'EN' ? 'Frequently asked questions' : 'Questions fréquentes'}</h2>${opts.faqs
+          .map(
+            (f) =>
+              `<div style="margin:0 0 14px"><h3 style="font-size:16px;font-weight:700;margin:0 0 4px">${escapeHtml(f.q)}</h3><p style="margin:0;font-size:14.5px;opacity:0.86">${escapeHtml(f.a)}</p></div>`
+          )
+          .join('')}</section>`
+      : '';
+  const catLinks = ALL_STORY_CATS.map(
+    (c) =>
+      `<a href="/${activeLangSlug}/${CATEGORY_SLUGS_BY_LANG[activeLang][c]}" style="color:#FF5E96;text-decoration:none">${escapeHtml(CATEGORY_LABELS[activeLang][c])}</a>`
+  ).join(' · ');
+
+  return `<div style="max-width:980px;margin:0 auto;padding:32px 20px 64px;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;line-height:1.65">
+    <header style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;padding-bottom:20px;border-bottom:1px solid rgba(255,255,255,0.08)">
+      <a href="/" style="font-size:24px;font-weight:800;text-decoration:none;color:inherit">confess<span style="color:#FF2E7A">.</span></a>
+      <nav aria-label="Navigation principale" style="display:flex;flex-wrap:wrap;gap:16px;font-size:14px;font-weight:600">
+        <a href="/tendances" style="color:inherit;text-decoration:none">Tendances</a>
+        <a href="/actus" style="color:inherit;text-decoration:none">Actus</a>
+        <a href="/communaute" style="color:inherit;text-decoration:none">Communauté</a>
+        <a href="/a-propos" style="color:inherit;text-decoration:none">À propos</a>
+        <a href="/contact" style="color:inherit;text-decoration:none">Contact</a>
+      </nav>
+    </header>
+    <main style="padding-top:28px">
+      <h1 style="font-size:32px;line-height:1.18;font-weight:800;margin:0 0 12px">${escapeHtml(opts.heading)}</h1>
+      <p style="font-size:16px;max-width:740px;margin:0 0 20px;opacity:0.88">${escapeHtml(opts.intro)}</p>
+      ${paras}
+      ${opts.extraHtml || ''}
+      ${faqsHtml}
+      <section style="margin-top:28px">
+        <h2 style="font-size:20px;font-weight:800;margin:0 0 10px">${activeLang === 'EN' ? 'Explore all categories' : 'Explorer toutes les rubriques'}</h2>
+        <p style="font-size:14.5px;margin:0 0 14px">${catLinks}</p>
+        <p style="font-size:14px;margin:0"><a href="/fr" style="color:#FF5E96">Français</a> · <a href="/en" style="color:#FF5E96">English</a></p>
+      </section>
+    </main>
+    <footer style="margin-top:40px;padding-top:20px;border-top:1px solid rgba(255,255,255,0.08);font-size:13.5px;opacity:0.82">
+      <nav aria-label="Liens légaux" style="display:flex;flex-wrap:wrap;gap:16px">
+        <a href="/confidentialite" style="color:inherit">Politique de confidentialité</a>
+        <a href="/conditions" style="color:inherit">Conditions d'utilisation</a>
+        <a href="/regles" style="color:inherit">Règles de la communauté</a>
+        <a href="/a-propos" style="color:inherit">À propos</a>
+        <a href="/actus" style="color:inherit">Actus</a>
+        <a href="/rss.xml" style="color:inherit">RSS</a>
+        <a href="/sitemap.xml" style="color:inherit">Sitemap</a>
+        <a href="/sitemap-all.xml" style="color:inherit">Sitemap complet</a>
+        <a href="/sitemap-pages.xml" style="color:inherit">Sitemap pages</a>
+        <a href="/sitemap-categories.xml" style="color:inherit">Sitemap catégories</a>
+        <a href="/sitemap-actus.xml" style="color:inherit">Sitemap actus</a>
+        <a href="/sitemap-stories.xml" style="color:inherit">Sitemap histoires</a>
+        <a href="/contact" style="color:inherit">Contact</a>
+      </nav>
+    </footer>
+  </div>`;
+}
+
+function buildRichPageLd(opts: {
+  baseUrl: string;
+  canonical: string;
+  title: string;
+  description: string;
+  lang: string;
+  schemaType?: 'CollectionPage' | 'AboutPage' | 'ContactPage' | 'WebPage';
+  breadcrumbs: Array<{ name: string; url: string }>;
+  faqs?: SeoFaqItem[];
+}): string {
+  const graph: Array<Record<string, unknown>> = [
+    {
+      '@type': 'Organization',
+      name: 'confess.',
+      url: opts.baseUrl,
+      logo: `${opts.baseUrl}/pwa-512x512.png`,
+    },
+    {
+      '@type': 'WebSite',
+      name: 'confess.',
+      url: opts.baseUrl,
+      inLanguage: ['fr', 'en'],
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: `${opts.baseUrl}/?q={search_term_string}`,
+        'query-input': 'required name=search_term_string',
+      },
+    },
+    {
+      '@type': opts.schemaType || 'WebPage',
+      name: opts.title,
+      description: opts.description,
+      url: opts.canonical,
+      inLanguage: opts.lang,
+      isPartOf: { '@type': 'WebSite', name: 'confess.', url: opts.baseUrl },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: opts.breadcrumbs.map((b, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: b.name,
+        item: b.url,
+      })),
+    },
+  ];
+  if (opts.faqs && opts.faqs.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      mainEntity: opts.faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    });
+  }
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph });
+}
+
 function applyHeadMeta(
   html: string,
   opts: {
@@ -570,6 +705,8 @@ function applyHeadMeta(
   }
 ): string {
   let out = html
+    .replace(/<link\s+rel="alternate"\s+hreflang="[^"]*"\s+href="[^"]*"\s*\/?>\s*/gi, '')
+    .replace(/<script\s+id="confess-jsonld"[^>]*>[\s\S]*?<\/script>\s*/gi, '')
     .replace(/<html[^>]*>/i, `<html lang="${escapeHtml(opts.lang)}" dir="${opts.dir}">`)
     .replace(/<title>[^<]*<\/title>/i, `<title>${escapeHtml(opts.title)}</title>`)
     .replace(
@@ -609,14 +746,19 @@ function applyHeadMeta(
       `<meta name="twitter:image" content="${escapeHtml(opts.ogImage)}" />`
     )
     .replace(
-      '</head>',
-      `<link rel="canonical" href="${escapeHtml(opts.canonical)}" /><meta property="og:url" content="${escapeHtml(opts.canonical)}" />${opts.extraHead}</head>`
-    );
+      /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+      `<link rel="canonical" href="${escapeHtml(opts.canonical)}" />`
+    )
+    .replace(
+      /<meta\s+property="og:url"\s+content="[^"]*"\s*\/?>/i,
+      `<meta property="og:url" content="${escapeHtml(opts.canonical)}" />`
+    )
+    .replace('</head>', `${opts.extraHead}</head>`);
 
   if (opts.fallbackBody) {
     out = out.replace(
-      /<div id="root">[\s\S]*?<script/,
-      `<div id="root"></div><noscript>${opts.fallbackBody}</noscript><script`
+      /<div id="root">[\s\S]*?(?=\s*<noscript|\s*<script\s+type="module"|\s*<script>)/i,
+      `<div id="root">${opts.fallbackBody}</div>`
     );
   }
   return out;
@@ -845,8 +987,22 @@ async function injectSeo(
       if (catSlug) {
         const cat = slugToCategory(lang, catSlug);
         if (cat) {
-          const copy = getCategorySeoCopy(lang, cat);
-          const canonical = `${baseUrl}/${lang.toLowerCase()}/${CATEGORY_SLUGS_BY_LANG[lang][cat]}`;
+          const copy = getSharedCategorySeoCopy(lang, cat);
+          const canonical = `${CANONICAL_SITE_URL}/${lang.toLowerCase()}/${CATEGORY_SLUGS_BY_LANG[lang][cat]}`;
+          const pageLd = buildRichPageLd({
+            baseUrl: CANONICAL_SITE_URL,
+            canonical,
+            title: copy.title,
+            description: copy.description,
+            lang: lang.toLowerCase(),
+            schemaType: 'CollectionPage',
+            breadcrumbs: [
+              { name: 'confess.', url: `${CANONICAL_SITE_URL}/` },
+              { name: lang === 'EN' ? 'English' : 'Français', url: `${CANONICAL_SITE_URL}/${lang.toLowerCase()}` },
+              { name: CATEGORY_LABELS[lang][cat], url: canonical },
+            ],
+            faqs: copy.faqs,
+          });
           return {
             status: 200,
             html: applyHeadMeta(html, {
@@ -858,14 +1014,33 @@ async function injectSeo(
               canonical,
               ogType: 'website',
               ogImage: defaultOgImage,
-              extraHead: `${buildHreflangTags(baseUrl, cat)}<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
-              fallbackBody: `<main style="max-width:960px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(copy.heading)}</h1><p>${escapeHtml(copy.intro)}</p></main>`,
+              extraHead: `${buildHreflangTags(CANONICAL_SITE_URL, cat)}<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
+              fallbackBody: renderServerShellHtml({
+                heading: copy.heading,
+                intro: copy.intro,
+                paragraphs: copy.paragraphs,
+                faqs: copy.faqs,
+                lang,
+              }),
             }),
           };
         }
       } else {
-        const copy = HOME_SEO_COPY[lang];
-        const canonical = `${baseUrl}/${lang.toLowerCase()}`;
+        const copy = SHARED_HOME_SEO_COPY[lang];
+        const canonical = `${CANONICAL_SITE_URL}/${lang.toLowerCase()}`;
+        const pageLd = buildRichPageLd({
+          baseUrl: CANONICAL_SITE_URL,
+          canonical,
+          title: copy.title,
+          description: copy.description,
+          lang: lang.toLowerCase(),
+          schemaType: 'CollectionPage',
+          breadcrumbs: [
+            { name: 'confess.', url: `${CANONICAL_SITE_URL}/` },
+            { name: lang === 'EN' ? 'English' : 'Français', url: canonical },
+          ],
+          faqs: copy.faqs,
+        });
         return {
           status: 200,
           html: applyHeadMeta(html, {
@@ -877,8 +1052,14 @@ async function injectSeo(
             canonical,
             ogType: 'website',
             ogImage: defaultOgImage,
-            extraHead: `${buildHreflangTags(baseUrl)}<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
-            fallbackBody: `<main style="max-width:960px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(copy.heading)}</h1><p>${escapeHtml(copy.intro)}</p></main>`,
+            extraHead: `${buildHreflangTags(CANONICAL_SITE_URL)}<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
+            fallbackBody: renderServerShellHtml({
+              heading: copy.heading,
+              intro: copy.intro,
+              paragraphs: copy.paragraphs,
+              faqs: copy.faqs,
+              lang,
+            }),
           }),
         };
       }
@@ -886,72 +1067,56 @@ async function injectSeo(
   }
 
   // 4. Static public routes (sections & legal pages)
-  const routeMeta: Record<string, { title: string; description: string; heading: string; body: string }> = {
-    '/tendances': {
-      title: 'Tendances — confessions les plus lues | confess.',
-      description: 'Les confessions et histoires anonymes les plus lues et partagées sur confess.',
-      heading: 'Confessions tendances',
-      body: 'Découvre les histoires anonymes les plus lues et partagées du moment.',
-    },
-    '/communaute': {
-      title: 'Communauté en direct — confess.',
-      description: 'Rejoins des lecteurs anonymes bienveillants sur confess.',
-      heading: 'Communauté confess.',
-      body: 'Un espace bienveillant pour lire et répondre anonymement.',
-    },
-    '/confidentialite': {
-      title: 'Politique de confidentialité — confess.',
-      description: 'Transparence sur les données, Firebase, cookies, Google Analytics, AdSense et droits de suppression.',
-      heading: 'Politique de confidentialité',
-      body: 'Découvre comment confess. protège tes données, utilise Firebase, les cookies, Google Analytics et AdSense après ton consentement.',
-    },
-    '/conditions': {
-      title: "Conditions d'utilisation — confess.",
-      description: "Âge minimum 13 ans, contenus interdits, propriété des histoires, modération et suspension sur confess.",
-      heading: "Conditions d'utilisation",
-      body: "Règles d'utilisation de confess., âge minimum requis, modération et droits liés aux publications.",
-    },
-    '/regles': {
-      title: 'Règles de la communauté — confess.',
-      description: 'Pas de noms réels, téléphones, adresses, haine, harcèlement, spam ni contenus interdits sur confess.',
-      heading: 'Règles de la communauté',
-      body: 'Restons bienveillants : pas de données personnelles, pas de harcèlement, signalement et masquage automatique.',
-    },
-    '/a-propos': {
-      title: 'À propos — confess.',
-      description: 'Présentation de confess., plateforme bilingue de confessions et histoires anonymes.',
-      heading: 'À propos de confess.',
-      body: 'confess. permet de lire et partager des histoires de vie anonymes en français et en anglais.',
-    },
-    '/contact': {
-      title: 'Contact — confess.',
-      description: "Contacte l'équipe confess. pour une question, un retrait de contenu ou un signalement.",
-      heading: 'Contacter confess.',
-      body: "Écris directement à l'équipe de modération via notre formulaire sécurisé.",
-    },
-  };
-
-  const meta = routeMeta[cleanPath];
-  if (meta) {
+  const staticSeo = STATIC_ROUTE_SEO[cleanPath];
+  if (staticSeo) {
+    const canonical = `${CANONICAL_SITE_URL}${cleanPath}`;
+    const pageLd = buildRichPageLd({
+      baseUrl: CANONICAL_SITE_URL,
+      canonical,
+      title: staticSeo.title,
+      description: staticSeo.description,
+      lang: 'fr',
+      schemaType: staticSeo.schemaType,
+      breadcrumbs: [
+        { name: 'confess.', url: `${CANONICAL_SITE_URL}/` },
+        { name: staticSeo.heading, url: canonical },
+      ],
+      faqs: staticSeo.faqs,
+    });
     return {
       status: 200,
       html: applyHeadMeta(html, {
         lang: 'fr',
         dir: 'ltr',
-        title: meta.title,
-        description: meta.description,
+        title: staticSeo.title,
+        description: staticSeo.description,
         robots: 'index,follow',
-        canonical: `${baseUrl}${cleanPath}`,
+        canonical,
         ogType: 'website',
         ogImage: defaultOgImage,
-        extraHead: `<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
-        fallbackBody: `<main style="max-width:780px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(meta.heading)}</h1><p>${escapeHtml(meta.body)}</p></main>`,
+        extraHead: `<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
+        fallbackBody: renderServerShellHtml({
+          heading: staticSeo.heading,
+          intro: staticSeo.intro,
+          paragraphs: staticSeo.paragraphs,
+          faqs: staticSeo.faqs,
+        }),
       }),
     };
   }
 
   // 5. Default home /
-  const home = HOME_SEO_COPY.FR;
+  const home = SHARED_HOME_SEO_COPY.FR;
+  const homeLd = buildRichPageLd({
+    baseUrl: CANONICAL_SITE_URL,
+    canonical: `${CANONICAL_SITE_URL}/`,
+    title: home.title,
+    description: home.description,
+    lang: 'fr',
+    schemaType: 'CollectionPage',
+    breadcrumbs: [{ name: 'confess.', url: `${CANONICAL_SITE_URL}/` }],
+    faqs: home.faqs,
+  });
   return {
     status: 200,
     html: applyHeadMeta(html, {
@@ -960,11 +1125,16 @@ async function injectSeo(
       title: home.title,
       description: home.description,
       robots: 'index,follow',
-      canonical: `${baseUrl}/`,
+      canonical: `${CANONICAL_SITE_URL}/`,
       ogType: 'website',
       ogImage: defaultOgImage,
-      extraHead: `${buildHreflangTags(baseUrl)}<script type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
-      fallbackBody: `<main style="max-width:960px;margin:48px auto;padding:20px;font-family:sans-serif"><h1>${escapeHtml(home.heading)}</h1><p>${escapeHtml(home.intro)}</p></main>`,
+      extraHead: `${buildHreflangTags(CANONICAL_SITE_URL)}<script id="confess-jsonld" type="application/ld+json">${homeLd}</script>`,
+      fallbackBody: renderServerShellHtml({
+        heading: home.heading,
+        intro: home.intro,
+        paragraphs: home.paragraphs,
+        faqs: home.faqs,
+      }),
     }),
   };
 }
@@ -1104,13 +1274,26 @@ async function startServer() {
       .send(content || '# ads.txt non configuré dans /admin\n');
   });
 
-  // Dynamic /robots.txt linking canonical sitemap URL
+  // Dynamic /robots.txt linking all canonical sitemap URLs
   app.get('/robots.txt', (_req, res) => {
     res.set('Cache-Control', 'public, max-age=3600, s-maxage=3600, stale-while-revalidate=86400');
     res.set('X-Content-Type-Options', 'nosniff');
     res
       .type('text/plain; charset=utf-8')
-      .send('User-agent: *\nAllow: /\n\nSitemap: https://www.confess.website/sitemap.xml\n');
+      .send(
+        [
+          'User-agent: *',
+          'Allow: /',
+          '',
+          `Sitemap: ${CANONICAL_SITE_URL}/sitemap.xml`,
+          `Sitemap: ${CANONICAL_SITE_URL}/sitemap-all.xml`,
+          `Sitemap: ${CANONICAL_SITE_URL}/sitemap-pages.xml`,
+          `Sitemap: ${CANONICAL_SITE_URL}/sitemap-categories.xml`,
+          `Sitemap: ${CANONICAL_SITE_URL}/sitemap-actus.xml`,
+          `Sitemap: ${CANONICAL_SITE_URL}/sitemap-stories.xml`,
+          '',
+        ].join('\n')
+      );
   });
 
   // Dynamic OG SVG card for each public story mirroring NGL theme colors
@@ -1147,9 +1330,10 @@ async function startServer() {
     res.type('image/svg+xml; charset=utf-8').send(svg);
   });
 
-  // Cached server-side sitemap index + 4 section sitemaps regenerated on publish/hide/delete via /api/sitemap-refresh
+  // Cached server-side sitemap index + unified sitemap-all.xml + 4 section sitemaps regenerated on publish/hide/delete via /api/sitemap-refresh
   const sitemapRoutes: Array<{ paths: string[]; section: SitemapSection }> = [
     { paths: ['/sitemap.xml', '/sitemap.xml/'], section: 'index' },
+    { paths: ['/sitemap-all.xml', '/sitemap-all.xml/'], section: 'all' },
     { paths: ['/sitemap-pages.xml', '/sitemap-pages.xml/'], section: 'pages' },
     { paths: ['/sitemap-categories.xml', '/sitemap-categories.xml/'], section: 'categories' },
     { paths: ['/sitemap-actus.xml', '/sitemap-actus.xml/'], section: 'actus' },

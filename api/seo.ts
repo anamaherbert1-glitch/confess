@@ -29,6 +29,7 @@ import type {
   DynamicActuSeo,
   DynamicStorySeo,
   LangCode,
+  SeoFaqItem,
   StoryCat,
   VercelReq,
   VercelRes,
@@ -50,28 +51,90 @@ function buildHreflangTags(baseUrl: string, category?: StoryCat): string {
   return tags.join('');
 }
 
-function buildBaseJsonLd(baseUrl: string): string {
-  return JSON.stringify([
+function buildPageJsonLd(opts: {
+  baseUrl: string;
+  canonical: string;
+  title: string;
+  description: string;
+  lang: string;
+  schemaType?: 'CollectionPage' | 'AboutPage' | 'ContactPage' | 'WebPage';
+  breadcrumbs: Array<{ name: string; url: string }>;
+  faqs?: SeoFaqItem[];
+}): string {
+  const graph: Array<Record<string, unknown>> = [
     {
-      '@context': 'https://schema.org',
       '@type': 'Organization',
       name: 'confess.',
-      url: baseUrl,
-      logo: `${baseUrl}/pwa-512x512.png`,
+      url: opts.baseUrl,
+      logo: `${opts.baseUrl}/pwa-512x512.png`,
     },
     {
-      '@context': 'https://schema.org',
       '@type': 'WebSite',
       name: 'confess.',
-      url: baseUrl,
+      url: opts.baseUrl,
       inLanguage: ['fr', 'en'],
       potentialAction: {
         '@type': 'SearchAction',
-        target: `${baseUrl}/?q={search_term_string}`,
+        target: `${opts.baseUrl}/?q={search_term_string}`,
         'query-input': 'required name=search_term_string',
       },
     },
-  ]);
+    {
+      '@type': opts.schemaType || 'WebPage',
+      name: opts.title,
+      description: opts.description,
+      url: opts.canonical,
+      inLanguage: opts.lang,
+      isPartOf: { '@type': 'WebSite', name: 'confess.', url: opts.baseUrl },
+    },
+    {
+      '@type': 'BreadcrumbList',
+      itemListElement: opts.breadcrumbs.map((b, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        name: b.name,
+        item: b.url,
+      })),
+    },
+  ];
+  if (opts.faqs && opts.faqs.length > 0) {
+    graph.push({
+      '@type': 'FAQPage',
+      mainEntity: opts.faqs.map((f) => ({
+        '@type': 'Question',
+        name: f.q,
+        acceptedAnswer: { '@type': 'Answer', text: f.a },
+      })),
+    });
+  }
+  return JSON.stringify({ '@context': 'https://schema.org', '@graph': graph });
+}
+
+function buildBreadcrumbJsonLd(
+  breadcrumbs: Array<{ name: string; url: string }>
+): Record<string, unknown> {
+  return {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: breadcrumbs.map((b, i) => ({
+      '@type': 'ListItem',
+      position: i + 1,
+      name: b.name,
+      item: b.url,
+    })),
+  };
+}
+
+function renderFaqsHtml(faqs: SeoFaqItem[] | undefined, lang: LangCode): string {
+  if (!faqs || faqs.length === 0) return '';
+  const heading = lang === 'EN' ? 'Frequently asked questions' : 'Questions fréquentes';
+  const items = faqs
+    .map(
+      (f) =>
+        `<div style="margin:0 0 14px"><h3 style="font-size:16px;font-weight:700;margin:0 0 4px">${escapeHtml(f.q)}</h3><p style="margin:0;font-size:14.5px;opacity:0.86">${escapeHtml(f.a)}</p></div>`
+    )
+    .join('');
+  return `<section style="margin-top:28px"><h2 style="font-size:20px;font-weight:800;margin:0 0 12px">${heading}</h2>${items}</section>`;
 }
 
 function renderStoryListHtml(stories: DynamicStorySeo[], heading: string): string {
@@ -95,6 +158,7 @@ function renderShellHtml(opts: {
   heading: string;
   intro: string;
   paragraphs?: string[];
+  faqs?: SeoFaqItem[];
   extraHtml?: string;
   lang?: LangCode;
 }): string {
@@ -128,10 +192,11 @@ function renderShellHtml(opts: {
       <p style="font-size:16px;max-width:740px;margin:0 0 20px;opacity:0.88">${escapeHtml(opts.intro)}</p>
       ${paras}
       ${opts.extraHtml || ''}
+      ${renderFaqsHtml(opts.faqs, activeLang)}
       <section style="margin-top:28px">
-        <h2 style="font-size:20px;font-weight:800;margin:0 0 10px">Rubriques</h2>
+        <h2 style="font-size:20px;font-weight:800;margin:0 0 10px">${activeLang === 'EN' ? 'Explore all categories' : 'Explorer toutes les rubriques'}</h2>
         <p style="font-size:14.5px;margin:0 0 14px">${catLinks}</p>
-        <h2 style="font-size:18px;font-weight:800;margin:0 0 8px">Langues</h2>
+        <h2 style="font-size:18px;font-weight:800;margin:0 0 8px">${activeLang === 'EN' ? 'Languages' : 'Langues'}</h2>
         <p style="font-size:14px;margin:0">${langLinks}</p>
       </section>
     </main>
@@ -144,6 +209,11 @@ function renderShellHtml(opts: {
         <a href="/actus" style="color:inherit">Actus</a>
         <a href="/rss.xml" style="color:inherit">RSS</a>
         <a href="/sitemap.xml" style="color:inherit">Sitemap</a>
+        <a href="/sitemap-all.xml" style="color:inherit">Sitemap complet</a>
+        <a href="/sitemap-pages.xml" style="color:inherit">Sitemap pages</a>
+        <a href="/sitemap-categories.xml" style="color:inherit">Sitemap catégories</a>
+        <a href="/sitemap-actus.xml" style="color:inherit">Sitemap actus</a>
+        <a href="/sitemap-stories.xml" style="color:inherit">Sitemap histoires</a>
         <a href="/contact" style="color:inherit">Contact</a>
       </nav>
     </footer>
@@ -265,6 +335,7 @@ const ROBOTS_BODY = [
   'Allow: /',
   '',
   `Sitemap: ${CANONICAL_SITE_URL}/sitemap.xml`,
+  `Sitemap: ${CANONICAL_SITE_URL}/sitemap-all.xml`,
   `Sitemap: ${CANONICAL_SITE_URL}/sitemap-pages.xml`,
   `Sitemap: ${CANONICAL_SITE_URL}/sitemap-categories.xml`,
   `Sitemap: ${CANONICAL_SITE_URL}/sitemap-actus.xml`,
@@ -301,6 +372,7 @@ export default async function handler(
 
   const sitemapActionMap: Record<string, SitemapSection> = {
     sitemap: 'index',
+    'sitemap-all': 'all',
     'sitemap-pages': 'pages',
     'sitemap-categories': 'categories',
     'sitemap-actus': 'actus',
@@ -308,6 +380,7 @@ export default async function handler(
   };
   const sitemapPathMap: Record<string, SitemapSection> = {
     '/sitemap.xml': 'index',
+    '/sitemap-all.xml': 'all',
     '/sitemap-pages.xml': 'pages',
     '/sitemap-categories.xml': 'categories',
     '/sitemap-actus.xml': 'actus',
@@ -438,28 +511,35 @@ export default async function handler(
     const ogImage = resolveAbsoluteMediaUrl(article.coverImageUrl, defaultOgImage);
     const title = `${article.title} | Actus confess.`;
     const description = (article.excerpt || article.content.replace(/\s+/g, ' ').trim()).slice(0, 160);
-    const articleLd = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'Article',
-      headline: article.title,
-      description,
-      image: [ogImage],
-      inLanguage: article.lang,
-      ...(article.storyCategory ? { articleSection: article.storyCategory } : {}),
-      ...(article.publishedAtIso ? { datePublished: article.publishedAtIso } : {}),
-      ...(article.lastmodIso ? { dateModified: article.lastmodIso } : {}),
-      author: {
-        '@type': 'Person',
-        name: article.author || 'La rédaction confess.',
+    const articleLd = JSON.stringify([
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: article.title,
+        description,
+        image: [ogImage],
+        inLanguage: article.lang,
+        ...(article.storyCategory ? { articleSection: article.storyCategory } : {}),
+        ...(article.publishedAtIso ? { datePublished: article.publishedAtIso } : {}),
+        ...(article.lastmodIso ? { dateModified: article.lastmodIso } : {}),
+        author: {
+          '@type': 'Person',
+          name: article.author || 'La rédaction confess.',
+        },
+        publisher: {
+          '@type': 'Organization',
+          name: 'confess.',
+          logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+        },
+        mainEntityOfPage: canonical,
+        ...(article.storyId ? { isBasedOn: `${baseUrl}${buildStoryPath(article.storyId)}` } : {}),
       },
-      publisher: {
-        '@type': 'Organization',
-        name: 'confess.',
-        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
-      },
-      mainEntityOfPage: canonical,
-      ...(article.storyId ? { isBasedOn: `${baseUrl}${buildStoryPath(article.storyId)}` } : {}),
-    });
+      buildBreadcrumbJsonLd([
+        { name: 'confess.', url: `${baseUrl}/` },
+        { name: 'Actus', url: `${baseUrl}/actus` },
+        { name: article.title, url: canonical },
+      ]),
+    ]);
 
     const paragraphs = article.content
       .split(/\n{2,}|\r\n\r\n/)
@@ -506,18 +586,25 @@ export default async function handler(
         return `<article style="margin:0 0 24px;padding:18px;border-radius:18px;border:1px solid rgba(255,255,255,0.12)"><img src="${escapeHtml(img)}" alt="${escapeHtml(a.title)}" style="width:100%;max-width:680px;height:auto;border-radius:12px;margin-bottom:12px;display:block" /><h2 style="font-size:20px;margin:0 0 8px"><a href="${escapeHtml(buildActuPath(a.slug))}" style="color:inherit;text-decoration:none">${escapeHtml(a.title)}</a></h2><p style="margin:0 0 8px;font-size:14.5px;opacity:0.86">${escapeHtml(a.excerpt)}</p><p style="margin:0;font-size:12.5px;opacity:0.7">Par ${escapeHtml(a.author)}${a.publishedAtIso ? ` · ${escapeHtml(a.publishedAtIso.slice(0, 10))}` : ''}</p></article>`;
       })
       .join('');
-    const blogLd = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'Blog',
-      name: 'confess. — Actus',
-      url: `${baseUrl}/actus`,
-      description: 'Articles éditoriaux signés de confess., inspirés des histoires vraies de la communauté.',
-      publisher: {
-        '@type': 'Organization',
-        name: 'confess.',
-        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+    const blogLd = JSON.stringify([
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Blog',
+        name: 'confess. — Actus',
+        url: `${baseUrl}/actus`,
+        description:
+          'Articles éditoriaux signés de confess., inspirés des histoires vraies et confessions marquantes de la communauté.',
+        publisher: {
+          '@type': 'Organization',
+          name: 'confess.',
+          logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+        },
       },
-    });
+      buildBreadcrumbJsonLd([
+        { name: 'confess.', url: `${baseUrl}/` },
+        { name: 'Actus', url: `${baseUrl}/actus` },
+      ]),
+    ]);
     sendHtml(
       res,
       200,
@@ -527,19 +614,23 @@ export default async function handler(
         dir: 'ltr',
         title: 'Actus — Récits éditoriaux et sélections | confess.',
         description:
-          'Découvre les articles éditoriaux signés de confess., inspirés des confessions les plus marquantes de la communauté.',
+          'Découvre les articles éditoriaux signés de confess., inspirés des confessions les plus marquantes et des dilemmes de la communauté.',
         robots: 'index,follow',
         canonical: `${baseUrl}/actus`,
         ogType: 'website',
         ogImage: defaultOgImage,
         extraHead: `<link rel="alternate" type="application/rss+xml" title="confess. — Actus" href="${baseUrl}/rss.xml" /><script id="confess-jsonld" type="application/ld+json">${blogLd}</script>`,
         bodyHtml: renderShellHtml({
-          heading: 'Actus — Récits éditoriaux confess.',
+          heading: 'Actus — Récits éditoriaux et sélections confess.',
           intro:
-            'Chaque semaine, la rédaction revient sur les confessions les plus marquantes et les histoires vraies de la communauté.',
+            'Chaque semaine, la rédaction revient sur les confessions les plus marquantes, les histoires vraies et les grands dilemmes de couple, famille, argent et travail partagés par la communauté.',
+          paragraphs: [
+            'La rubrique Actus prolonge les témoignages anonymes les plus forts en proposant une mise en perspective humaine, bienveillante et éditoriale.',
+            'Tu peux suivre toutes nos nouvelles publications via le flux RSS ou explorer directement les 8 rubriques thématiques de confess.',
+          ],
           extraHtml:
             itemsHtml ||
-            '<p style="opacity:0.8">Les premiers articles éditoriaux arrivent très bientôt.</p>',
+            '<p style="opacity:0.8">Les prochains articles éditoriaux sont publiés régulièrement par la rédaction confess.</p>',
         }),
       })
     );
@@ -582,24 +673,34 @@ export default async function handler(
     const canonical = `${baseUrl}${canonicalPath}`;
     const title = `${found.title} — ${found.detectedCategory} | confess.`;
     const description = found.snippet || 'Lis cette confession anonyme sur confess.';
-    const articleLd = JSON.stringify({
-      '@context': 'https://schema.org',
-      '@type': 'Article',
-      headline: found.title,
-      description,
-      inLanguage: found.lang,
-      articleSection: found.detectedCategory,
-      ...(found.createdAtIso ? { datePublished: found.createdAtIso } : {}),
-      ...(found.lastmodIso ? { dateModified: found.lastmodIso } : {}),
-      author: { '@type': 'Person', name: found.isAnonymous ? 'Anonyme' : found.author },
-      publisher: {
-        '@type': 'Organization',
-        name: 'confess.',
-        logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+    const articleLd = JSON.stringify([
+      {
+        '@context': 'https://schema.org',
+        '@type': 'Article',
+        headline: found.title,
+        description,
+        inLanguage: found.lang,
+        articleSection: found.detectedCategory,
+        ...(found.createdAtIso ? { datePublished: found.createdAtIso } : {}),
+        ...(found.lastmodIso ? { dateModified: found.lastmodIso } : {}),
+        author: { '@type': 'Person', name: found.isAnonymous ? 'Anonyme' : found.author },
+        publisher: {
+          '@type': 'Organization',
+          name: 'confess.',
+          logo: { '@type': 'ImageObject', url: `${baseUrl}/pwa-512x512.png` },
+        },
+        mainEntityOfPage: canonical,
+        image: defaultOgImage,
       },
-      mainEntityOfPage: canonical,
-      image: defaultOgImage,
-    });
+      buildBreadcrumbJsonLd([
+        { name: 'confess.', url: `${baseUrl}/` },
+        {
+          name: found.detectedCategory,
+          url: `${baseUrl}/${found.lang}/${found.category in CATEGORY_SLUGS_BY_LANG[(found.lang.toUpperCase() as LangCode) || 'FR'] ? CATEGORY_SLUGS_BY_LANG[(found.lang.toUpperCase() as LangCode) || 'FR'][found.category as StoryCat] : ''}`,
+        },
+        { name: found.title, url: canonical },
+      ]),
+    ]);
 
     const storyParagraphs = (found.fullText || found.snippet)
       .split(/\n+/)
@@ -634,13 +735,26 @@ export default async function handler(
 
   const routePath = (rawRoute || reqPathOnly).replace(/\/+$/, '') || '/';
 
-  // 2. Fixed public pages (each with its own unique title, description, canonical, and body content)
+  // 2. Fixed public pages (each with its own unique title, description, canonical, JSON-LD, FAQs, and rich body content)
   const staticSeo = STATIC_ROUTE_SEO[routePath];
   if (staticSeo) {
-    const stories =
-      routePath === '/tendances'
-        ? await fetchPublicStoriesForSeo()
-        : [];
+    const stories = routePath === '/tendances' || routePath === '/communaute'
+      ? await fetchPublicStoriesForSeo()
+      : [];
+    const canonical = `${baseUrl}${routePath}`;
+    const pageLd = buildPageJsonLd({
+      baseUrl,
+      canonical,
+      title: staticSeo.title,
+      description: staticSeo.description,
+      lang: 'fr',
+      schemaType: staticSeo.schemaType,
+      breadcrumbs: [
+        { name: 'confess.', url: `${baseUrl}/` },
+        { name: staticSeo.heading, url: canonical },
+      ],
+      faqs: staticSeo.faqs,
+    });
     sendHtml(
       res,
       200,
@@ -651,15 +765,21 @@ export default async function handler(
         title: staticSeo.title,
         description: staticSeo.description,
         robots: 'index,follow',
-        canonical: `${baseUrl}${routePath}`,
+        canonical,
         ogType: 'website',
         ogImage: defaultOgImage,
-        extraHead: `<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+        extraHead: `<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
         bodyHtml: renderShellHtml({
           heading: staticSeo.heading,
           intro: staticSeo.intro,
           paragraphs: staticSeo.paragraphs,
-          extraHtml: renderStoryListHtml(stories, 'Histoires récentes en tendance'),
+          faqs: staticSeo.faqs,
+          extraHtml: renderStoryListHtml(
+            stories,
+            routePath === '/tendances'
+              ? 'Histoires récentes en tendance'
+              : 'Dernières histoires de la communauté'
+          ),
         }),
       })
     );
@@ -680,6 +800,20 @@ export default async function handler(
         const catStories = allStories.filter(
           (s) => s.lang === lang.toLowerCase() && s.category === cat
         );
+        const pageLd = buildPageJsonLd({
+          baseUrl,
+          canonical,
+          title: copy.title,
+          description: copy.description,
+          lang: lang.toLowerCase(),
+          schemaType: 'CollectionPage',
+          breadcrumbs: [
+            { name: 'confess.', url: `${baseUrl}/` },
+            { name: LANG_LABELS[lang], url: `${baseUrl}/${lang.toLowerCase()}` },
+            { name: CATEGORY_LABELS[lang][cat], url: canonical },
+          ],
+          faqs: copy.faqs,
+        });
         sendHtml(
           res,
           200,
@@ -693,16 +827,22 @@ export default async function handler(
             canonical,
             ogType: 'website',
             ogImage: defaultOgImage,
-            extraHead: `${buildHreflangTags(baseUrl, cat)}<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+            extraHead: `${buildHreflangTags(baseUrl, cat)}<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
             bodyHtml: renderShellHtml({
               heading: copy.heading,
               intro: copy.intro,
+              paragraphs: copy.paragraphs,
+              faqs: copy.faqs,
               lang,
               extraHtml: renderStoryListHtml(
                 catStories.length > 0 ? catStories : allStories.slice(0, 6),
                 catStories.length > 0
-                  ? `Histoires récentes (${CATEGORY_LABELS[lang][cat]})`
-                  : 'Dernières histoires de la communauté'
+                  ? (lang === 'EN'
+                      ? `Recent ${CATEGORY_LABELS[lang][cat]} confessions`
+                      : `Histoires récentes (${CATEGORY_LABELS[lang][cat]})`)
+                  : lang === 'EN'
+                    ? 'Latest community stories'
+                    : 'Dernières histoires de la communauté'
               ),
             }),
           })
@@ -714,6 +854,19 @@ export default async function handler(
       const canonical = `${baseUrl}/${lang.toLowerCase()}`;
       const allStories = await fetchPublicStoriesForSeo();
       const langStories = allStories.filter((s) => s.lang === lang.toLowerCase());
+      const pageLd = buildPageJsonLd({
+        baseUrl,
+        canonical,
+        title: copy.title,
+        description: copy.description,
+        lang: lang.toLowerCase(),
+        schemaType: 'CollectionPage',
+        breadcrumbs: [
+          { name: 'confess.', url: `${baseUrl}/` },
+          { name: LANG_LABELS[lang], url: canonical },
+        ],
+        faqs: copy.faqs,
+      });
       sendHtml(
         res,
         200,
@@ -727,14 +880,16 @@ export default async function handler(
           canonical,
           ogType: 'website',
           ogImage: defaultOgImage,
-          extraHead: `${buildHreflangTags(baseUrl)}<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+          extraHead: `${buildHreflangTags(baseUrl)}<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
           bodyHtml: renderShellHtml({
             heading: copy.heading,
             intro: copy.intro,
+            paragraphs: copy.paragraphs,
+            faqs: copy.faqs,
             lang,
             extraHtml: renderStoryListHtml(
               langStories.length > 0 ? langStories : allStories.slice(0, 8),
-              'Dernières confessions anonymes'
+              lang === 'EN' ? 'Latest anonymous confessions' : 'Dernières confessions anonymes'
             ),
           }),
         })
@@ -747,6 +902,16 @@ export default async function handler(
   if (routePath === '/') {
     const home = HOME_SEO_COPY.FR;
     const allStories = await fetchPublicStoriesForSeo();
+    const pageLd = buildPageJsonLd({
+      baseUrl,
+      canonical: `${baseUrl}/`,
+      title: home.title,
+      description: home.description,
+      lang: 'fr',
+      schemaType: 'CollectionPage',
+      breadcrumbs: [{ name: 'confess.', url: `${baseUrl}/` }],
+      faqs: home.faqs,
+    });
     sendHtml(
       res,
       200,
@@ -760,10 +925,12 @@ export default async function handler(
         canonical: `${baseUrl}/`,
         ogType: 'website',
         ogImage: defaultOgImage,
-        extraHead: `${buildHreflangTags(baseUrl)}<script id="confess-jsonld" type="application/ld+json">${buildBaseJsonLd(baseUrl)}</script>`,
+        extraHead: `${buildHreflangTags(baseUrl)}<script id="confess-jsonld" type="application/ld+json">${pageLd}</script>`,
         bodyHtml: renderShellHtml({
           heading: home.heading,
           intro: home.intro,
+          paragraphs: home.paragraphs,
+          faqs: home.faqs,
           extraHtml: renderStoryListHtml(allStories, 'Dernières histoires anonymes'),
         }),
       })

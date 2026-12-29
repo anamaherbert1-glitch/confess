@@ -117,13 +117,15 @@
     },
     "UserPrivateProfile": {
       "title": "UserPrivateProfile",
-      "description": "User preferences (pseudo, avatar gradient, userTaste recommendation profile) isolated to owner and admin.",
+      "description": "User preferences (pseudo, avatar gradient, userTaste recommendation profile, anonymous secret recovery code) isolated to owner and admin.",
       "type": "object",
       "properties": {
         "pseudo": { "type": "string", "maxLength": 32 },
         "avatarGradient": { "type": "string", "maxLength": 160 },
         "userTaste": { "type": "object" },
         "isAnonymous": { "type": "boolean" },
+        "secretCode": { "type": "string", "maxLength": 24, "pattern": "^confess-[0-9]{4,6}$" },
+        "lastVisitAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["updatedAt"]
@@ -380,6 +382,59 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "choice", "createdAt"]
+    },
+    "SecretCode": {
+      "title": "SecretCode",
+      "description": "Personal anonymous recovery code (e.g. confess-4821) mapping to a visitor's public story IDs without creating an account.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storyIds": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "storyIds", "createdAt", "updatedAt"]
+    },
+    "StoryNotification": {
+      "title": "StoryNotification",
+      "description": "Private real-time internal notifications for story authors (comments, reactions, trending milestones, poll split).",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["comment", "reaction", "trending", "poll_against"] },
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storyTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 220 },
+        "read": { "type": "boolean" },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "percentAgainst": { "type": "number", "minimum": 0, "maximum": 100 },
+        "reactionCount": { "type": "number", "minimum": 0, "maximum": 1000000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "storyId", "storyTitle", "message", "read", "actorUid", "createdAt"]
+    },
+    "LiveEvent": {
+      "title": "LiveEvent",
+      "description": "Non-PII public real-time signs of life (recent reaction, comment, vote, or publication).",
+      "type": "object",
+      "properties": {
+        "type": { "type": "string", "enum": ["love", "laugh", "sad", "hug", "moiAussi", "comment", "vote", "publish"] },
+        "category": { "type": "string", "enum": ["drole", "triste", "amour", "famille", "secrets", "nuit", "argent", "travail"] },
+        "lang": { "type": "string", "enum": ["FR", "EN"] },
+        "storyId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "storyTitle": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["type", "category", "lang", "storyId", "storyTitle", "actorUid", "createdAt"]
+    },
+    "OnlinePing": {
+      "title": "OnlinePing",
+      "description": "Zero-PII anonymous active heartbeat timestamp used to compute the live online visitor count.",
+      "type": "object",
+      "properties": {
+        "lastSeenAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["lastSeenAt"]
     }
   },
   "firestore": {
@@ -454,6 +509,22 @@
     "/storyPolls/{storyId}/votes/{userId}": {
       "schema": { "$ref": "#/entities/StoryPollVote" },
       "description": "One dilemma vote per user per story, synced atomically with parent poll counts."
+    },
+    "/secretCodes/{code}": {
+      "schema": { "$ref": "#/entities/SecretCode" },
+      "description": "Exact-get only recovery code lookup for anonymous authors; listing disabled to prevent enumeration."
+    },
+    "/users/{userId}/notifications/{notifId}": {
+      "schema": { "$ref": "#/entities/StoryNotification" },
+      "description": "Owner-only real-time internal notifications created when readers react, comment, vote, or stories trend."
+    },
+    "/liveEvents/{eventId}": {
+      "schema": { "$ref": "#/entities/LiveEvent" },
+      "description": "Recent non-PII community pulse events (bounded limit query)."
+    },
+    "/onlinePings/{pingId}": {
+      "schema": { "$ref": "#/entities/OnlinePing" },
+      "description": "Zero-PII timestamp-only heartbeats powering the real-time online visitor count."
     }
   }
 }

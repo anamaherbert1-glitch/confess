@@ -127,20 +127,158 @@ export const HOME_SEO_COPY: Record<
   { title: string; description: string; heading: string; intro: string }
 > = {
   FR: {
-    title: 'confess. - Confessions anonymes et histoires de vie',
+    title: 'confess. — Confessions anonymes et histoires vraies',
     description:
-      'Lis et partage des confessions anonymes et histoires vraies. Amour, famille, secrets, humour — sans inscription et sans jugement.',
+      'Lis et partage des confessions anonymes et histoires vraies en français et anglais. Amour, famille, secrets, argent, humour — 100 % anonyme et sans inscription.',
     heading: 'Confessions anonymes et histoires vraies en français',
     intro:
-      'Sur confess., découvre chaque jour des confessions anonymes écrites par la communauté francophone. Amour, ruptures, famille, secrets, argent ou travail : partage librement ce que tu ressens, lis les témoignages des autres et échange avec bienveillance.',
+      'Bienvenue sur confess., la plateforme francophone et anglophone où tu peux lire des histoires vraies et confier ce que tu gardes pour toi, 100 % anonymement, sans inscription et sans jugement.',
   },
   EN: {
-    title: 'confess. - Anonymous confessions and real life stories',
+    title: 'confess. — Anonymous confessions and true life stories',
     description:
-      'Read and share anonymous confessions and true life stories. Love, family, secrets, funny moments — no sign-up required.',
+      'Read and share anonymous confessions and true life stories in English and French. Love, family, secrets, money, and humor — 100% anonymous, no sign-up.',
     heading: 'Anonymous confessions and true life stories in English',
     intro:
-      'Explore authentic anonymous confessions written by the English-speaking community. Whether it is love, family, secrets, late-night thoughts, money, or work, confess. gives you a safe, judgment-free space to share and feel understood.',
+      'Welcome to confess., a safe, bilingual community where you can read honest life stories and share what is on your mind — completely anonymous, judgment-free, and with no sign-up required.',
+  },
+};
+
+const CATEGORY_SEO_MAP: Record<
+  LanguageCode,
+  Record<StoryCategory, { title: string; description: string; heading: string; intro: string }>
+> = {
+  FR: {
+    amour: {
+      title: 'Confessions amour anonymes & histoires de couple | confess.',
+      description:
+        'Lis des confessions amour anonymes, coups de foudre, ruptures, doutes et histoires de couple vraies sur confess. Partage ton récit sans jugement.',
+      heading: 'Confessions amour anonymes et histoires de couple',
+      intro:
+        'Rencontres inoubliables, amours impossibles, ruptures douloureuses ou sentiments cachés : découvre des confessions amour 100 % anonymes.',
+    },
+    famille: {
+      title: 'Confessions famille anonymes & secrets de proches | confess.',
+      description:
+        'Découvre des confessions famille anonymes : relations parents-enfants, héritages, non-dits et réconciliations racontés librement sur confess.',
+      heading: 'Confessions famille anonymes et témoignages sincères',
+      intro:
+        'Retrouve sur confess. des confessions famille anonymes sur les non-dits, la pression parentale, les fratries et les réconciliations.',
+    },
+    secrets: {
+      title: 'Secrets anonymes & confessions jamais avouées | confess.',
+      description:
+        'Explore des secrets anonymes et aveux que personne n’ose dire à voix haute. Lis des histoires vraies sur confess. sans inscription ni jugement.',
+      heading: 'Secrets anonymes et aveux jamais révélés',
+      intro:
+        'Mensonge ancien, vérité découverte par hasard ou regret silencieux : les confessions secrètes les plus captivantes de confess.',
+    },
+    argent: {
+      title: 'Confessions argent anonymes, dettes & dilemmes | confess.',
+      description:
+        'Lis des confessions argent anonymes : dettes cachées, prêts en famille, réussites discrètes et erreurs financières racontées sans tabou sur confess.',
+      heading: 'Confessions argent anonymes et histoires sans tabou',
+      intro:
+        'Erreurs financières, dettes secrètes, prêts entre proches ou victoires discrètes : parle d’argent sans tabou sur confess.',
+    },
+    travail: {
+      title: 'Confessions travail anonymes & vie de bureau | confess.',
+      description:
+        'Découvre des confessions travail anonymes : burn-out, managers toxiques, démissions secrètes, erreurs au bureau et réussites sur confess.',
+      heading: 'Confessions travail anonymes et coulisses du bureau',
+      intro:
+        'Collègues mémorables, démissions préparées en silence, salaire injuste ou reconversion rêvée : lis les confessions travail les plus honnêtes.',
+    },
+    drole: {
+      title: 'Confessions drôles anonymes & anecdotes hilarantes | confess.',
+      description:
+        'Ris avec des confessions drôles anonymes : gaffes improbables, quiproquos, moments gênants et histoires vraies hilarantes partagées sur confess.',
+      heading: 'Confessions drôles anonymes et anecdotes vraies',
+      intro:
+        'Malentendus monumentaux, messages envoyés au mauvais destinataire et gaffes inoubliables partagées sans filtre.',
+    },
+    triste: {
+      title: 'Confessions tristes anonymes & récits de soutien | confess.',
+      description:
+        'Un espace bienveillant pour lire et confier des confessions tristes anonymes : deuil, solitude, déception et reconstruction sur confess.',
+      heading: 'Confessions tristes anonymes et écoute bienveillante',
+      intro:
+        'Pose ta peine sans être jugé et lis des confessions tristes entourées d’empathie et de respect.',
+    },
+    nuit: {
+      title: 'Confessions de nuit anonymes & pensées nocturnes | confess.',
+      description:
+        'Lis des confessions de nuit anonymes écrites à 3 h du matin : insomnies, remises en question, souvenirs et aveux intimes sur confess.',
+      heading: 'Confessions de nuit anonymes et pensées à 3 h du matin',
+      intro:
+        'Insomnies, souvenirs enfouis et réflexions sincères écrits quand tout dort.',
+    },
+  },
+  EN: {
+    amour: {
+      title: 'Anonymous love confessions & relationship stories | confess.',
+      description:
+        'Read anonymous love confessions, crushes, breakups, doubts, and honest relationship stories on confess. Share your story safely with no sign-up.',
+      heading: 'Anonymous love confessions and true relationship stories',
+      intro:
+        'Explore real anonymous love confessions about crushes, breakups, second chances, and honest doubts.',
+    },
+    famille: {
+      title: 'Anonymous family confessions & unspoken truths | confess.',
+      description:
+        'Read anonymous family confessions about parents, siblings, hidden truths, pressure, and healing on confess. Private, respectful, and judgment-free.',
+      heading: 'Anonymous family confessions and unspoken stories',
+      intro:
+        'Read anonymous family confessions about parental expectations, sibling rivalries, and healing.',
+    },
+    secrets: {
+      title: 'Anonymous secrets & untold confessions | confess.',
+      description:
+        'Discover anonymous secrets and confessions people never dared say out loud. Read gripping true stories on confess. — safe and judgment-free.',
+      heading: 'Anonymous secrets and untold confessions',
+      intro:
+        'Candid, surprising, and deeply human anonymous secrets shared freely on confess.',
+    },
+    argent: {
+      title: 'Anonymous money confessions, debt & dilemmas | confess.',
+      description:
+        'Read anonymous money confessions covering hidden debt, family loans, career income, and financial regrets without shame on confess.',
+      heading: 'Anonymous money confessions and honest financial stories',
+      intro:
+        'Honest stories about debt, family loans, income, spending mistakes, and financial fresh starts.',
+    },
+    travail: {
+      title: 'Anonymous work confessions & office stories | confess.',
+      description:
+        'Explore anonymous work confessions: burnout, toxic bosses, quiet quits, hilarious office mistakes, and career pivots shared on confess.',
+      heading: 'Anonymous work confessions and behind-the-scenes stories',
+      intro:
+        'Workplace mistakes, burnout, unfair bosses, and secret career changes shared safely.',
+    },
+    drole: {
+      title: 'Funny anonymous confessions & hilarious true stories | confess.',
+      description:
+        'Laugh out loud with funny anonymous confessions: awkward moments, wrong-chat texts, epic fails, and unbelievable real-life stories on confess.',
+      heading: 'Funny anonymous confessions and real-life fails',
+      intro:
+        'Awkward encounters, accidental texts, misunderstandings, and everyday comedy.',
+    },
+    triste: {
+      title: 'Sad anonymous confessions & supportive stories | confess.',
+      description:
+        'A compassionate space for sad anonymous confessions: grief, loneliness, heartbreak, and healing shared with empathy on confess.',
+      heading: 'Sad anonymous confessions and kind listening',
+      intro:
+        'Heartfelt sad confessions supported by a gentle, empathetic community.',
+    },
+    nuit: {
+      title: 'Late-night anonymous confessions & 3am thoughts | confess.',
+      description:
+        'Read late-night anonymous confessions written at 3am: insomnia, deep reflections, old memories, and unfiltered honesty on confess.',
+      heading: 'Late-night anonymous confessions and 3am thoughts',
+      intro:
+        'Insomnia, nostalgia, sudden clarity, and unfiltered late-night honesty.',
+    },
   },
 };
 
@@ -148,21 +286,7 @@ export function getCategorySeoCopy(
   lang: LanguageCode,
   category: StoryCategory
 ): { title: string; description: string; heading: string; intro: string } {
-  const catLabel = CATEGORY_LABELS_LOCALIZED[lang][category];
-  if (lang === 'EN') {
-    return {
-      title: `Anonymous ${catLabel} confessions | confess.`,
-      description: `Read anonymous ${catLabel} confessions and true stories shared by our community on confess. Safe, honest, judgment-free.`,
-      heading: `Anonymous ${catLabel} confessions`,
-      intro: `Browse real, anonymous ${catLabel} confessions. People share honest moments they have never told anyone else — react, relate with "Me too", or leave a supportive reply.`,
-    };
-  }
-  return {
-    title: `Confessions ${catLabel} anonymes | confess.`,
-    description: `Lis des confessions ${catLabel} anonymes et des histoires vraies sur confess. Sans inscription et sans jugement.`,
-    heading: `Confessions ${catLabel} anonymes`,
-    intro: `Découvre des confessions ${catLabel} anonymes et sincères partagées sur confess. Réagis avec bienveillance, clique sur « Moi aussi » ou laisse un mot de soutien en restant anonyme.`,
-  };
+  return CATEGORY_SEO_MAP[lang][category];
 }
 
 function upsertMeta(attr: 'name' | 'property', key: string, content: string): void {
@@ -335,36 +459,39 @@ export function applyClientSeo(params: {
       robots = 'noindex,nofollow';
     }
   } else if (route.page === 'tendances') {
-    title = 'Tendances — confessions les plus lues | confess.';
-    description = 'Les confessions et histoires anonymes les plus lues et partagées sur confess.';
+    title = 'Tendances — Confessions les plus lues et votées | confess.';
+    description =
+      'Découvre les confessions anonymes et histoires vraies les plus lues, votées et commentées sur confess. Amour, famille, secrets et humour.';
     canonicalPath = '/tendances';
   } else if (route.page === 'communaute') {
-    title = 'Communauté en direct — confess.';
-    description = 'Rejoins une communauté bienveillante de lecteurs anonymes.';
+    title = 'Communauté confess. — Échanges anonymes et bienveillants';
+    description =
+      'Rejoins la communauté confess. pour lire, réagir, voter et soutenir des histoires vraies anonymement en français et en anglais.';
     canonicalPath = '/communaute';
   } else if (route.page === 'confidentialite') {
-    title = 'Politique de confidentialité — confess.';
+    title = 'Politique de confidentialité et cookies | confess.';
     description =
-      'Données collectées, Firebase, cookies, Google Analytics, AdSense et droits de suppression sur confess.';
+      'Transparence complète sur les données, Firebase, cookies, Google Analytics, Google AdSense, Consent Mode v2 et droits de suppression sur confess.';
     canonicalPath = '/confidentialite';
   } else if (route.page === 'conditions') {
-    title = "Conditions d'utilisation — confess.";
+    title = "Conditions d'utilisation — Règles et droits | confess.";
     description =
-      "Âge minimum, contenus interdits, propriété des histoires, modération et suspension sur confess.";
+      "Consulte les conditions d'utilisation de confess. : âge minimum de 13 ans, contenus interdits, propriété des récits, modération et responsabilité.";
     canonicalPath = '/conditions';
   } else if (route.page === 'regles') {
-    title = 'Règles de la communauté — confess.';
+    title = 'Règles de la communauté — Charte de bienveillance | confess.';
     description =
-      'Règles simples de bienveillance, anonymat, signalement et masquage automatique sur confess.';
+      'Consulte les règles de confess. : anonymat strict, pas de harcèlement ni de données personnelles, signalement et modération automatique.';
     canonicalPath = '/regles';
   } else if (route.page === 'a-propos') {
-    title = 'À propos — confess.';
+    title = 'À propos de confess. — Plateforme de confessions anonymes';
     description =
-      'Découvre confess., la plateforme de confessions et histoires de vie anonymes.';
+      'Découvre la mission de confess., plateforme bilingue de confessions anonymes et histoires vraies conçue pour l’écoute et la confidentialité.';
     canonicalPath = '/a-propos';
   } else if (route.page === 'contact') {
-    title = 'Contact — confess.';
-    description = "Contacte l'équipe confess. pour toute question, retrait ou signalement.";
+    title = 'Contact & modération — Contacter l’équipe confess.';
+    description =
+      'Contacte l’équipe confess. pour un retrait d’histoire, une question sur tes données, un signalement urgent ou un partenariat.';
     canonicalPath = '/contact';
   } else {
     // Home / language / category

@@ -309,11 +309,13 @@ service cloud.firestore {
 
     function isValidUserProfile(data) {
       return data.keys().hasAll(['updatedAt'])
-        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'userTaste', 'isAnonymous', 'updatedAt'])
+        && data.keys().hasOnly(['pseudo', 'avatarGradient', 'userTaste', 'isAnonymous', 'secretCode', 'lastVisitAt', 'updatedAt'])
         && (!('pseudo' in data) || (data.pseudo is string && data.pseudo.size() <= 32))
         && (!('avatarGradient' in data) || (data.avatarGradient is string && data.avatarGradient.size() <= 160))
         && (!('userTaste' in data) || isValidUserTaste(data.userTaste))
         && (!('isAnonymous' in data) || data.isAnonymous is bool)
+        && (!('secretCode' in data) || (data.secretCode is string && data.secretCode.size() <= 24 && data.secretCode.matches('^confess-[0-9]{4,6}$')))
+        && (!('lastVisitAt' in data) || data.lastVisitAt == request.time)
         && data.updatedAt == request.time;
     }
 
@@ -586,6 +588,20 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create, update: if isValidId(userId) && isOwner(userId) && isValidUserProfile(incoming());
       allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Internal real-time notifications for story authors (strictly owner/admin read)
+      match /notifications/{notifId} {
+        allow get: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) || isAdmin();
+        allow create: if isValidId(userId) && isValidId(notifId) && isSignedIn() && !isBanned()
+          && isValidStoryNotificationCreate(incoming())
+          && exists(/databases/$(database)/documents/stories/$(incoming().storyId))
+          && get(/databases/$(database)/documents/stories/$(incoming().storyId)).data.authorId == userId;
+        allow update: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin())
+          && isValidStoryNotificationReadUpdate(incoming())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isValidId(userId) && isValidId(notifId) && (isOwner(userId) || isAdmin());
+      }
     }
 
     // ─── Global Site Configuration (public read, admin-only write) ────────
@@ -870,6 +886,104 @@ service cloud.firestore {
           && pollCounterMovesForChoice(storyId, incoming().choice);
         allow delete: if isAdmin() && isValidId(storyId) && isValidId(userId);
       }
+    }
+
+    // ─── Anonymous Secret Recovery Codes (exact-get only, NO list) ────────
+    function isValidSecretCodeId(code) {
+      return code is string && code.size() >= 12 && code.size() <= 14 && code.matches('^confess-[0-9]{4,6}$');
+    }
+
+    function isValidSecretCodeDoc(data) {
+      return data.keys().hasAll(['ownerUid', 'storyIds', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'storyIds', 'createdAt', 'updatedAt'])
+        && data.ownerUid is string && isValidId(data.ownerUid)
+        && data.storyIds is list && data.storyIds.size() <= 50
+        && (data.storyIds.size() == 0 || (data.storyIds[0] is string && data.storyIds[0].size() <= 128))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    match /secretCodes/{code} {
+      allow get: if isValidSecretCodeId(code);
+      allow list: if false;
+      allow create: if isValidSecretCodeId(code) && isSignedIn()
+        && isValidSecretCodeDoc(incoming())
+        && incoming().ownerUid == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isValidSecretCodeId(code) && isSignedIn()
+        && isValidSecretCodeDoc(incoming())
+        && existing().ownerUid == request.auth.uid
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['storyIds', 'updatedAt']);
+      allow delete: if isValidSecretCodeId(code) && (isAdmin() || (isSignedIn() && existing().ownerUid == request.auth.uid));
+    }
+
+    // ─── Story Author Internal Notification Validators ────────────────────
+    function isValidStoryNotificationCreate(data) {
+      return data.keys().hasAll(['type', 'storyId', 'storyTitle', 'message', 'read', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['type', 'storyId', 'storyTitle', 'message', 'read', 'actorUid', 'percentAgainst', 'reactionCount', 'createdAt'])
+        && data.type in ['comment', 'reaction', 'trending', 'poll_against']
+        && data.storyId is string && isValidId(data.storyId)
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 220
+        && data.read == false
+        && data.actorUid is string && isValidId(data.actorUid) && data.actorUid == request.auth.uid
+        && (!('percentAgainst' in data) || (data.percentAgainst is number && data.percentAgainst >= 0 && data.percentAgainst <= 100))
+        && (!('reactionCount' in data) || (data.reactionCount is number && data.reactionCount >= 0 && data.reactionCount <= 1000000))
+        && data.createdAt == request.time;
+    }
+
+    function isValidStoryNotificationReadUpdate(data) {
+      return data.keys().hasAll(['type', 'storyId', 'storyTitle', 'message', 'read', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['type', 'storyId', 'storyTitle', 'message', 'read', 'actorUid', 'percentAgainst', 'reactionCount', 'createdAt'])
+        && data.type in ['comment', 'reaction', 'trending', 'poll_against']
+        && data.storyId is string && isValidId(data.storyId)
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 120
+        && data.message is string && data.message.size() >= 1 && data.message.size() <= 220
+        && data.read is bool
+        && data.actorUid is string && isValidId(data.actorUid)
+        && (!('percentAgainst' in data) || (data.percentAgainst is number && data.percentAgainst >= 0 && data.percentAgainst <= 100))
+        && (!('reactionCount' in data) || (data.reactionCount is number && data.reactionCount >= 0 && data.reactionCount <= 1000000))
+        && data.createdAt is timestamp;
+    }
+
+    // ─── Public Non-PII Live Pulse Events ─────────────────────────────────
+    function isValidLiveEventCreate(data) {
+      return data.keys().hasAll(['type', 'category', 'lang', 'storyId', 'storyTitle', 'actorUid', 'createdAt'])
+        && data.keys().hasOnly(['type', 'category', 'lang', 'storyId', 'storyTitle', 'actorUid', 'createdAt'])
+        && data.type in ['love', 'laugh', 'sad', 'hug', 'moiAussi', 'comment', 'vote', 'publish']
+        && isValidCategory(data.category)
+        && data.lang in ['FR', 'EN']
+        && data.storyId is string && isValidId(data.storyId)
+        && data.storyTitle is string && data.storyTitle.size() >= 1 && data.storyTitle.size() <= 120
+        && data.actorUid is string && isValidId(data.actorUid) && data.actorUid == request.auth.uid
+        && data.createdAt == request.time;
+    }
+
+    match /liveEvents/{eventId} {
+      allow get, list: if true;
+      allow create: if isValidId(eventId) && isSignedIn() && !isBanned()
+        && isValidLiveEventCreate(incoming())
+        && exists(/databases/$(database)/documents/stories/$(incoming().storyId));
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(eventId);
+    }
+
+    // ─── Zero-PII Online Visitor Pings (timestamp only) ───────────────────
+    function isValidOnlinePing(data) {
+      return data.keys().hasAll(['lastSeenAt'])
+        && data.keys().hasOnly(['lastSeenAt'])
+        && data.lastSeenAt == request.time;
+    }
+
+    match /onlinePings/{pingId} {
+      allow get: if isValidId(pingId);
+      allow list: if true;
+      allow create: if isValidId(pingId) && isOwner(pingId) && isValidOnlinePing(incoming());
+      allow update: if isValidId(pingId) && isOwner(pingId) && isValidOnlinePing(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastSeenAt']);
+      allow delete: if isValidId(pingId) && (isOwner(pingId) || isAdmin());
     }
   }
 }

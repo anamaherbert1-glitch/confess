@@ -17,7 +17,7 @@ import {
 import type { DynamicActuSeo, LangCode, SitemapStoryItem, StoryCat } from './_shared.js';
 import { invalidateRssCache } from './_rss.js';
 
-export type SitemapSection = 'index' | 'pages' | 'categories' | 'actus' | 'stories';
+export type SitemapSection = 'index' | 'all' | 'pages' | 'categories' | 'actus' | 'stories';
 
 interface CachedSectionXml {
   xml: string;
@@ -194,17 +194,21 @@ function buildHreflangLinksXml(baseUrl: string, category?: StoryCat): string {
   return links.join('\n');
 }
 
+const STATIC_FALLBACK_LASTMOD = '2026-12-28';
+
 function buildCoreRoutes(dates: SitemapDates) {
+  const siteDay = validDay(dates.newestDay) || STATIC_FALLBACK_LASTMOD;
+  const actuDay = validDay(dates.newestActuDay) || siteDay;
   return [
-    { path: '/', freq: 'hourly', priority: '1.0', lastmod: dates.newestDay },
-    { path: '/actus', freq: 'daily', priority: '0.9', lastmod: dates.newestActuDay || dates.newestDay },
-    { path: '/tendances', freq: 'daily', priority: '0.9', lastmod: dates.newestDay },
-    { path: '/communaute', freq: 'daily', priority: '0.7', lastmod: '' },
-    { path: '/confidentialite', freq: 'monthly', priority: '0.5', lastmod: '' },
-    { path: '/conditions', freq: 'monthly', priority: '0.5', lastmod: '' },
-    { path: '/regles', freq: 'monthly', priority: '0.5', lastmod: '' },
-    { path: '/a-propos', freq: 'monthly', priority: '0.6', lastmod: '' },
-    { path: '/contact', freq: 'monthly', priority: '0.5', lastmod: '' },
+    { path: '/', freq: 'hourly', priority: '1.0', lastmod: siteDay },
+    { path: '/actus', freq: 'daily', priority: '0.9', lastmod: actuDay },
+    { path: '/tendances', freq: 'daily', priority: '0.9', lastmod: siteDay },
+    { path: '/communaute', freq: 'daily', priority: '0.8', lastmod: siteDay },
+    { path: '/a-propos', freq: 'monthly', priority: '0.7', lastmod: STATIC_FALLBACK_LASTMOD },
+    { path: '/contact', freq: 'monthly', priority: '0.7', lastmod: STATIC_FALLBACK_LASTMOD },
+    { path: '/regles', freq: 'monthly', priority: '0.6', lastmod: STATIC_FALLBACK_LASTMOD },
+    { path: '/confidentialite', freq: 'monthly', priority: '0.6', lastmod: STATIC_FALLBACK_LASTMOD },
+    { path: '/conditions', freq: 'monthly', priority: '0.6', lastmod: STATIC_FALLBACK_LASTMOD },
   ];
 }
 
@@ -218,12 +222,12 @@ export function buildSitemapIndexXml(
 } {
   const baseUrl = CANONICAL_SITE_URL;
   const dates = collectSitemapDates(stories, actus);
-  const globalDay = validDay(dates.newestIso);
+  const globalDay = validDay(dates.newestIso) || STATIC_FALLBACK_LASTMOD;
   const entries = [
     { loc: `${baseUrl}/sitemap-pages.xml`, lastmod: globalDay },
-    { loc: `${baseUrl}/sitemap-categories.xml`, lastmod: dates.newestDay },
-    { loc: `${baseUrl}/sitemap-actus.xml`, lastmod: dates.newestActuDay },
-    { loc: `${baseUrl}/sitemap-stories.xml`, lastmod: dates.newestDay },
+    { loc: `${baseUrl}/sitemap-categories.xml`, lastmod: validDay(dates.newestDay) || STATIC_FALLBACK_LASTMOD },
+    { loc: `${baseUrl}/sitemap-actus.xml`, lastmod: validDay(dates.newestActuDay) || globalDay },
+    { loc: `${baseUrl}/sitemap-stories.xml`, lastmod: validDay(dates.newestDay) || globalDay },
   ];
 
   const nodes = entries.map((item) => {
@@ -261,10 +265,11 @@ export function buildCategoriesSitemapXml(
   const dates = collectSitemapDates(stories, []);
   const nodes: string[] = [];
 
+  const fallbackCatDay = validDay(dates.newestDay) || STATIC_FALLBACK_LASTMOD;
   for (const slug of LANG_SLUGS) {
     const lang = slug.toUpperCase() as LangCode;
     const hubLoc = `${baseUrl}/${slug}`;
-    const hubDay = validDay(dates.newestByLang.get(slug));
+    const hubDay = validDay(dates.newestByLang.get(slug)) || fallbackCatDay;
     const hubLm = hubDay ? `\n    <lastmod>${escapeXml(hubDay)}</lastmod>` : '';
     nodes.push(
       `  <url>\n    <loc>${escapeXml(hubLoc)}</loc>${hubLm}\n    <changefreq>hourly</changefreq>\n    <priority>0.9</priority>\n${buildHreflangLinksXml(baseUrl)}\n  </url>`
@@ -273,7 +278,7 @@ export function buildCategoriesSitemapXml(
     for (const cat of ALL_STORY_CATS) {
       const catSlug = CATEGORY_SLUGS_BY_LANG[lang][cat];
       const catLoc = `${baseUrl}/${slug}/${catSlug}`;
-      const catDay = validDay(dates.newestByLangCat.get(`${slug}:${cat}`));
+      const catDay = validDay(dates.newestByLangCat.get(`${slug}:${cat}`)) || hubDay;
       const catLm = catDay ? `\n    <lastmod>${escapeXml(catDay)}</lastmod>` : '';
       nodes.push(
         `  <url>\n    <loc>${escapeXml(catLoc)}</loc>${catLm}\n    <changefreq>daily</changefreq>\n    <priority>0.8</priority>\n${buildHreflangLinksXml(baseUrl, cat)}\n  </url>`
@@ -452,6 +457,7 @@ async function generateSitemapSnapshot(): Promise<SitemapSnapshot> {
     const now = Date.now();
 
     const indexBuilt = buildSitemapIndexXml(storiesRes.items, actusRes.items);
+    const allBuilt = buildSitemapXml(storiesRes.items, actusRes.items);
     const pagesBuilt = buildPagesSitemapXml(storiesRes.items, actusRes.items);
     const catsBuilt = buildCategoriesSitemapXml(storiesRes.items);
     const actusBuilt = buildActusSitemapXml(actusRes.items);
@@ -463,6 +469,7 @@ async function generateSitemapSnapshot(): Promise<SitemapSnapshot> {
     const snapshot: SitemapSnapshot = {
       sections: {
         index: makeCachedSection(indexBuilt.xml, indexBuilt.latestIso, totalUrls, now),
+        all: makeCachedSection(allBuilt.xml, allBuilt.latestIso, allBuilt.urlCount, now),
         pages: makeCachedSection(pagesBuilt.xml, pagesBuilt.latestIso, pagesBuilt.urlCount, now),
         categories: makeCachedSection(catsBuilt.xml, catsBuilt.latestIso, catsBuilt.urlCount, now),
         actus: makeCachedSection(actusBuilt.xml, actusBuilt.latestIso, actusBuilt.urlCount, now),

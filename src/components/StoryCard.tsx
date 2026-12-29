@@ -4,6 +4,7 @@ import {
   BellRing,
   EyeOff,
   Flag,
+  Flame,
   MessageCircle,
   Send,
   Share2,
@@ -19,6 +20,7 @@ interface StoryCardProps {
   isMeToo: boolean;
   isReported: boolean;
   isFollowed?: boolean;
+  isTrending?: boolean;
   defaultExpanded?: boolean;
   hideInlineComments?: boolean;
   reasonBadge?: string;
@@ -42,6 +44,7 @@ export const StoryCard: React.FC<StoryCardProps> = ({
   isMeToo,
   isReported,
   isFollowed = false,
+  isTrending = false,
   defaultExpanded = false,
   hideInlineComments = false,
   reasonBadge,
@@ -212,6 +215,12 @@ export const StoryCard: React.FC<StoryCardProps> = ({
           {story.isSequel && (
             <span className="inline-flex items-center rounded-full bg-[#FFF0F6] px-2 py-0.5 text-[10px] font-extrabold tracking-[0.04em] text-[#D01057] dark:bg-[#3F1629] dark:text-[#FF8BB4]">
               SUITE
+            </span>
+          )}
+          {isTrending && (
+            <span className="inline-flex items-center gap-0.5 text-[11px] font-bold text-[#D01057] dark:text-[#FF8BB4]">
+              <Flame className="h-3 w-3" aria-hidden="true" />
+              <span>Tendance</span>
             </span>
           )}
           <span className="text-[12px] font-medium text-[#6B5F66] dark:text-zinc-400">
