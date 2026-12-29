@@ -207,6 +207,94 @@
   animation: confessLoaderSlide 2.1s cubic-bezier(0.65, 0, 0.35, 1) infinite;
 }
 
+@keyframes tutorialBubbleIn {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.97);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes tutorialHandUp {
+  0%, 100% {
+    transform: translateY(2px);
+  }
+  45% {
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+@keyframes tutorialHandDown {
+  0%, 100% {
+    transform: rotate(180deg) translateY(2px);
+  }
+  45% {
+    transform: rotate(180deg) translateY(-3px) scale(1.06);
+  }
+}
+
+@keyframes tutorialFlameIgnite {
+  0% {
+    opacity: 0;
+    transform: scale(0.35) translateY(6px);
+  }
+  55% {
+    opacity: 1;
+    transform: scale(1.22) translateY(-2px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+@keyframes tutorialFlameFlicker {
+  0%, 100% {
+    transform: scale(1) rotate(-2deg);
+  }
+  50% {
+    transform: scale(1.08) rotate(2deg);
+  }
+}
+
+@keyframes tutorialFlameGlow {
+  0%, 100% {
+    opacity: 0.45;
+    transform: scale(0.9);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.25);
+  }
+}
+
+.animate-tutorial-bubble {
+  animation: tutorialBubbleIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-tutorial-hand-up {
+  animation: tutorialHandUp 1.15s ease-in-out infinite;
+}
+
+.animate-tutorial-hand-down {
+  animation: tutorialHandDown 1.15s ease-in-out infinite;
+}
+
+.animate-flame-ignite {
+  animation: tutorialFlameIgnite 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-flame-flicker {
+  animation: tutorialFlameFlicker 1.3s ease-in-out 520ms infinite;
+}
+
+.animate-flame-glow {
+  animation: tutorialFlameGlow 1.5s ease-in-out infinite;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-pop,
   .animate-wave-bar,
@@ -216,6 +304,12 @@
   .animate-wa-popup-in,
   .animate-pulse,
   .animate-ping,
+  .animate-tutorial-bubble,
+  .animate-tutorial-hand-up,
+  .animate-tutorial-hand-down,
+  .animate-flame-ignite,
+  .animate-flame-flicker,
+  .animate-flame-glow,
   .confess-loader-glow,
   .confess-loader-ring,
   .confess-loader-eye,

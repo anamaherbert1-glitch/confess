@@ -202,6 +202,11 @@ import {
   WWYD_MIN_READS_FOR_POPUP,
   WWYD_MIN_VOTES_FOR_POPUP,
 } from './utils/whatWouldYouDo';
+import {
+  markActionTutorialDone,
+  readActionTutorialDone,
+  shouldStartActionTutorial,
+} from './utils/actionTutorial';
 
 // Lazy-loaded heavy modules & modals not needed on first paint
 const AdminPage = lazy(() =>
@@ -452,8 +457,22 @@ export default function App() {
   const [liveOnlineCount, setLiveOnlineCount] = useState<number>(1);
   const [returnBannerDismissed, setReturnBannerDismissed] = useState<boolean>(false);
   const previousVisitAtRef = useRef<number | null>(null);
+  const eligibleForTutorialRef = useRef<boolean | null>(null);
   if (previousVisitAtRef.current === null && typeof window !== 'undefined') {
-    previousVisitAtRef.current = readAndBumpLastVisitAt() || 0;
+    const prevVisit = readAndBumpLastVisitAt();
+    previousVisitAtRef.current = prevVisit || 0;
+    const storedForTutorial = loadStoredProfile();
+    const eligible = shouldStartActionTutorial({
+      isTutorialDone: readActionTutorialDone(),
+      isWwydDismissed: readWwydDismissed(),
+      hasPriorVisit: prevVisit !== null,
+      hasPriorVotes: Object.keys(readLocalPollVotes()).length > 0,
+      hasPublishedStories: storedForTutorial.myStoryIds.length > 0,
+    });
+    eligibleForTutorialRef.current = eligible;
+    if (!eligible && !readActionTutorialDone()) {
+      markActionTutorialDone();
+    }
   }
   const trendingNotifiedRef = useRef<Set<string>>(new Set());
 
@@ -2761,6 +2780,15 @@ export default function App() {
             setConfessOpen(true);
           }}
           onExitToSite={handleExitWwyd}
+          showTutorial={Boolean(eligibleForTutorialRef.current)}
+          onTutorialComplete={() => {
+            eligibleForTutorialRef.current = false;
+            markActionTutorialDone();
+          }}
+          onTutorialSkip={() => {
+            eligibleForTutorialRef.current = false;
+            markActionTutorialDone();
+          }}
         />
       )}
 

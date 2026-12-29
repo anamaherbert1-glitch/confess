@@ -27,6 +27,13 @@ import {
   saveLocalPollVote,
   splitStoryPreview,
 } from '../utils/whatWouldYouDo';
+import { ActionTutorialBubble } from './ActionTutorialBubble';
+import {
+  ACTION_TUTORIAL_COPY,
+  ActionTutorialStep,
+  markActionTutorialDone,
+  recordFlameBirth,
+} from '../utils/actionTutorial';
 
 interface WhatWouldYouDoFeedProps {
   stories: Story[];
@@ -43,6 +50,9 @@ interface WhatWouldYouDoFeedProps {
   onlineCount?: number;
   trendingIds?: Set<string>;
   latestEventText?: string | null;
+  showTutorial?: boolean;
+  onTutorialComplete?: () => void;
+  onTutorialSkip?: () => void;
 }
 
 const CATEGORY_GLOW: Record<string, string> = {
@@ -71,10 +81,14 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
   onlineCount = 1,
   trendingIds,
   latestEventText = null,
+  showTutorial = false,
+  onTutorialComplete,
+  onTutorialSkip,
 }) => {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const slideRefs = useRef<Array<HTMLElement | null>>([]);
   const autoAdvanceTimerRef = useRef<number | null>(null);
+  const tutorialTimerRef = useRef<number | null>(null);
   const fetchedPollIdsRef = useRef<Set<string>>(new Set());
   const readReportedRef = useRef<Set<string>>(new Set());
 
@@ -84,8 +98,22 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
   const [pollCountsMap, setPollCountsMap] = useState<Record<string, StoryPollCounts>>({});
   const [advancingFromId, setAdvancingFromId] = useState<string | null>(null);
   const [hasScrolledOnce, setHasScrolledOnce] = useState(false);
+  const [tutorialStep, setTutorialStep] = useState<ActionTutorialStep>(() =>
+    showTutorial ? 1 : 'done'
+  );
+  const [flameAtTop, setFlameAtTop] = useState(false);
+  const tutorialStepRef = useRef<ActionTutorialStep>(tutorialStep);
+  tutorialStepRef.current = tutorialStep;
 
+  const tutorialCopy = ACTION_TUTORIAL_COPY[lang] || ACTION_TUTORIAL_COPY.FR;
   const visibleStories = useMemo(() => stories.slice(0, 20), [stories]);
+
+  const clearTutorialTimer = useCallback(() => {
+    if (tutorialTimerRef.current !== null) {
+      window.clearTimeout(tutorialTimerRef.current);
+      tutorialTimerRef.current = null;
+    }
+  }, []);
 
   const clearAutoAdvance = useCallback(() => {
     if (autoAdvanceTimerRef.current !== null) {
@@ -95,9 +123,67 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
     setAdvancingFromId(null);
   }, []);
 
+  const finishTutorial = useCallback(
+    (skipped = false) => {
+      clearTutorialTimer();
+      markActionTutorialDone();
+      tutorialStepRef.current = 'done';
+      setTutorialStep('done');
+      setFlameAtTop(false);
+      if (skipped) {
+        onTutorialSkip?.();
+      } else {
+        onTutorialComplete?.();
+      }
+    },
+    [clearTutorialTimer, onTutorialComplete, onTutorialSkip]
+  );
+
+  const startTutorialStep4 = useCallback(
+    (fromConfessCta = false) => {
+      clearTutorialTimer();
+      clearAutoAdvance();
+      recordFlameBirth();
+      markActionTutorialDone();
+      setFlameAtTop(fromConfessCta);
+      tutorialStepRef.current = 4;
+      setTutorialStep(4);
+      tutorialTimerRef.current = window.setTimeout(() => {
+        finishTutorial(false);
+      }, 4500);
+    },
+    [clearTutorialTimer, clearAutoAdvance, finishTutorial]
+  );
+
+  const startTutorialStep3 = useCallback(() => {
+    clearTutorialTimer();
+    clearAutoAdvance();
+    tutorialStepRef.current = 3;
+    setTutorialStep(3);
+    // Keep total tutorial brisk even if the visitor pauses before clicking the bottom button
+    tutorialTimerRef.current = window.setTimeout(() => {
+      if (tutorialStepRef.current === 3) {
+        startTutorialStep4(false);
+      }
+    }, 6500);
+  }, [clearTutorialTimer, clearAutoAdvance, startTutorialStep4]);
+
   useEffect(() => {
-    return () => clearAutoAdvance();
-  }, [clearAutoAdvance]);
+    return () => {
+      clearAutoAdvance();
+      clearTutorialTimer();
+    };
+  }, [clearAutoAdvance, clearTutorialTimer]);
+
+  // If the very first story has no hidden ending, jump straight to Step 2 (vote bubble)
+  useEffect(() => {
+    if (tutorialStep !== 1 || visibleStories.length === 0) return;
+    const { ending } = splitStoryPreview(visibleStories[0].text);
+    if (ending.length === 0) {
+      tutorialStepRef.current = 2;
+      setTutorialStep(2);
+    }
+  }, [tutorialStep, visibleStories]);
 
   const markStoryReadOnce = useCallback(
     (storyId: string) => {
@@ -186,6 +272,10 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
         return next;
       });
       markStoryReadOnce(storyId);
+      if (tutorialStepRef.current === 1) {
+        tutorialStepRef.current = 2;
+        setTutorialStep(2);
+      }
     },
     [markStoryReadOnce]
   );
@@ -221,6 +311,16 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
         }));
       });
 
+      // Validate tutorial step 2 immediately and hold auto-advance so steps 3 & 4 stay readable
+      if (tutorialStepRef.current === 2) {
+        startTutorialStep3();
+        return;
+      }
+
+      if (tutorialStepRef.current !== 'done') {
+        return;
+      }
+
       // Automatically glide up to the next full-screen story after letting the visitor see the result
       if (slideIdx + 1 < visibleStories.length) {
         setAdvancingFromId(story.id);
@@ -230,8 +330,23 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
         }, 2300);
       }
     },
-    [userVotes, clearAutoAdvance, markStoryReadOnce, onVoteCast, visibleStories.length, scrollToSlide]
+    [
+      userVotes,
+      clearAutoAdvance,
+      markStoryReadOnce,
+      onVoteCast,
+      visibleStories.length,
+      scrollToSlide,
+      startTutorialStep3,
+    ]
   );
+
+  const handleExitWithTutorialCleanup = useCallback(() => {
+    if (tutorialStepRef.current !== 'done') {
+      finishTutorial(true);
+    }
+    onExitToSite();
+  }, [finishTutorial, onExitToSite]);
 
   if (visibleStories.length === 0) {
     return null;
@@ -247,7 +362,7 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
       <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between gap-3 bg-gradient-to-b from-[#0B090D]/90 via-[#0B090D]/45 to-transparent px-4 py-3.5 sm:px-6">
         <button
           type="button"
-          onClick={onExitToSite}
+          onClick={handleExitWithTutorialCleanup}
           className="pointer-events-auto flex items-center gap-2 transition-opacity hover:opacity-85"
           aria-label="confess."
         >
@@ -297,10 +412,10 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
 
         <button
           type="button"
-          onClick={onExitToSite}
+          onClick={handleExitWithTutorialCleanup}
           className="pointer-events-auto inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-3.5 py-1.5 text-[12.5px] font-bold text-white backdrop-blur-md transition-colors hover:border-[#FF2E7A] hover:bg-[#FF2E7A]/20"
         >
-          <span>{lang === 'EN' ? 'Skip' : 'Passer'}</span>
+          <span>{tutorialCopy.skipLabel}</span>
           <ArrowRight className="h-3.5 w-3.5" />
         </button>
       </header>
@@ -408,15 +523,27 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
 
                 {/* Before reveal: 2 primary buttons */}
                 {!isRevealed ? (
-                  <div className="mt-5 grid grid-cols-1 gap-2.5 sm:mt-6 sm:grid-cols-[1.35fr_1fr]">
-                    <button
-                      type="button"
-                      onClick={() => handleReveal(story.id)}
-                      className="bg-pink-gradient shadow-pink-btn inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full px-6 py-3.5 text-[15px] font-extrabold text-white transition-transform hover:scale-[1.015] active:scale-[0.97]"
-                    >
-                      <span>{lang === 'EN' ? 'Read the rest' : 'Je lis la suite'}</span>
-                      <ChevronDown className="h-4.5 w-4.5" />
-                    </button>
+                  <div className="mt-5 grid grid-cols-1 items-start gap-2.5 sm:mt-6 sm:grid-cols-[1.35fr_1fr]">
+                    <div className="flex flex-col">
+                      <button
+                        type="button"
+                        onClick={() => handleReveal(story.id)}
+                        className="bg-pink-gradient shadow-pink-btn inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full px-6 py-3.5 text-[15px] font-extrabold text-white transition-transform hover:scale-[1.015] active:scale-[0.97]"
+                      >
+                        <span>{lang === 'EN' ? 'Read the rest' : 'Je lis la suite'}</span>
+                        <ChevronDown className="h-4.5 w-4.5" />
+                      </button>
+
+                      {idx === 0 && tutorialStep === 1 && (
+                        <ActionTutorialBubble
+                          text={tutorialCopy.step1}
+                          pointer="up"
+                          handDirection="up"
+                          stepIndex={1}
+                          className="mt-2.5"
+                        />
+                      )}
+                    </div>
 
                     <button
                       type="button"
@@ -456,21 +583,33 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
                     </div>
 
                     {!userChoice ? (
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                        <button
-                          type="button"
-                          onClick={() => handleVote(story, idx, 'A')}
-                          className="group min-h-[52px] rounded-[16px] border border-white/20 bg-white/[0.08] px-4 py-3 text-center font-display text-[15px] font-extrabold text-white transition-all hover:border-[#FF2E7A] hover:bg-[#FF2E7A]/20 active:scale-[0.97]"
-                        >
-                          {prompt.optionA}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleVote(story, idx, 'B')}
-                          className="group min-h-[52px] rounded-[16px] border border-white/20 bg-white/[0.08] px-4 py-3 text-center font-display text-[15px] font-extrabold text-white transition-all hover:border-[#FF2E7A] hover:bg-[#FF2E7A]/20 active:scale-[0.97]"
-                        >
-                          {prompt.optionB}
-                        </button>
+                      <div>
+                        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                          <button
+                            type="button"
+                            onClick={() => handleVote(story, idx, 'A')}
+                            className="group min-h-[52px] rounded-[16px] border border-white/20 bg-white/[0.08] px-4 py-3 text-center font-display text-[15px] font-extrabold text-white transition-all hover:border-[#FF2E7A] hover:bg-[#FF2E7A]/20 active:scale-[0.97]"
+                          >
+                            {prompt.optionA}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleVote(story, idx, 'B')}
+                            className="group min-h-[52px] rounded-[16px] border border-white/20 bg-white/[0.08] px-4 py-3 text-center font-display text-[15px] font-extrabold text-white transition-all hover:border-[#FF2E7A] hover:bg-[#FF2E7A]/20 active:scale-[0.97]"
+                          >
+                            {prompt.optionB}
+                          </button>
+                        </div>
+
+                        {idx === 0 && tutorialStep === 2 && (
+                          <ActionTutorialBubble
+                            text={tutorialCopy.step2}
+                            pointer="up"
+                            handDirection="up"
+                            stepIndex={2}
+                            className="mt-3"
+                          />
+                        )}
                       </div>
                     ) : (
                       <div className="space-y-3">
@@ -524,6 +663,9 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
                           type="button"
                           onClick={() => {
                             clearAutoAdvance();
+                            if (tutorialStepRef.current === 3) {
+                              startTutorialStep4(true);
+                            }
                             onOpenConfess();
                           }}
                           className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-[#FF2E7A]/40 bg-[#FF2E7A]/12 px-3.5 py-2.5 text-[12.5px] font-bold text-[#FF8BB4] transition-colors hover:bg-[#FF2E7A]/22 hover:text-white active:scale-[0.98]"
@@ -642,12 +784,49 @@ export const WhatWouldYouDoFeed: React.FC<WhatWouldYouDoFeedProps> = ({
         })}
       </div>
 
+      {/* Step 4 floating flame card (elevated above modal if triggered from "Raconte ton secret") */}
+      {tutorialStep === 4 && flameAtTop && (
+        <div className="pointer-events-none fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[80] flex justify-center px-4">
+          <ActionTutorialBubble
+            text={tutorialCopy.step4}
+            pointer="none"
+            showFlame
+            stepIndex={4}
+            actionLabel={tutorialCopy.finishLabel}
+            onAction={() => finishTutorial(false)}
+          />
+        </div>
+      )}
+
       {/* Fixed compact bottom CTA always visible during arrival experience */}
-      <div className="pointer-events-none fixed inset-x-0 bottom-[max(3.6rem,calc(env(safe-area-inset-bottom)+3.25rem))] z-50 flex justify-center px-4 sm:bottom-5">
+      <div className="pointer-events-none fixed inset-x-0 bottom-[max(3.6rem,calc(env(safe-area-inset-bottom)+3.25rem))] z-50 flex flex-col items-center gap-2 px-4 sm:bottom-5">
+        {tutorialStep === 3 && (
+          <ActionTutorialBubble
+            text={tutorialCopy.step3}
+            pointer="down"
+            handDirection="down"
+            stepIndex={3}
+            actionLabel={tutorialCopy.nextLabel}
+            onAction={() => startTutorialStep4(false)}
+          />
+        )}
+        {tutorialStep === 4 && !flameAtTop && (
+          <ActionTutorialBubble
+            text={tutorialCopy.step4}
+            pointer="none"
+            showFlame
+            stepIndex={4}
+            actionLabel={tutorialCopy.finishLabel}
+            onAction={() => finishTutorial(false)}
+          />
+        )}
         <button
           type="button"
           onClick={() => {
             clearAutoAdvance();
+            if (tutorialStepRef.current === 3) {
+              startTutorialStep4(true);
+            }
             onOpenConfess();
           }}
           className="pointer-events-auto bg-pink-gradient shadow-pink-btn inline-flex min-h-[40px] items-center justify-center gap-1.5 rounded-full px-5 py-2 text-[12.5px] font-extrabold text-white transition-transform hover:scale-[1.03] active:scale-[0.96]"
